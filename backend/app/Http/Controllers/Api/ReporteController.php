@@ -1,0 +1,457 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\MovimientoCaja;
+use App\Models\ConsumoVisita;
+use App\Models\Pago;
+use App\Models\Caja;
+use App\Services\CajaService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class ReporteController extends Controller
+{
+    protected $cajaService;
+
+    public function __construct(CajaService $cajaService)
+    {
+        $this->cajaService = $cajaService;
+    }
+
+    /**
+     * Obtener el resumen de la sesión de caja actual.
+     */
+    public function sessionReport()
+    {
+        $caja = $this->cajaService->getCajaActiva() ?? Caja::latest()->first();
+        
+        if (!$caja) {
+            return response()->json(['message' => 'No hay registros de caja'], 404);
+        }
+
+        return $this->generateFullReport($caja);
+    }
+
+    /**
+     * Obtener el resumen de una caja (sesión) específica (histórica).
+     */
+    public function cajaReport($id)
+    {
+        $caja = Caja::with('user')->find($id);
+        
+        if (!$caja) {
+            return response()->json(['message' => 'Caja no encontrada'], 404);
+        }
+
+        return $this->generateFullReport($caja);
+    }
+
+    /**
+     * Ayudante para generar el reporte completo de una sesión.
+     */
+    private function generateFullReport(Caja $caja)
+    {
+        // 1. Resumen por medio de pago (Ingresos)
+        $pagosPorMetodo = MovimientoCaja::where('caja_id', $caja->id)
+            ->where('tipo', 'ingreso')
+            ->select('medio_pago', DB::raw('SUM(monto) as total'))
+            ->groupBy('medio_pago')
+            ->get();
+
+        // 2. Resumen por tipo de movimiento (Ingresos vs Egresos)
+        $resumenFlujo = MovimientoCaja::where('caja_id', $caja->id)
+            ->select('tipo', DB::raw('SUM(monto) as total'))
+            ->groupBy('tipo')
+            ->get();
+
+        // 3. Detalle de consumos realizados en esta sesión
+        $consumosRaw = DB::table('consumos_visitas')
+            ->join('visitas', 'consumos_visitas.visita_id', '=', 'visitas.id')
+            ->leftJoin('productos', 'consumos_visitas.producto_id', '=', 'productos.id')
+            ->leftJoin('servicios', 'consumos_visitas.servicio_id', '=', 'servicios.id')
+            ->where('visitas.caja_id', $caja->id)
+            ->select(
+                DB::raw('COALESCE(productos.nombre, servicios.nombre) as item'),
+                'consumos_visitas.cantidad',
+                'consumos_visitas.subtotal',
+                DB::raw("CASE WHEN servicios.id IS NOT NULL THEN 'servicio' WHEN productos.categoria = 'alquiler' THEN 'alquiler' ELSE 'producto' END as categoria")
+            )
+            ->get();
+
+        $ventasRaw = DB::table('venta_detalles')
+            ->join('ventas', 'venta_detalles.venta_id', '=', 'ventas.id')
+            ->join('productos', 'venta_detalles.producto_id', '=', 'productos.id')
+            ->where('ventas.caja_id', $caja->id)
+            ->select(
+                'productos.nombre as item',
+                'venta_detalles.cantidad',
+                'venta_detalles.subtotal',
+                DB::raw("'producto' as categoria")
+            )
+            ->get();
+
+        $consumosDetalle = $consumosRaw->concat($ventasRaw)->groupBy(function($item) {
+            return $item->item . '|' . $item->categoria;
+        })->map(function($group) {
+            $first = $group->first();
+            return [
+                'item' => $first->item,
+                'categoria' => $first->categoria,
+                'total_cantidad' => $group->sum('cantidad'),
+                'total_monto' => $group->sum('subtotal')
+            ];
+        })->values();
+
+        // 4. Resumen de Alquileres
+        $alquileresResumen = DB::table('alquileres')
+            ->join('productos', 'alquileres.producto_id', '=', 'productos.id')
+            ->whereIn('alquileres.visita_id', function($query) use ($caja) {
+                $query->select('id')->from('visitas')->where('caja_id', $caja->id);
+            })
+            ->select(
+                'alquileres.estado',
+                DB::raw('COUNT(*) as cantidad'),
+                DB::raw('SUM(alquileres.precio_unitario * alquileres.cantidad) as total_estimado')
+            )
+            ->groupBy('alquileres.estado')
+            ->get();
+
+        $resumenBasico = $this->cajaService->obtenerResumen($caja);
+
+        // 5. Resumen de Visitas
+        $visitasResumen = DB::table('visitas')
+            ->where('caja_id', $caja->id)
+            ->select(
+                DB::raw('SUM(cantidad_adultos) as adultos'),
+                DB::raw('SUM(cantidad_ninos) as ninos'),
+                DB::raw('COUNT(*) as total_visitas')
+            )
+            ->first();
+
+        // 6. Detalle de Egresos
+        $egresosDetalle = MovimientoCaja::where('caja_id', $caja->id)
+            ->where('tipo', 'egreso')
+            ->select('descripcion', 'monto', 'created_at')
+            ->get();
+
+        // 7. Listado cronológico de pagos (cuentas + ventas directas)
+        $pagosCuentas = Pago::with(['cliente', 'visita.llaves'])
+            ->where('caja_id', $caja->id)
+            ->where('estado', 'completado')
+            ->orderBy('created_at', 'asc')
+            ->get()
+            ->map(function($p) {
+                return [
+                    'hora' => $p->created_at ? $p->created_at->format('H:i') : '--:--',
+                    'cliente' => $p->cliente ? $p->cliente->nombre : 'Anónimo',
+                    'metodo' => $p->medio_pago,
+                    'monto' => (float)$p->monto_total,
+                    'created_at' => $p->created_at,
+                ];
+            });
+
+        $ventasDirectas = \App\Models\Venta::with('detalles.producto')
+            ->where('caja_id', $caja->id)
+            ->orderBy('created_at', 'asc')
+            ->get()
+            ->map(function($v) {
+                $items = $v->detalles->map(fn($d) => $d->producto->nombre ?? 'Producto')->join(', ');
+                return [
+                    'hora' => $v->created_at ? $v->created_at->format('H:i') : '--:--',
+                    'cliente' => 'Venta Rápida: ' . $items,
+                    'metodo' => $v->medio_pago,
+                    'monto' => (float)$v->monto_total,
+                    'created_at' => $v->created_at,
+                ];
+            });
+
+        $pagosDia = $pagosCuentas->concat($ventasDirectas)
+            ->sortBy('created_at')
+            ->values()
+            ->map(function($item) {
+                unset($item['created_at']);
+                return $item;
+            });
+
+        // 8. Listado de Anulaciones
+        $anulacionesDia = Pago::with(['cliente', 'visita.llaves', 'usuarioAnulador'])
+            ->where('caja_id', $caja->id)
+            ->where('estado', 'anulado')
+            ->orderBy('created_at', 'asc')
+            ->get()
+            ->map(function($p) {
+                return [
+                    'hora' => $p->created_at ? $p->created_at->format('H:i') : '--:--',
+                    'llave' => $p->visita && $p->visita->llaves->count() > 0 ? '#' . $p->visita->llaves->pluck('numero')->join(', #') : '---',
+                    'cliente' => $p->cliente ? $p->cliente->nombre : 'Anónimo',
+                    'monto' => (float)$p->monto_total,
+                    'motivo' => $p->motivo_anulacion ?? 'Sin motivo registrado',
+                    'usuario' => $p->usuarioAnulador ? $p->usuarioAnulador->name : 'N/A'
+                ];
+            });
+
+        // 9. Detalle de ventas por cliente (Ventas de turno por persona)
+        $ventasCliente = Pago::with(['cliente', 'visita.llaves'])
+            ->where('caja_id', $caja->id)
+            ->where('estado', 'completado')
+            ->get()
+            ->groupBy(function($p) {
+                return $p->visita_id ?? ('p-' . $p->id);
+            })
+            ->map(function($group) {
+                $first = $group->first();
+                return [
+                    'cliente' => $first->cliente ? $first->cliente->nombre : 'Anónimo',
+                    'llave' => $first->visita && $first->visita->llaves->count() > 0 ? '#' . $first->visita->llaves->pluck('numero')->join(', #') : '---',
+                    'total_gastado' => (float)$group->sum('monto_total')
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'caja_info' => [
+                'id' => $caja->id,
+                'fecha_apertura' => $caja->fecha_apertura,
+                'fecha_cierre' => $caja->fecha_cierre,
+                'monto_inicial' => (float)$caja->monto_inicial,
+                'admin_name' => $caja->user ? $caja->user->name : 'admin',
+                'estado' => $caja->estado,
+                'monto_final' => (float)$caja->monto_final
+            ],
+            'pagos_metodo' => $pagosPorMetodo,
+            'flujo_caja' => $resumenFlujo,
+            'visitas_resumen' => $visitasResumen,
+            'egresos_detalle' => $egresosDetalle,
+            'consumos_resumen' => $consumosDetalle,
+            'alquileres_resumen' => $alquileresResumen,
+            'pagos_dia' => $pagosDia,
+            'anulaciones_dia' => $anulacionesDia,
+            'ventas_cliente' => $ventasCliente,
+            'ventas_total' => (float)$resumenBasico['ingresos_ventas'],
+            'egresos_total' => (float)$resumenBasico['egresos'],
+            'balance_actual' => (float)($caja->monto_final ?? $this->cajaService->calcularBalance($caja))
+        ]);
+    }
+
+    /**
+     * Obtener un reporte consolidado por rango de fechas.
+     */
+    public function rangeReport(Request $request)
+    {
+        $request->validate([
+            'desde' => 'required|date',
+            'hasta' => 'required|date',
+        ]);
+
+        $desde = $request->query('desde') . ' 00:00:00';
+        $hasta = $request->query('hasta') . ' 23:59:59';
+
+        // 1. Resumen por medio de pago (Ingresos)
+        $pagosPorMetodo = MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
+            ->where('tipo', 'ingreso')
+            ->select('medio_pago', DB::raw('SUM(monto) as total'))
+            ->groupBy('medio_pago')
+            ->get();
+
+        // 2. Resumen por tipo de movimiento (Ingresos vs Egresos)
+        $resumenFlujo = MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
+            ->select('tipo', DB::raw('SUM(monto) as total'))
+            ->groupBy('tipo')
+            ->get();
+
+        // 3. Detalle de consumos realizados
+        $consumosRaw = DB::table('consumos_visitas')
+            ->leftJoin('productos', 'consumos_visitas.producto_id', '=', 'productos.id')
+            ->leftJoin('servicios', 'consumos_visitas.servicio_id', '=', 'servicios.id')
+            ->whereBetween('consumos_visitas.created_at', [$desde, $hasta])
+            ->select(
+                DB::raw('COALESCE(productos.nombre, servicios.nombre) as item'),
+                'consumos_visitas.cantidad',
+                'consumos_visitas.subtotal'
+            )
+            ->get();
+
+        $ventasRaw = DB::table('venta_detalles')
+            ->leftJoin('productos', 'venta_detalles.producto_id', '=', 'productos.id')
+            ->whereBetween('venta_detalles.created_at', [$desde, $hasta])
+            ->select(
+                'productos.nombre as item',
+                'venta_detalles.cantidad',
+                'venta_detalles.subtotal'
+            )
+            ->get();
+
+        $consumosDetalle = $consumosRaw->concat($ventasRaw)->groupBy('item')->map(function($group) {
+            $first = $group->first();
+            return [
+                'item' => $first->item,
+                'total_cantidad' => $group->sum('cantidad'),
+                'total_monto' => $group->sum('subtotal')
+            ];
+        })->values();
+
+        // 4. Resumen de Alquileres
+        $alquileresResumen = DB::table('alquileres')
+            ->whereBetween('created_at', [$desde, $hasta])
+            ->select(
+                'estado',
+                DB::raw('COUNT(*) as cantidad'),
+                DB::raw('SUM(precio_unitario * cantidad) as total_estimado')
+            )
+            ->groupBy('estado')
+            ->get();
+
+        // 5. Resumen de Visitas
+        $visitasResumen = DB::table('visitas')
+            ->whereBetween('created_at', [$desde, $hasta])
+            ->select(
+                DB::raw('SUM(cantidad_adultos) as adultos'),
+                DB::raw('SUM(cantidad_ninos) as ninos'),
+                DB::raw('COUNT(*) as total_visitas')
+            )
+            ->first();
+
+        // 6. Detalle de Egresos
+        $egresosDetalle = MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
+            ->where('tipo', 'egreso')
+            ->select('descripcion', 'monto', 'created_at')
+            ->get();
+
+        $ventasTotal = MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
+            ->where('tipo', 'ingreso')
+            ->where('descripcion', '!=', 'Apertura de caja')
+            ->sum('monto');
+
+        $egresosTotal = MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
+            ->where('tipo', 'egreso')
+            ->sum('monto');
+
+        // 7. Detalle por cliente en rango
+        $ventasCliente = Pago::with(['cliente', 'visita.llaves'])
+            ->whereBetween('created_at', [$desde, $hasta])
+            ->where('estado', 'completado')
+            ->get()
+            ->groupBy(function($p) {
+                return $p->visita_id ?? ('p-' . $p->id);
+            })
+            ->map(function($group) {
+                $first = $group->first();
+                return [
+                    'cliente' => $first->cliente ? $first->cliente->nombre : 'Anónimo',
+                    'llave' => $first->visita && $first->visita->llaves->count() > 0 ? '#' . $first->visita->llaves->pluck('numero')->join(', #') : '---',
+                    'total_gastado' => (float)$group->sum('monto_total')
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'rango' => ['desde' => $desde, 'hasta' => $hasta],
+            'caja_info' => [
+                'id' => null,
+                'fecha_apertura' => $desde,
+                'fecha_cierre' => $hasta,
+                'monto_inicial' => 0,
+                'admin_name' => 'Histórico',
+                'estado' => 'cerrada',
+                'monto_final' => (float)($ventasTotal - $egresosTotal)
+            ],
+            'pagos_metodo' => $pagosPorMetodo,
+            'flujo_caja' => $resumenFlujo,
+            'visitas_resumen' => $visitasResumen,
+            'egresos_detalle' => $egresosDetalle,
+            'consumos_resumen' => $consumosDetalle,
+            'alquileres_resumen' => $alquileresResumen,
+            'ventas_cliente' => $ventasCliente,
+            'ventas_total' => (float)$ventasTotal,
+            'egresos_total' => (float)$egresosTotal,
+            'balance_actual' => (float)($ventasTotal - $egresosTotal)
+        ]);
+    }
+
+    /**
+     * Obtener un reporte de inventario detallado.
+     */
+    public function inventoryReport(Request $request)
+    {
+        $desde = $request->query('desde', now()->startOfWeek()->format('Y-m-d')) . ' 00:00:00';
+        $hasta = $request->query('hasta', now()->endOfWeek()->format('Y-m-d')) . ' 23:59:59';
+
+        // 1. Productos más vendidos
+        $consumosTop = DB::table('consumos_visitas')
+            ->leftJoin('productos', 'consumos_visitas.producto_id', '=', 'productos.id')
+            ->whereBetween('consumos_visitas.created_at', [$desde, $hasta])
+            ->whereNotNull('consumos_visitas.producto_id')
+            ->select(
+                'productos.nombre',
+                DB::raw('SUM(consumos_visitas.cantidad) as vendidos'),
+                DB::raw('SUM(consumos_visitas.subtotal) as ingresos'),
+                DB::raw("'producto' as tipo")
+            )
+            ->groupBy('productos.id', 'productos.nombre');
+
+        $ventasTop = DB::table('venta_detalles')
+            ->leftJoin('productos', 'venta_detalles.producto_id', '=', 'productos.id')
+            ->whereBetween('venta_detalles.created_at', [$desde, $hasta])
+            ->select(
+                'productos.nombre',
+                DB::raw('SUM(venta_detalles.cantidad) as vendidos'),
+                DB::raw('SUM(venta_detalles.subtotal) as ingresos'),
+                DB::raw("'producto' as tipo")
+            )
+            ->groupBy('productos.id', 'productos.nombre');
+
+        $topSellers = $consumosTop->union($ventasTop)
+            ->get()
+            ->groupBy('nombre')
+            ->map(function($group) {
+                return [
+                    'producto' => $group->first()->nombre,
+                    'vendidos' => (int)$group->sum('vendidos'),
+                    'ingresos' => (float)$group->sum('ingresos'),
+                    'margen' => 'S/ ' . number_format($group->sum('ingresos') * 0.4, 2)
+                ];
+            })
+            ->sortByDesc('vendidos')
+            ->take(10)
+            ->values();
+
+        // 2. Bajas (Mocked)
+        $bajas = [
+            ['fecha' => '10/03', 'producto' => 'Toalla', 'motivo' => 'Rotura', 'cant' => 2, 'costo' => 2.00, 'registro' => 'admin'],
+            ['fecha' => '11/03', 'producto' => 'Shampoo', 'motivo' => 'Pérdida', 'cant' => 3, 'costo' => 3.60, 'registro' => 'admin'],
+        ];
+
+        // 3. Stock Actual vs Mínimo
+        $stockStatus = DB::table('productos')
+            ->join('inventario', 'productos.id', '=', 'inventario.producto_id')
+            ->where('productos.requiere_preparacion', false)
+            ->select(
+                'productos.nombre',
+                'inventario.stock_actual',
+                'inventario.stock_minimo'
+            )
+            ->get()
+            ->map(function($s) {
+                $status = 'OK';
+                if ($s->stock_actual <= 0) $status = 'AGOTADO';
+                elseif ($s->stock_actual <= $s->stock_minimo) $status = 'REPONER';
+                
+                return [
+                    'producto' => $s->nombre,
+                    'actual' => $s->stock_actual,
+                    'minimo' => $s->stock_minimo,
+                    'status' => $status
+                ];
+            });
+
+        return response()->json([
+            'rango' => ['desde' => $desde, 'hasta' => $hasta],
+            'top_sellers' => $topSellers,
+            'bajas' => $bajas,
+            'stock_status' => $stockStatus,
+            'total_perdida' => collect($bajas)->sum('costo')
+        ]);
+    }
+}

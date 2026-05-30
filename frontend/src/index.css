@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer utilities {
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.2);
+  }
+
+  /* OPTIMIZADO: sin backdrop-filter blur — muy costoso en GPU antigua */
+  .glass-card-animated {
+    background: linear-gradient(-45deg, rgba(168,85,247,0.55), rgba(236,72,153,0.55), rgba(6,182,212,0.55), rgba(16,185,129,0.55), rgba(245,158,11,0.55));
+    background-size: 300% 300%;
+    animation: gradient-carousel 25s ease infinite;
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+
+  /* OPTIMIZADO: sin backdrop-filter blur */
+  .stat-card-animated {
+    background: linear-gradient(45deg, rgba(236,72,153,0.55), rgba(168,85,247,0.55), rgba(249,115,22,0.55), rgba(14,165,233,0.55));
+    background-size: 300% 300%;
+    animation: gradient-carousel 30s ease infinite reverse;
+    border-top: 1px solid rgba(255,255,255,0.2);
+    border-left: 1px solid rgba(255,255,255,0.2);
+  }
+
+  .bg-gradient-animate {
+    background-size: 400% 400%;
+    animation: gradient-carousel 20s ease infinite;
+  }
+
+  /* color-carousel-animate eliminado — hue-rotate es muy costoso en GPU */
+}
+
+@keyframes gradient-carousel {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}

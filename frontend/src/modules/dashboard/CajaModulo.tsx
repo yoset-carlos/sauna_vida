@@ -1,0 +1,385 @@
+import React, { useState, useEffect } from 'react';
+import api from '../../api/axios';
+import {
+    Archive,
+    Search,
+    Loader2,
+    Calendar,
+    User,
+    DollarSign,
+    Wallet,
+    TrendingUp,
+    TrendingDown,
+    AlignLeft,
+    Plus,
+    Minus,
+    ArrowUpRight,
+    ArrowDownLeft,
+    PieChart,
+    History,
+    Lock,
+    ShieldCheck,
+    Coins,
+    CreditCard
+} from 'lucide-react';
+import { useCaja } from '../../context/CajaContext';
+import HistorialCajasModulo from './HistorialCajasModulo';
+import EditarMovimientoModal from './EditarMovimientoModal';
+import { Edit2 } from 'lucide-react';
+
+interface Movimiento {
+    id: number;
+    real_id?: number | null;
+    monto: string;
+    tipo: 'ingreso' | 'egreso';
+    descripcion: string;
+    medio_pago: string;
+    monto_efectivo?: string;
+    monto_yape?: string;
+    created_at: string;
+    user?: { name: string };
+    editable?: boolean;
+    cliente_nombre?: string;
+    origen_id?: number;
+    origen_tipo?: 'pago' | 'venta' | 'manual';
+}
+
+interface ResumenCaja {
+    monto_inicial: number;
+    ingresos_ventas: number;
+    num_ventas: number;
+    egresos: number;
+    saldo_esperado: number;
+    desglose: {
+        efectivo: number;
+        digital: number;
+    };
+    movimientos_recientes: Movimiento[];
+}
+
+const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCierre: () => void, onNuevoIngreso: () => void, onNuevoGasto: () => void }) => {
+    const { caja, balance, refrescarEstado } = useCaja();
+    const [resumen, setResumen] = useState<ResumenCaja | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [showHistorial, setShowHistorial] = useState(false);
+    const [selectedMovimiento, setSelectedMovimiento] = useState<Movimiento | null>(null);
+
+    const fetchResumen = async () => {
+        try {
+            const res = await api.get('/caja/resumen');
+            setResumen(res.data);
+        } catch (error) {
+            console.error('Error al cargar resumen de caja:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        if (!showHistorial) {
+            fetchResumen();
+        }
+    }, [showHistorial, balance]);
+
+    if (showHistorial) {
+        return (
+            <div className="space-y-6">
+                <div className="flex justify-between items-center">
+                    <button
+                        onClick={() => setShowHistorial(false)}
+                        className="flex items-center gap-2 px-6 py-3 bg-white/10 hover:bg-white/20 rounded-2xl text-white font-black uppercase text-[10px] tracking-widest transition-all"
+                    >
+                        <ArrowDownLeft size={16} /> Volver a Caja Activa
+                    </button>
+                </div>
+                <HistorialCajasModulo />
+            </div>
+        );
+    }
+
+    if (loading && !resumen) {
+        return (
+            <div className="flex flex-col items-center justify-center py-24 bg-emerald-50/50 rounded-[3rem] border border-emerald-100">
+                <Loader2 className="w-12 h-12 animate-spin mb-4 text-emerald-500" />
+                <p className="font-black text-[8px] uppercase tracking-[0.4em] text-emerald-900/40">Sincronizando Finanzas...</p>
+            </div>
+        );
+    }
+
+    return (
+        <div className="space-y-8 animate-fade-in pb-12">
+            {/* Header Secundario */}
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6 pb-2">
+                <div>
+                    <h3 className="text-3xl font-black text-emerald-950 tracking-tighter leading-none flex items-center gap-3">
+                        <Coins className="text-emerald-600" size={32} />
+                        Módulo de Caja
+                    </h3>
+                    <div className="flex items-center gap-2 mt-2">
+                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
+                        <p className="text-emerald-600/60 text-[8px] font-black uppercase tracking-[0.3em]">Control financiero y arqueo de caja</p>
+                    </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                    <button
+                        onClick={() => setShowHistorial(true)}
+                        className="h-12 px-6 rounded-2xl bg-white hover:bg-emerald-50 border border-emerald-100 text-emerald-900 transition-all flex items-center gap-2 font-black uppercase text-[10px] tracking-widest shadow-sm"
+                    >
+                        <History size={18} />
+                        Historial
+                    </button>
+                    <button
+                        onClick={onAbrirCierre}
+                        className="h-12 px-8 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-600 hover:from-pink-400 hover:to-pink-500 text-white shadow-xl shadow-pink-500/20 transition-all active:scale-95 flex items-center gap-2 font-black uppercase text-[10px] tracking-widest"
+                    >
+                        <Lock size={18} />
+                        Cerrar Turno
+                    </button>
+                </div>
+            </div>
+
+            {/* Stats Cards Row */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+                {/* Monto Inicial */}
+                <div className="bg-white rounded-[2.5rem] p-8 border border-emerald-100 shadow-xl shadow-emerald-900/5 relative overflow-hidden group">
+                    <DollarSign className="absolute -right-4 -top-4 w-24 h-24 text-emerald-500/5 group-hover:scale-110 transition-transform duration-700 pointer-events-none" />
+                    <p className="text-[10px] font-black text-emerald-400 uppercase tracking-widest mb-1 relative z-10">Monto Inicial</p>
+                    <h4 className="text-4xl font-black text-emerald-900 tracking-tighter leading-none mb-3 relative z-10">
+                        S/ {resumen?.monto_inicial.toFixed(2)}
+                    </h4>
+                    <div className="flex items-center gap-2">
+                        <Calendar size={12} className="text-emerald-300" />
+                        <span className="text-[10px] font-black text-emerald-500 uppercase tracking-tight">
+                            Iniciado {new Date(caja?.fecha_apertura || '').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                    </div>
+                </div>
+
+                {/* Ingresos (Efectivo) */}
+                <div className="bg-white rounded-[2.5rem] p-8 border border-emerald-100 shadow-xl shadow-emerald-900/5 relative overflow-hidden group">
+                    <ArrowUpRight className="absolute -right-4 -top-4 w-24 h-24 text-emerald-500/5 group-hover:scale-110 transition-transform duration-700 pointer-events-none" />
+                    <div className="flex items-center justify-between mb-1 relative z-10">
+                        <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Ingresos (Efectivo)</p>
+                        <button onClick={onNuevoIngreso} className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center hover:bg-emerald-500 hover:text-white transition-all active:scale-95 shadow-sm relative z-20">
+                            <Plus size={14} />
+                        </button>
+                    </div>
+                    <h4 className="text-4xl font-black text-emerald-600 tracking-tighter leading-none mb-3">
+                        S/ {resumen?.ingresos_ventas.toFixed(2)}
+                    </h4>
+                    <div className="flex items-center justify-between">
+                        <p className="text-[10px] font-black text-emerald-400 uppercase tracking-tight">Acumulado en el turno</p>
+                        <div className="px-2 py-0.5 bg-emerald-500/10 text-emerald-600 rounded-md text-[8px] font-black uppercase tracking-widest border border-emerald-500/20">
+                            {resumen?.num_ventas || 0} Ventas Rápidas
+                        </div>
+                    </div>
+                </div>
+
+                {/* Egresos (Efectivo) */}
+                <div className="bg-white rounded-[2.5rem] p-8 border border-emerald-100 shadow-xl shadow-emerald-900/5 relative overflow-hidden group">
+                    <ArrowDownLeft className="absolute -right-4 -top-4 w-24 h-24 text-rose-500/5 group-hover:scale-110 transition-transform duration-700 pointer-events-none" />
+                    <div className="flex items-center justify-between mb-1 relative z-10">
+                        <p className="text-[10px] font-black text-rose-500 uppercase tracking-widest">Egresos (Efectivo)</p>
+                        <button onClick={onNuevoGasto} className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-500 flex items-center justify-center hover:bg-rose-500 hover:text-white transition-all active:scale-95 shadow-sm relative z-20">
+                            <Minus size={14} />
+                        </button>
+                    </div>
+                    <h4 className="text-4xl font-black text-rose-500 tracking-tighter leading-none mb-3">
+                        - S/ {resumen?.egresos.toFixed(2)}
+                    </h4>
+                    <p className="text-[10px] font-black text-rose-400 uppercase tracking-tight">Pagos y salidas</p>
+                </div>
+
+                {/* Neto Esperado (Solo Efectivo Físico) */}
+                <div className="bg-white rounded-[2.5rem] p-8 border border-emerald-100 shadow-xl shadow-emerald-900/5 relative overflow-hidden group">
+                    <PieChart className="absolute -right-4 -top-4 w-24 h-24 text-emerald-500/5 group-hover:scale-110 transition-transform duration-700 pointer-events-none" />
+                    <p className="text-[10px] font-black text-emerald-500 uppercase tracking-widest mb-1 relative z-10">Efectivo en Caja (Físico)</p>
+                    <h4 className="text-4xl font-black text-emerald-950 tracking-tighter leading-none mb-3 relative z-10">
+                        S/ {resumen?.saldo_esperado.toFixed(2)}
+                    </h4>
+                    <span className="px-3 py-1 bg-emerald-500/10 text-emerald-600 rounded-lg text-[9px] font-black uppercase tracking-widest relative z-10">
+                        Solo efectivo a rendir
+                    </span>
+                </div>
+            </div>
+
+            {/* Main Content Grid */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                {/* Movements List - Middle Column (Large) */}
+                <div className="lg:col-span-2 space-y-6">
+                    <div className="bg-white rounded-[3rem] border border-emerald-100 shadow-xl shadow-emerald-900/5 overflow-hidden flex flex-col min-h-[500px]">
+                        <div className="px-10 py-8 border-b border-emerald-100 flex items-center justify-between">
+                            <div className="flex items-center gap-4">
+                                <div className="w-12 h-12 bg-emerald-50 rounded-2xl flex items-center justify-center text-emerald-600 border border-emerald-100">
+                                    <History size={24} />
+                                </div>
+                                <h3 className="text-2xl font-black text-emerald-950 tracking-tighter">Caja del Turno</h3>
+                            </div>
+                            <span className="px-4 py-2 bg-emerald-50 text-emerald-600 rounded-xl text-[10px] font-black uppercase tracking-widest border border-emerald-100">
+                                {resumen?.movimientos_recientes.length} movimientos
+                            </span>
+                        </div>
+
+                        <div className="flex-1 p-8 overflow-y-auto custom-scrollbar">
+                            {!resumen?.movimientos_recientes || resumen.movimientos_recientes.length === 0 ? (
+                                <div className="h-full flex flex-col items-center justify-center py-20 opacity-30">
+                                    <AlignLeft className="w-20 h-20 mb-4" />
+                                    <p className="font-black text-sm uppercase tracking-widest">No hay movimientos en este turno</p>
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    {resumen.movimientos_recientes.map((mov) => (
+                                        <div key={mov.id} className="flex items-center justify-between p-5 rounded-3xl bg-emerald-50/30 border border-emerald-100 hover:border-emerald-300 transition-all group">
+                                            <div className="flex items-center gap-4">
+                                                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center border-2 ${mov.tipo === 'ingreso'
+                                                    ? 'bg-white text-emerald-600 border-emerald-100'
+                                                    : 'bg-white text-rose-500 border-rose-100'
+                                                    }`}>
+                                                    {mov.tipo === 'ingreso' ? <ArrowUpRight size={20} /> : <ArrowDownLeft size={20} />}
+                                                </div>
+                                                <div>
+                                                    <p className="text-sm font-black text-emerald-950 leading-none mb-1.5 uppercase tracking-tight">{mov.descripcion}</p>
+                                                    <div className="flex items-center gap-3">
+                                                        <span className="text-[9px] font-black text-emerald-400 uppercase tracking-widest flex items-center gap-1">
+                                                            <User size={10} /> {mov.user?.name}
+                                                        </span>
+                                                        <span className="text-[9px] font-black text-emerald-400 uppercase tracking-widest flex items-center gap-1">
+                                                            <Clock size={10} /> {new Date(mov.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center gap-3">
+                                                <div className="text-right">
+                                                    <p className={`text-lg font-black tracking-tighter ${mov.tipo === 'ingreso' ? 'text-emerald-600' : 'text-rose-500'
+                                                        }`}>
+                                                        {mov.tipo === 'ingreso' ? '+' : '-'} S/ {parseFloat(mov.monto).toFixed(2)}
+                                                    </p>
+                                                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">
+                                                        {mov.medio_pago === 'mixto' 
+                                                            ? `Mixto (Eff: S/ ${parseFloat(mov.monto_efectivo || '0').toFixed(2)}, Yape: S/ ${parseFloat(mov.monto_yape || '0').toFixed(2)})` 
+                                                            : mov.medio_pago}
+                                                    </span>
+                                                </div>
+                                                {mov.editable !== false ? (
+                                                    <button
+                                                        onClick={() => setSelectedMovimiento({...mov, id: mov.real_id as number})}
+                                                        className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 flex items-center justify-center transition-all border border-emerald-100 shadow-sm"
+                                                        title="Editar movimiento"
+                                                    >
+                                                        <Edit2 size={16} />
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        onClick={() => setSelectedMovimiento({...mov, id: mov.real_id || 0, editable: false} as any)}
+                                                        className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 hover:bg-amber-100 flex items-center justify-center transition-all border border-amber-100 shadow-sm"
+                                                        title="Reajustar movimiento"
+                                                    >
+                                                        <Edit2 size={16} />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Modal para Editar Movimiento */}
+                    {selectedMovimiento && (
+                        <EditarMovimientoModal
+                            movimiento={selectedMovimiento}
+                            onClose={() => setSelectedMovimiento(null)}
+                            onSuccess={() => {
+                                setSelectedMovimiento(null);
+                                refrescarEstado();
+                                fetchResumen();
+                            }}
+                        />
+                    )}
+                </div>
+
+                {/* Right Panel - Desglose & Status */}
+                <div className="space-y-6">
+                    {/* Desglose de Pago */}
+                    <div className="bg-white rounded-[3rem] p-10 border border-emerald-100 shadow-xl shadow-emerald-900/5">
+                        <div className="flex items-center gap-3 mb-8">
+                            <div className="w-10 h-10 bg-emerald-500/10 rounded-2xl flex items-center justify-center text-emerald-600 border border-emerald-500/10">
+                                <PieChart size={20} />
+                            </div>
+                            <h4 className="text-xl font-black text-emerald-950 tracking-tight">Desglose de Pago</h4>
+                        </div>
+
+                        <div className="space-y-6">
+                            <div className="flex items-center justify-between group">
+                                <div className="flex items-center gap-4">
+                                    <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-400 border border-emerald-100 group-hover:bg-emerald-100 transition-colors">
+                                        <Coins size={18} />
+                                    </div>
+                                    <span className="text-sm font-black text-emerald-600 uppercase tracking-tight">Efectivo (Ventas)</span>
+                                </div>
+                                <span className="text-base font-black text-emerald-900 tracking-tight">S/ {resumen?.desglose.efectivo.toFixed(2)}</span>
+                            </div>
+
+                            <div className="flex items-center justify-between group">
+                                <div className="flex items-center gap-4">
+                                    <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-400 border border-emerald-100 group-hover:bg-emerald-100 transition-colors">
+                                        <CreditCard size={18} />
+                                    </div>
+                                    <span className="text-sm font-black text-emerald-600 uppercase tracking-tight">Yape / Digital</span>
+                                </div>
+                                <span className="text-base font-black text-emerald-900 tracking-tight">S/ {resumen?.desglose.digital.toFixed(2)}</span>
+                            </div>
+
+                            <div className="pt-6 border-t border-emerald-100 flex items-center justify-between">
+                                <span className="text-xs font-black text-emerald-900/60 uppercase tracking-[0.2em]">Total Ventas del Turno</span>
+                                <span className="text-2xl font-black text-emerald-600 tracking-tighter">S/ {((resumen?.desglose.efectivo || 0) + (resumen?.desglose.digital || 0)).toFixed(2)}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="bg-emerald-600 rounded-[3rem] p-10 text-white relative overflow-hidden shadow-2xl shadow-emerald-900/20 group">
+                        <ShieldCheck className="absolute -right-12 -bottom-12 w-48 h-48 opacity-10 group-hover:scale-110 transition-transform duration-1000" />
+
+                        <div className="relative z-10">
+                            <p className="text-[10px] font-black uppercase tracking-[0.3em] opacity-80 mb-2">Turno Actual</p>
+                            <h4 className="text-4xl font-black tracking-tighter leading-tight mb-4">¡Caja Operativa!</h4>
+                            <p className="text-emerald-100 text-xs font-medium leading-relaxed mb-8 opacity-80">
+                                Recuerde que todos los ingresos de efectivo deben registrarse para el arqueo final.
+                            </p>
+
+                            <button
+                                onClick={onAbrirCierre}
+                                className="w-full h-14 bg-white text-emerald-600 rounded-2xl font-black uppercase text-xs tracking-widest shadow-xl shadow-black/10 hover:shadow-black/20 transition-all active:scale-95 flex items-center justify-center gap-2"
+                            >
+                                Iniciar Cierre de Caja
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+const Clock = ({ size, className }: { size: number, className?: string }) => (
+    <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
+    >
+        <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
+    </svg>
+);
+
+export default CajaModulo;
+
