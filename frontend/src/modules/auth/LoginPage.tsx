@@ -1,28 +1,32 @@
 import React, { useState, useEffect, FormEvent } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { User, Lock, Loader2, ChevronLeft, ChevronRight, Droplets, Flame, Heart } from 'lucide-react';
+import { User, Lock, Loader2, ChevronLeft, ChevronRight, BarChart3, Boxes, MonitorSmartphone } from 'lucide-react';
+import SplitText from '../../components/SplitText';
 
 const promoSlides = [
     {
         image: '/images/promo/sauna1.png',
-        title: 'Relájate en Nuestro Sauna',
-        subtitle: 'Cabinas de vapor premium con aromaterapia natural',
-        icon: Flame,
+        eyebrow: 'Gestión integral',
+        title: 'Control total de tu negocio',
+        subtitle: 'Ventas, caja e inventario conectados en un solo sistema.',
+        icon: BarChart3,
         accent: 'from-amber-500 to-orange-600',
     },
     {
         image: '/images/promo/sauna2.png',
-        title: 'Espacios de Bienestar',
-        subtitle: 'Piscinas temperadas y zonas de relajación total',
-        icon: Droplets,
+        eyebrow: 'Inventario inteligente',
+        title: 'Tu stock, siempre bajo control',
+        subtitle: 'Consulta existencias, movimientos y alertas para tomar mejores decisiones.',
+        icon: Boxes,
         accent: 'from-cyan-500 to-blue-600',
     },
     {
         image: '/images/promo/sauna3.png',
-        title: 'Terapias Restauradoras',
-        subtitle: 'Masajes con piedras calientes y tratamientos exclusivos',
-        icon: Heart,
+        eyebrow: 'Tecnología que acompaña',
+        title: 'Una plataforma para crecer',
+        subtitle: 'Opera tu negocio desde cualquier dispositivo con información clara y oportuna.',
+        icon: MonitorSmartphone,
         accent: 'from-rose-500 to-pink-600',
     },
 ];
@@ -65,7 +69,7 @@ const LoginPage: React.FC = () => {
     const SlideIcon = slide.icon;
 
     return (
-        <div className="min-h-screen flex bg-slate-50">
+        <div className="isolate flex h-dvh overflow-hidden bg-white antialiased">
             
             {/* ═══════ LEFT: CAROUSEL ═══════ */}
             <div className="hidden lg:flex lg:w-[55%] xl:w-[60%] relative overflow-hidden">
@@ -78,7 +82,7 @@ const LoginPage: React.FC = () => {
                     >
                         <img
                             src={s.image}
-                            alt={s.title}
+                            alt=""
                             className="w-full h-full object-cover"
                         />
                     </div>
@@ -102,13 +106,33 @@ const LoginPage: React.FC = () => {
                     {/* Bottom Content */}
                     <div className="space-y-8">
                         {/* Text */}
-                        <div className="space-y-3 max-w-lg">
-                            <h2 className="text-4xl xl:text-5xl font-black text-white tracking-tight leading-tight transition-all duration-500">
+                        <div className="space-y-4">
+                            <div className="flex items-center gap-2 text-amber-300">
+                                <SlideIcon className="size-4 shrink-0" aria-hidden="true" />
+                                <p className="font-mono text-xs font-semibold uppercase tracking-widest">{slide.eyebrow}</p>
+                            </div>
+                            <h2 className="max-w-[30ch] text-4xl xl:text-5xl font-semibold text-white tracking-tight text-balance transition-all duration-500">
                                 {slide.title}
                             </h2>
-                            <p className="text-white/60 text-lg font-medium leading-relaxed">
+                            <p className="max-w-[48ch] text-base text-white/70 text-pretty">
                                 {slide.subtitle}
                             </p>
+                            {/* Firma animada — se re-dispara con cada slide */}
+                            <div className="overflow-hidden pt-1">
+                                <SplitText
+                                    text="Desarrollado por MYN Systems"
+                                    animationKey={currentSlide}
+                                    tag="p"
+                                    className="text-[23px] font-bold uppercase tracking-[0.15em] text-amber-400/90 drop-shadow-[0_0_10px_rgba(251,191,36,0.4)]"
+                                    delay={45}
+                                    duration={0.6}
+                                    ease="power3.out"
+                                    splitType="chars"
+                                    from={{ opacity: 0, y: 14 }}
+                                    to={{ opacity: 1, y: 0 }}
+                                    textAlign="left"
+                                />
+                            </div>
                         </div>
 
                         {/* Navigation Controls */}
@@ -152,27 +176,35 @@ const LoginPage: React.FC = () => {
             </div>
 
             {/* ═══════ RIGHT: LOGIN FORM ═══════ */}
-            <div className="flex-1 flex items-center justify-center p-6 lg:p-12">
-                <div className="w-full max-w-md space-y-10">
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-4 sm:p-6 lg:p-12 [@media(min-width:1024px)_and_(max-height:650px)]:items-start [@media(min-width:1024px)_and_(max-height:900px)]:p-6">
+                <div className="w-full max-w-md space-y-4 sm:space-y-8 lg:space-y-10 [@media(min-width:1024px)_and_(max-height:900px)]:space-y-5">
                     
                     {/* Brand with Logo */}
-                    <div className="text-center lg:text-left space-y-5">
-                        <img src="/images/logo.png" alt="Sauna Vida y Salud" className="w-40 h-40 object-contain mx-auto lg:mx-0" />
-                        <p className="text-slate-400 text-sm font-medium">
-                            Ingrese sus credenciales para acceder al panel de control
-                        </p>
+                    <div className="space-y-2 text-center sm:space-y-3 lg:space-y-5 lg:text-left [@media(min-width:1024px)_and_(max-height:900px)]:space-y-2">
+                        <img src="/images/logo.png" alt="Sauna Vida y Salud" className="mx-auto size-24 object-contain sm:size-32 lg:mx-0 lg:size-40 [@media(min-width:1024px)_and_(max-height:900px)]:size-32" />
+                        {/* Título limpio — el protagonismo de marca queda en el carrusel */}
+                        <div className="space-y-1">
+                            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 text-balance sm:text-3xl [@media(min-width:1024px)_and_(max-height:900px)]:text-2xl">
+                                Iniciar sesión
+                            </h1>
+                            <p className="text-sm font-medium text-slate-400 text-pretty">
+                                Ingresa tus credenciales para acceder al panel de control.
+                            </p>
+                        </div>
                     </div>
 
                     {/* Form */}
-                    <form onSubmit={handleSubmit} className="space-y-5">
-                        <div className="space-y-2">
-                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Usuario</label>
+                    <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-5 [@media(min-width:1024px)_and_(max-height:900px)]:space-y-3">
+                        <div className="space-y-1.5 sm:space-y-2">
+                            <label htmlFor="username" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Usuario</label>
                             <div className="relative">
-                                <User className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300" size={20} />
+                                <User className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
                                 <input
                                     type="text"
+                                    id="username"
+                                    name="username"
                                     placeholder="Ingrese su usuario"
-                                    className="w-full h-16 bg-white border border-slate-200 rounded-2xl pl-14 pr-6 text-slate-800 font-bold focus:outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 transition-all placeholder:text-slate-300"
+                                    className="w-full h-12 sm:h-16 bg-white border border-slate-200 rounded-2xl pl-14 pr-6 text-slate-800 font-bold focus:outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 transition-all placeholder:text-slate-400 [@media(min-width:1024px)_and_(max-height:900px)]:h-12"
                                     value={username}
                                     onChange={(e) => setUsername(e.target.value)}
                                     required
@@ -180,14 +212,16 @@ const LoginPage: React.FC = () => {
                             </div>
                         </div>
 
-                        <div className="space-y-2">
-                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Contraseña</label>
+                        <div className="space-y-1.5 sm:space-y-2">
+                            <label htmlFor="password" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Contraseña</label>
                             <div className="relative">
-                                <Lock className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300" size={20} />
+                                <Lock className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
                                 <input
                                     type="password"
+                                    id="password"
+                                    name="password"
                                     placeholder="Ingrese su contraseña"
-                                    className="w-full h-16 bg-white border border-slate-200 rounded-2xl pl-14 pr-6 text-slate-800 font-bold focus:outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 transition-all placeholder:text-slate-300"
+                                    className="w-full h-12 sm:h-16 bg-white border border-slate-200 rounded-2xl pl-14 pr-6 text-slate-800 font-bold focus:outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 transition-all placeholder:text-slate-400 [@media(min-width:1024px)_and_(max-height:900px)]:h-12"
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     required
@@ -205,7 +239,7 @@ const LoginPage: React.FC = () => {
                         <button
                             type="submit"
                             disabled={loading}
-                            className="w-full h-16 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-black text-sm uppercase tracking-widest rounded-2xl shadow-lg shadow-amber-500/30 transition-all active:scale-[0.97] disabled:opacity-60 flex items-center justify-center gap-3"
+                            className="w-full h-12 sm:h-16 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-black text-sm uppercase tracking-widest rounded-2xl shadow-lg shadow-amber-500/30 transition-all active:scale-[0.97] disabled:opacity-60 flex items-center justify-center gap-3 [@media(min-width:1024px)_and_(max-height:900px)]:h-12"
                         >
                             {loading ? (
                                 <Loader2 className="w-6 h-6 animate-spin" />
@@ -213,10 +247,11 @@ const LoginPage: React.FC = () => {
                                 'Iniciar Sesión'
                             )}
                         </button>
+
                     </form>
 
                     {/* Footer */}
-                    <p className="text-center text-slate-300 text-xs font-medium">
+                    <p className="mx-auto w-4/5 border-t border-slate-900/5 pt-3 text-center text-xs font-medium text-slate-500 sm:pt-6 [@media(min-width:1024px)_and_(max-height:900px)]:pt-3">
                         &copy; 2026 Sauna Vida y Salud. Todos los derechos reservados.
                     </p>
                 </div>

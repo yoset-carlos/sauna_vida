@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import api from '../api/axios';
 import { useAuth } from './AuthContext';
+import { cacheData, getCachedData, guardarBackupEmergencia } from '../utils/localCache';
 
 interface Caja {
     id: number;
@@ -54,8 +55,34 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
             const total = visitasRes.data.reduce((acc: number, v: any) => acc + (v.total_personas || 0), 0);
             setVisitasActivasCount(total);
             setLastUpdate(Date.now());
+
+            // Almacenar en caché para contingencia offline
+            cacheData('caja_estado', estadoRes.data);
+            cacheData('caja_balance', balanceRes.data);
+            cacheData('visitas_activas', visitasRes.data);
+
+            // Generar backup de emergencia
+            guardarBackupEmergencia(visitasRes.data, estadoRes.data.caja, estadoRes.data.abierta, balanceRes.data.balance || 0);
         } catch (error) {
-            console.error('Error al obtener estado financiero:', error);
+            console.warn('Error al obtener estado financiero en la red, intentando recuperar del caché local:', error);
+            
+            // Cargar datos cached
+            const cachedEstado = getCachedData<any>('caja_estado');
+            const cachedBalance = getCachedData<any>('caja_balance');
+            const cachedVisitas = getCachedData<any[]>('visitas_activas');
+
+            if (cachedEstado) {
+                setCaja(cachedEstado.caja);
+                setAbierta(cachedEstado.abierta);
+            }
+            if (cachedBalance) {
+                setBalance(cachedBalance.balance || 0);
+            }
+            if (cachedVisitas) {
+                const total = cachedVisitas.reduce((acc: number, v: any) => acc + (v.total_personas || 0), 0);
+                setVisitasActivasCount(total);
+            }
+            setLastUpdate(Date.now());
         } finally {
             setLoading(false);
         }
@@ -75,14 +102,22 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
 
     const abrirCaja = async (montoInicial: number) => {
         const res = await api.post('/caja/abrir', { monto_inicial: montoInicial });
-        setCaja(res.data.caja);
+        const nuevaCaja = res.data.caja;
+        setCaja(nuevaCaja);
         setAbierta(true);
+
+        const cachedVisitas = getCachedData<any[]>('visitas_activas') || [];
+        guardarBackupEmergencia(cachedVisitas, nuevaCaja, true, balance);
     };
 
     const cerrarCaja = async () => {
         const res = await api.post('/caja/cerrar');
-        setCaja(res.data.caja);
+        const nuevaCaja = res.data.caja;
+        setCaja(nuevaCaja);
         setAbierta(false);
+
+        const cachedVisitas = getCachedData<any[]>('visitas_activas') || [];
+        guardarBackupEmergencia(cachedVisitas, nuevaCaja, false, balance);
     };
 
     return (

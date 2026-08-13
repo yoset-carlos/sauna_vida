@@ -4,6 +4,7 @@ import { User, Key, Clock, CreditCard, ChevronRight, Loader2, Search, Plus, Minu
 import CobroModal from './CobroModal';
 import AgregarConsumoModal from './AgregarConsumoModal';
 import { useCaja } from '../../context/CajaContext';
+import { guardarBackupEmergencia } from '../../utils/localCache';
 
 interface Visita {
     id: number;
@@ -32,7 +33,7 @@ interface VisitasActivasProps {
 }
 
 const VisitasActivas = ({ searchTerm = '' }: VisitasActivasProps) => {
-    const { refrescarEstado, lastUpdate } = useCaja();
+    const { refrescarEstado, lastUpdate, caja, abierta, balance } = useCaja();
     const [visitas, setVisitas] = useState<Visita[]>([]);
     const [loading, setLoading] = useState(true);
     const [visitaSeleccionada, setVisitaSeleccionada] = useState<Visita | null>(null);
@@ -51,6 +52,7 @@ const VisitasActivas = ({ searchTerm = '' }: VisitasActivasProps) => {
         try {
             const res = await api.get('/visitas/activas');
             setVisitas(res.data);
+            guardarBackupEmergencia(res.data, caja, abierta, balance);
         } catch (error) {
             console.error('Error al cargar visitas:', error);
         } finally {

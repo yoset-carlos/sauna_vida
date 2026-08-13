@@ -189,7 +189,7 @@ const DashboardPage = () => {
             {/* Background â€” Verde Menta: color sÃ³lido claro, cero costo GPU */}
             <div className="absolute inset-0" style={{background: '#e0f5ee'}}></div>
 
-            {!abierta && <AperturaCajaModal />}
+            {!abierta && activeTab === 'dashboard' && <AperturaCajaModal />}
 
             {/* â•â•â• TOP BAR â€” Warm Amber Glass Style â•â•â• */}
             {/* Navbar — Verde Menta Claro con Acento */}
@@ -242,8 +242,8 @@ const DashboardPage = () => {
                 </div>
             </nav>
 
-            {/* â•â•â• MAIN CONTENT â•â•â• */}
-            <main className={`flex-1 flex flex-col min-h-0 overflow-hidden transition-all duration-300 ${!abierta ? 'blur-md pointer-events-none' : ''}`}>
+            {/* ═╦═ MAIN CONTENT ═╦═ */}
+            <main className={`flex-1 flex flex-col min-h-0 overflow-hidden transition-all duration-300 ${(!abierta && activeTab === 'dashboard') ? 'blur-md pointer-events-none' : ''}`}>
 
                 {activeTab === 'dashboard' && (
                     <div className="flex-1 overflow-y-auto min-h-0 custom-scrollbar relative z-10 flex flex-col p-8 pb-32 gap-8">

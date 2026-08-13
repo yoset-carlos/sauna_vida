@@ -131,9 +131,8 @@ class CajaService
 
         // Obtener movimientos manuales (excluyendo automáticos de pagos y ventas)
         $movsCaja = (clone $movimientos)
-            ->where('descripcion', 'not like', 'Pago de %')
-            ->where('descripcion', 'not like', 'PAGO INICIAL:%')
-            ->where('descripcion', 'not like', 'VENTA DIRECTA POS%')
+            ->whereNull('pago_id')
+            ->whereNull('venta_id')
             ->orderBy('created_at', 'desc')->get()->map(function($m) {
                 return [
                     'id' => 'm_'.$m->id,
@@ -215,17 +214,50 @@ class CajaService
             ->sortByDesc('created_at')
             ->values();
 
+        // Detalle de pagos con Yape para que la jefa pueda verificar en su app
+        // Incluye pagos de visitas con medio_pago='yape' o 'mixto' (parte yape > 0)
+        $yapeDetalle = $caja->pagos()
+            ->with('visita.cliente')
+            ->where('estado', 'completado')
+            ->where(function ($q) {
+                $q->where('medio_pago', 'yape')
+                  ->orWhere('medio_pago', 'mixto');
+            })
+            ->orderBy('created_at', 'asc')
+            ->get()
+            ->filter(function ($p) {
+                // Para mixto, solo incluir si la parte Yape es mayor a 0
+                if ($p->medio_pago === 'mixto') {
+                    return (float)($p->monto_yape ?? 0) > 0;
+                }
+                return true;
+            })
+            ->map(function ($p) {
+                $montoYape = $p->medio_pago === 'mixto'
+                    ? (float)($p->monto_yape ?? 0)
+                    : (float)$p->monto_total;
+                return [
+                    'cliente' => $p->visita?->cliente?->nombre ?? 'Anónimo',
+                    'monto'   => $montoYape,
+                    'hora'    => $p->created_at->format('H:i'),
+                ];
+            })
+            ->values();
+
         return [
-            'monto_inicial' => (float)$caja->monto_inicial,
-            'ingresos_ventas' => (float)$ventasEfectivo,
-            'num_ventas' => \App\Models\Venta::where('caja_id', $caja->id)->count(),
-            'egresos' => (float)$egresosEfectivo,
-            'saldo_esperado' => (float)$this->calcularBalance($caja),
+            'monto_inicial'     => (float)$caja->monto_inicial,
+            'ingresos_ventas'   => (float)$ventasEfectivo,
+            'num_ventas'        => \App\Models\Venta::where('caja_id', $caja->id)->count(),
+            'egresos'           => (float)$egresosEfectivo,
+            'saldo_esperado'    => (float)$this->calcularBalance($caja),
             'movimientos_recientes' => $todosLosMovimientos,
             'desglose' => [
-                'efectivo' => (float)$ventasEfectivo,
-                'digital' => (float)$ventasDigital
-            ]
+                'efectivo'          => (float)$ventasEfectivo,
+                'digital'           => (float)$ventasDigital,
+                'egresos_efectivo'  => (float)$egresosEfectivo,
+                'efectivo_neto'     => (float)($ventasEfectivo - $egresosEfectivo),
+            ],
+            'yape_detalle' => $yapeDetalle,
         ];
     }
 }

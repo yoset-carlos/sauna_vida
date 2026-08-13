@@ -1,5 +1,6 @@
 import { Outlet, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
+import { OfflineBanner } from './components/OfflineBanner';
 
 function App() {
     const { user, loading } = useAuth();
@@ -25,6 +26,7 @@ function App() {
 
     return (
         <div className="min-h-screen bg-sauna-900 text-white selection:bg-sauna-500/30">
+            <OfflineBanner />
             <Outlet />
         </div>
     );
