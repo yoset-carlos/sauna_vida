@@ -16,6 +16,9 @@ class Caja extends Model
         'fecha_apertura',
         'fecha_cierre',
         'user_id',
+        'saldo_fisico',
+        'diferencia',
+        'observaciones',
     ];
 
     public function user()

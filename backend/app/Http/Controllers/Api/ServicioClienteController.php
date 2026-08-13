@@ -57,7 +57,7 @@ class ServicioClienteController extends Controller
     public function visitasActivas()
     {
         return response()->json(
-            Visita::with(['cliente', 'llaves'])
+            Visita::with(['cliente', 'llaves', 'consumos.producto', 'consumos.servicio'])
                 ->withSum('consumos', 'subtotal')
                 ->withSum('pagos', 'monto_total')
                 ->withCount(['consumos as consumos_pendientes_count' => function($q) {

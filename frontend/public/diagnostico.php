@@ -15,7 +15,7 @@ $apiDir = $root . '/api';
 echo "<h2>1. Estructura de Archivos</h2>";
 $checkFiles = [
     '/api' => 'Carpeta API',
-    '/api/index.php' => 'Entry Point Laravel',
+    '/api/public/index.php' => 'Entry Point Laravel',
     '/api/.htaccess' => '.htaccess de API', 
     '/api/bootstrap/app.php' => 'Bootstrap Laravel',
     '/api/vendor/autoload.php' => 'Vendor/Autoload',
@@ -69,12 +69,12 @@ if (file_exists($rspPath)) {
     echo "<p style='color:red'>❌ No existe RouteServiceProvider.php</p>";
 }
 
-// 5. Mostrar contenido de api/index.php
-echo "<h2>5. api/index.php</h2>";
-if (file_exists($apiDir . '/index.php')) {
-    echo "<pre style='background:#f5f5f5;padding:10px'>" . htmlspecialchars(file_get_contents($apiDir . '/index.php')) . "</pre>";
+// 5. Mostrar contenido de api/public/index.php
+echo "<h2>5. api/public/index.php</h2>";
+if (file_exists($apiDir . '/public/index.php')) {
+    echo "<pre style='background:#f5f5f5;padding:10px'>index.php de Laravel detectado en api/public/ (Correcto).</pre>";
 } else {
-    echo "<p style='color:red'>❌ No existe index.php en /api/ - ESTE ES EL PROBLEMA PRINCIPAL</p>";
+    echo "<p style='color:red'>❌ No existe index.php en /api/public/ - ESTE ES EL PROBLEMA PRINCIPAL</p>";
 }
 
 // 6. Listar archivos en /api/ (primer nivel)

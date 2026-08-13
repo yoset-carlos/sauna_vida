@@ -6,7 +6,7 @@ const api = axios.create({
         'Content-Type': 'application/json',
         'Accept': 'application/json',
     },
-    timeout: 10000, // 10 segundos timeout
+    timeout: 15000, // 15 segundos timeout
 });
 
 // Interceptor para incluir el token en las peticiones

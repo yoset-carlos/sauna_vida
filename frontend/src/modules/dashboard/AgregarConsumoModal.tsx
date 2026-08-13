@@ -85,6 +85,7 @@ const AgregarConsumoModal = ({ visitaId, clienteNombre, llaves, totalPersonas, o
             }
             return { ...prev, [key]: { item, cantidad: 1 } };
         });
+        setSearchTerm('');
     };
 
     const decreaseItem = (item: Item) => {

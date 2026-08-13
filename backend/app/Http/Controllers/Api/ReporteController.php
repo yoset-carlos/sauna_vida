@@ -210,6 +210,21 @@ class ReporteController extends Controller
             })
             ->values();
 
+        $turnoUnico = [
+            [
+                'id' => $caja->id,
+                'cajero' => $caja->user->name ?? 'Admin',
+                'apertura' => $caja->fecha_apertura,
+                'cierre' => $caja->fecha_cierre,
+                'monto_inicial' => (float)$caja->monto_inicial,
+                'ventas_efectivo' => (float)$resumenBasico['desglose']['efectivo'],
+                'ventas_digital' => (float)$resumenBasico['desglose']['digital'],
+                'egresos' => (float)$resumenBasico['egresos'],
+                'diferencia' => $caja->diferencia !== null ? (float)$caja->diferencia : null,
+                'estado' => $caja->estado
+            ]
+        ];
+
         return response()->json([
             'caja_info' => [
                 'id' => $caja->id,
@@ -218,7 +233,10 @@ class ReporteController extends Controller
                 'monto_inicial' => (float)$caja->monto_inicial,
                 'admin_name' => $caja->user ? $caja->user->name : 'admin',
                 'estado' => $caja->estado,
-                'monto_final' => (float)$caja->monto_final
+                'monto_final' => (float)$caja->monto_final,
+                'saldo_fisico' => $caja->saldo_fisico !== null ? (float)$caja->saldo_fisico : null,
+                'diferencia' => (float)$caja->diferencia,
+                'observaciones' => $caja->observaciones,
             ],
             'pagos_metodo' => $pagosPorMetodo,
             'flujo_caja' => $resumenFlujo,
@@ -229,9 +247,13 @@ class ReporteController extends Controller
             'pagos_dia' => $pagosDia,
             'anulaciones_dia' => $anulacionesDia,
             'ventas_cliente' => $ventasCliente,
-            'ventas_total' => (float)$resumenBasico['ingresos_ventas'],
+            'ventas_total' => (float)($resumenBasico['desglose']['efectivo'] + $resumenBasico['desglose']['digital']),
             'egresos_total' => (float)$resumenBasico['egresos'],
-            'balance_actual' => (float)($caja->monto_final ?? $this->cajaService->calcularBalance($caja))
+            'balance_actual' => (float)(($resumenBasico['desglose']['efectivo'] + $resumenBasico['desglose']['digital']) - $resumenBasico['egresos']),
+            'desglose_auditoria' => [
+                'tipo' => 'turnos',
+                'datos' => $turnoUnico
+            ]
         ]);
     }
 
@@ -346,6 +368,62 @@ class ReporteController extends Controller
             })
             ->values();
 
+        $isSingleDay = (explode(' ', $desde)[0] === explode(' ', $hasta)[0]);
+
+        if ($isSingleDay) {
+            // Turnos del día
+            $fechaDia = explode(' ', $desde)[0];
+            $turnos = Caja::with('user')
+                ->whereDate('fecha_apertura', $fechaDia)
+                ->orderBy('fecha_apertura', 'asc')
+                ->get()
+                ->map(function($c) {
+                    $resumen = $this->cajaService->obtenerResumen($c);
+                    return [
+                        'id' => $c->id,
+                        'cajero' => $c->user->name ?? 'Admin',
+                        'apertura' => $c->fecha_apertura,
+                        'cierre' => $c->fecha_cierre,
+                        'monto_inicial' => (float)$c->monto_inicial,
+                        'ventas_efectivo' => (float)$resumen['desglose']['efectivo'],
+                        'ventas_digital' => (float)$resumen['desglose']['digital'],
+                        'egresos' => (float)$resumen['egresos'],
+                        'diferencia' => $c->diferencia !== null ? (float)$c->diferencia : null,
+                        'estado' => $c->estado
+                    ];
+                });
+            $desgloseAuditoria = [
+                'tipo' => 'turnos',
+                'datos' => $turnos
+            ];
+        } else {
+            // Desglose por día del rango
+            $dias = DB::table('movimientos_caja')
+                ->select(
+                    DB::raw('DATE(created_at) as fecha'),
+                    DB::raw("SUM(CASE WHEN tipo = 'ingreso' AND descripcion != 'Apertura de caja' AND medio_pago = 'efectivo' THEN monto WHEN tipo = 'ingreso' AND medio_pago = 'mixto' THEN monto_efectivo ELSE 0 END) as efectivo"),
+                    DB::raw("SUM(CASE WHEN tipo = 'ingreso' AND medio_pago = 'yape' THEN monto WHEN tipo = 'ingreso' AND medio_pago = 'mixto' THEN monto_yape ELSE 0 END) as yape"),
+                    DB::raw("SUM(CASE WHEN tipo = 'egreso' THEN (CASE WHEN medio_pago = 'mixto' THEN monto_efectivo ELSE monto END) ELSE 0 END) as gastos")
+                )
+                ->whereBetween('created_at', [$desde, $hasta])
+                ->groupBy(DB::raw('DATE(created_at)'))
+                ->orderBy('fecha', 'asc')
+                ->get()
+                ->map(function($d) {
+                    return [
+                        'fecha' => $d->fecha,
+                        'efectivo' => (float)$d->efectivo,
+                        'yape' => (float)$d->yape,
+                        'gastos' => (float)$d->gastos,
+                        'neto' => (float)($d->efectivo + $d->yape - $d->gastos)
+                    ];
+                });
+            $desgloseAuditoria = [
+                'tipo' => 'dias',
+                'datos' => $dias
+            ];
+        }
+
         return response()->json([
             'rango' => ['desde' => $desde, 'hasta' => $hasta],
             'caja_info' => [
@@ -366,7 +444,8 @@ class ReporteController extends Controller
             'ventas_cliente' => $ventasCliente,
             'ventas_total' => (float)$ventasTotal,
             'egresos_total' => (float)$egresosTotal,
-            'balance_actual' => (float)($ventasTotal - $egresosTotal)
+            'balance_actual' => (float)($ventasTotal - $egresosTotal),
+            'desglose_auditoria' => $desgloseAuditoria
         ]);
     }
 

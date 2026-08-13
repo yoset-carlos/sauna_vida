@@ -4,6 +4,7 @@ import api from '../../api/axios';
 import { CreditCard, Smartphone, Banknote, X, CheckCircle2, Loader2, Key, User, Trash2, Plus, AlertCircle } from 'lucide-react';
 import TicketPago from './TicketPago';
 import DevolucionModal from './DevolucionModal';
+import { queueOfflinePayment } from '../../utils/syncQueue';
 
 interface Consumo {
     id: number;
@@ -212,41 +213,87 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
         }
 
         setLoading(true);
+        const isOffline = !navigator.onLine;
 
         try {
             let pagoParaTicket = null;
 
-            if (montoTotal > 0) {
-                const pagoRes = await api.post('/pagos', {
-                    cliente_id: visita.cliente.id,
-                    visita_id: visita.id,
-                    monto_total: montoTotal,
-                    medio_pago: medioPago,
-                    monto_efectivo: medioPago === 'mixto' ? parseFloat(montoEfectivo) : null,
-                    monto_yape: medioPago === 'mixto' ? parseFloat(montoYape) : null,
-                });
-                pagoParaTicket = pagoRes.data.pago;
-            }
-
-            if (tipo === 'completo') {
-                await api.post(`/visitas/${visitaState.id}/finalizar`);
-                setPagoRealizado(pagoParaTicket || {
-                    id: 'N/A',
-                    monto_total: 0,
-                    medio_pago: 'efectivo',
-                    created_at: new Date().toISOString()
-                });
-            } else {
-                if (pagoParaTicket) {
-                    alert('Pago adelantado registrado correctamente.');
+            if (isOffline) {
+                // Registrar pago localmente en la cola offline
+                if (montoTotal > 0) {
+                    queueOfflinePayment({
+                        cliente_id: visita.cliente.id,
+                        visita_id: visita.id,
+                        monto_total: montoTotal,
+                        medio_pago: medioPago as any,
+                        monto_efectivo: medioPago === 'mixto' ? parseFloat(montoEfectivo) : null,
+                        monto_yape: medioPago === 'mixto' ? parseFloat(montoYape) : null,
+                        cliente_nombre: visita.cliente.nombre
+                    });
+                    
+                    pagoParaTicket = {
+                        id: `OFFLINE-${Math.random().toString(36).substring(2, 9).toUpperCase()}`,
+                        cliente_id: visita.cliente.id,
+                        visita_id: visita.id,
+                        monto_total: montoTotal,
+                        medio_pago: medioPago,
+                        monto_efectivo: medioPago === 'mixto' ? parseFloat(montoEfectivo) : null,
+                        monto_yape: medioPago === 'mixto' ? parseFloat(montoYape) : null,
+                        created_at: new Date().toISOString(),
+                        is_offline: true
+                    };
                 }
-                onSuccess();
-                onClose();
+
+                if (tipo === 'completo') {
+                    // Para cobro completo offline, simulamos finalizar
+                    setPagoRealizado(pagoParaTicket || {
+                        id: 'N/A',
+                        monto_total: 0,
+                        medio_pago: 'efectivo',
+                        created_at: new Date().toISOString(),
+                        is_offline: true
+                    } as any);
+                } else {
+                    if (pagoParaTicket) {
+                        alert('Pago adelantado registrado localmente de forma provisional (Modo Offline). Se sincronizará cuando regrese la conexión.');
+                    }
+                    onSuccess();
+                    onClose();
+                }
+            } else {
+                // Proceso ONLINE normal
+                if (montoTotal > 0) {
+                    const pagoRes = await api.post('/pagos', {
+                        cliente_id: visita.cliente.id,
+                        visita_id: visita.id,
+                        monto_total: montoTotal,
+                        medio_pago: medioPago,
+                        monto_efectivo: medioPago === 'mixto' ? parseFloat(montoEfectivo) : null,
+                        monto_yape: medioPago === 'mixto' ? parseFloat(montoYape) : null,
+                    });
+                    pagoParaTicket = pagoRes.data.pago;
+                }
+
+                if (tipo === 'completo') {
+                    await api.post(`/visitas/${visitaState.id}/finalizar`);
+                    setPagoRealizado(pagoParaTicket || {
+                        id: 'N/A',
+                        monto_total: 0,
+                        medio_pago: 'efectivo',
+                        created_at: new Date().toISOString()
+                    });
+                } else {
+                    if (pagoParaTicket) {
+                        alert('Pago adelantado registrado correctamente.');
+                    }
+                    onSuccess();
+                    onClose();
+                }
             }
 
         } catch (error: any) {
             console.error(`Error en el proceso de cobro (${tipo}):`, error);
-            const errorMsg = error.response?.data?.message || error.message || 'Error desconocido al procesar la operaciÃ³n.';
+            const errorMsg = error.response?.data?.message || error.message || 'Error desconocido al procesar la operación.';
             alert(`Error: ${errorMsg}`);
         } finally {
             setLoading(false);

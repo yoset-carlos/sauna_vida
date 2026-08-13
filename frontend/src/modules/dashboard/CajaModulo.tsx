@@ -26,6 +26,8 @@ import { useCaja } from '../../context/CajaContext';
 import HistorialCajasModulo from './HistorialCajasModulo';
 import EditarMovimientoModal from './EditarMovimientoModal';
 import { Edit2 } from 'lucide-react';
+import { getPendingPayments, syncPendingPayments } from '../../utils/syncQueue';
+import { cacheData, getCachedData } from '../../utils/localCache';
 
 interface Movimiento {
     id: number;
@@ -44,6 +46,12 @@ interface Movimiento {
     origen_tipo?: 'pago' | 'venta' | 'manual';
 }
 
+interface YapeDetalle {
+    cliente: string;
+    monto: number;
+    hora: string;
+}
+
 interface ResumenCaja {
     monto_inicial: number;
     ingresos_ventas: number;
@@ -53,8 +61,11 @@ interface ResumenCaja {
     desglose: {
         efectivo: number;
         digital: number;
+        egresos_efectivo: number;
+        efectivo_neto: number;
     };
     movimientos_recientes: Movimiento[];
+    yape_detalle: YapeDetalle[];
 }
 
 const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCierre: () => void, onNuevoIngreso: () => void, onNuevoGasto: () => void }) => {
@@ -63,34 +74,72 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
     const [loading, setLoading] = useState(true);
     const [showHistorial, setShowHistorial] = useState(false);
     const [selectedMovimiento, setSelectedMovimiento] = useState<Movimiento | null>(null);
+    const [pendingCount, setPendingCount] = useState(0);
+    const [showYapeDetalle, setShowYapeDetalle] = useState(false);
+    const [syncing, setSyncing] = useState(false);
 
     const fetchResumen = async () => {
         try {
             const res = await api.get('/caja/resumen');
             setResumen(res.data);
+            cacheData('caja_resumen', res.data);
         } catch (error) {
-            console.error('Error al cargar resumen de caja:', error);
+            console.warn('Error al cargar resumen de caja desde la red, intentando cargar del caché local:', error);
+            const cachedResumen = getCachedData<ResumenCaja>('caja_resumen');
+            if (cachedResumen) {
+                setResumen(cachedResumen);
+            }
         } finally {
             setLoading(false);
         }
     };
 
+    const handleSync = async () => {
+        if (syncing) return;
+        setSyncing(true);
+        try {
+            const success = await syncPendingPayments(api);
+            if (success) {
+                alert('¡Todos los pagos pendientes se han sincronizado con éxito!');
+                await refrescarEstado();
+                await fetchResumen();
+            } else {
+                alert('Algunos pagos no pudieron sincronizarse. Verifica tu conexión a internet.');
+            }
+        } catch (error) {
+            console.error('Error durante la sincronización:', error);
+            alert('Ocurrió un error inesperado al sincronizar.');
+        } finally {
+            setSyncing(false);
+            setPendingCount(getPendingPayments().length);
+        }
+    };
+
     useEffect(() => {
-        if (!showHistorial) {
+        setPendingCount(getPendingPayments().length);
+    }, [balance]);
+
+    useEffect(() => {
+        if (!caja) {
+            setLoading(false);
+            setShowHistorial(true);
+        } else if (!showHistorial) {
             fetchResumen();
         }
-    }, [showHistorial, balance]);
+    }, [showHistorial, balance, caja]);
 
     if (showHistorial) {
         return (
             <div className="space-y-6">
                 <div className="flex justify-between items-center">
-                    <button
-                        onClick={() => setShowHistorial(false)}
-                        className="flex items-center gap-2 px-6 py-3 bg-white/10 hover:bg-white/20 rounded-2xl text-white font-black uppercase text-[10px] tracking-widest transition-all"
-                    >
-                        <ArrowDownLeft size={16} /> Volver a Caja Activa
-                    </button>
+                    {caja && (
+                        <button
+                            onClick={() => setShowHistorial(false)}
+                            className="flex items-center gap-2 px-6 py-3 bg-white/10 hover:bg-white/20 rounded-2xl text-white font-black uppercase text-[10px] tracking-widest transition-all"
+                        >
+                            <ArrowDownLeft size={16} /> Volver a Caja Activa
+                        </button>
+                    )}
                 </div>
                 <HistorialCajasModulo />
             </div>
@@ -108,6 +157,39 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
 
     return (
         <div className="space-y-8 animate-fade-in pb-12">
+            {pendingCount > 0 && (
+                <div className="bg-amber-50 border border-amber-200 rounded-[2.5rem] p-8 shadow-xl shadow-amber-900/5">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                        <div className="space-y-2">
+                            <h4 className="text-xl font-black text-amber-950 tracking-tight flex items-center gap-2">
+                                <CreditCard className="text-amber-600 animate-bounce" size={24} />
+                                Transacciones Offline Pendientes ({pendingCount})
+                            </h4>
+                            <p className="text-sm font-semibold text-amber-800/80 max-w-2xl leading-relaxed">
+                                Hay cobros registrados localmente mientras el sistema estuvo sin conexión. 
+                                Debes sincronizarlos para que cuadren con el reporte oficial del servidor.
+                            </p>
+                        </div>
+                        <button
+                            onClick={handleSync}
+                            disabled={syncing}
+                            className="h-14 px-8 rounded-2xl bg-amber-600 text-white font-black text-[11px] uppercase tracking-widest hover:bg-amber-700 transition-all flex items-center justify-center gap-2 shadow-md active:scale-95 disabled:opacity-50"
+                        >
+                            {syncing ? (
+                                <>
+                                    <Loader2 size={16} className="animate-spin" />
+                                    Sincronizando...
+                                </>
+                            ) : (
+                                <>
+                                    <ArrowUpRight size={16} />
+                                    Sincronizar Ahora
+                                </>
+                            )}
+                        </button>
+                    </div>
+                </div>
+            )}
             {/* Header Secundario */}
             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6 pb-2">
                 <div>
@@ -156,18 +238,23 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                     </div>
                 </div>
 
-                {/* Ingresos (Efectivo) */}
+                {/* Ingresos Efectivo */}
                 <div className="bg-white rounded-[2.5rem] p-8 border border-emerald-100 shadow-xl shadow-emerald-900/5 relative overflow-hidden group">
                     <ArrowUpRight className="absolute -right-4 -top-4 w-24 h-24 text-emerald-500/5 group-hover:scale-110 transition-transform duration-700 pointer-events-none" />
                     <div className="flex items-center justify-between mb-1 relative z-10">
-                        <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Ingresos (Efectivo)</p>
+                        <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Ingresos Efectivo</p>
                         <button onClick={onNuevoIngreso} className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center hover:bg-emerald-500 hover:text-white transition-all active:scale-95 shadow-sm relative z-20">
                             <Plus size={14} />
                         </button>
                     </div>
-                    <h4 className="text-4xl font-black text-emerald-600 tracking-tighter leading-none mb-3">
-                        S/ {resumen?.ingresos_ventas.toFixed(2)}
+                    <h4 className="text-4xl font-black text-emerald-600 tracking-tighter leading-none mb-2">
+                        S/ {(resumen?.desglose?.efectivo ?? 0).toFixed(2)}
                     </h4>
+                    <div className="flex items-center gap-3 mb-3">
+                        <span className="text-[9px] font-black text-violet-500 uppercase tracking-tight bg-violet-50 border border-violet-100 px-2 py-0.5 rounded-md">
+                            Yape: S/ {(resumen?.desglose?.digital ?? 0).toFixed(2)}
+                        </span>
+                    </div>
                     <div className="flex items-center justify-between">
                         <p className="text-[10px] font-black text-emerald-400 uppercase tracking-tight">Acumulado en el turno</p>
                         <div className="px-2 py-0.5 bg-emerald-500/10 text-emerald-600 rounded-md text-[8px] font-black uppercase tracking-widest border border-emerald-500/20">
@@ -312,30 +399,100 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                             <h4 className="text-xl font-black text-emerald-950 tracking-tight">Desglose de Pago</h4>
                         </div>
 
-                        <div className="space-y-6">
-                            <div className="flex items-center justify-between group">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-400 border border-emerald-100 group-hover:bg-emerald-100 transition-colors">
-                                        <Coins size={18} />
+                        <div className="space-y-5">
+                            {/* --- Bloque Efectivo con desglose neto --- */}
+                            <div className="rounded-2xl border border-emerald-100 overflow-hidden">
+                                {/* Fila: Efectivo (Ventas) */}
+                                <div className="flex items-center justify-between px-5 py-3 group">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-400 border border-emerald-100">
+                                            <Coins size={16} />
+                                        </div>
+                                        <span className="text-sm font-black text-emerald-600 uppercase tracking-tight">Efectivo (Ventas)</span>
                                     </div>
-                                    <span className="text-sm font-black text-emerald-600 uppercase tracking-tight">Efectivo (Ventas)</span>
+                                    <span className="text-base font-black text-emerald-900 tracking-tight">
+                                        S/ {(resumen?.desglose.efectivo ?? 0).toFixed(2)}
+                                    </span>
                                 </div>
-                                <span className="text-base font-black text-emerald-900 tracking-tight">S/ {resumen?.desglose.efectivo.toFixed(2)}</span>
+
+                                {/* Fila: Egresos en efectivo (solo si hay egresos) */}
+                                {(resumen?.desglose.egresos_efectivo ?? 0) > 0 && (
+                                    <div className="flex items-center justify-between px-5 py-2 bg-rose-50/50 border-t border-rose-100">
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-9 h-9 rounded-xl bg-rose-50 flex items-center justify-center text-rose-400 border border-rose-100">
+                                                <TrendingDown size={16} />
+                                            </div>
+                                            <span className="text-sm font-black text-rose-500 uppercase tracking-tight">(-) Egresos Efectivo</span>
+                                        </div>
+                                        <span className="text-base font-black text-rose-500 tracking-tight">
+                                            -S/ {(resumen?.desglose.egresos_efectivo ?? 0).toFixed(2)}
+                                        </span>
+                                    </div>
+                                )}
+
+                                {/* Fila: Efectivo Neto resaltado */}
+                                <div className="flex items-center justify-between px-5 py-3 bg-emerald-500 rounded-b-2xl">
+                                    <div className="flex items-center gap-2">
+                                        <AlignLeft size={14} className="text-white/80" />
+                                        <span className="text-xs font-black text-white uppercase tracking-widest">Efectivo Neto</span>
+                                    </div>
+                                    <span className="text-lg font-black text-white tracking-tighter">
+                                        S/ {(resumen?.desglose.efectivo_neto ?? resumen?.desglose.efectivo ?? 0).toFixed(2)}
+                                    </span>
+                                </div>
                             </div>
 
-                            <div className="flex items-center justify-between group">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-400 border border-emerald-100 group-hover:bg-emerald-100 transition-colors">
-                                        <CreditCard size={18} />
+                            {/* --- Bloque Yape / Digital con lista colapsable --- */}
+                            <div className="rounded-2xl border border-violet-100 overflow-hidden">
+                                {/* Fila principal Yape */}
+                                <div className="flex items-center justify-between px-5 py-3">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-9 h-9 rounded-xl bg-violet-50 flex items-center justify-center text-violet-400 border border-violet-100">
+                                            <CreditCard size={16} />
+                                        </div>
+                                        <span className="text-sm font-black text-violet-600 uppercase tracking-tight">Yape / Digital</span>
                                     </div>
-                                    <span className="text-sm font-black text-emerald-600 uppercase tracking-tight">Yape / Digital</span>
+                                    <span className="text-base font-black text-violet-900 tracking-tight">
+                                        S/ {(resumen?.desglose.digital ?? 0).toFixed(2)}
+                                    </span>
                                 </div>
-                                <span className="text-base font-black text-emerald-900 tracking-tight">S/ {resumen?.desglose.digital.toFixed(2)}</span>
+
+                                {/* Botón toggle clientes Yape */}
+                                {(resumen?.yape_detalle?.length ?? 0) > 0 && (
+                                    <>
+                                        <button
+                                            onClick={() => setShowYapeDetalle(v => !v)}
+                                            className="w-full flex items-center justify-between px-5 py-2 bg-violet-50 border-t border-violet-100 hover:bg-violet-100 transition-colors"
+                                        >
+                                            <span className="text-[10px] font-black text-violet-500 uppercase tracking-widest">
+                                                {showYapeDetalle ? '▲ Ocultar' : '▼ Ver'} {resumen?.yape_detalle?.length} cliente{(resumen?.yape_detalle?.length ?? 0) !== 1 ? 's' : ''}
+                                            </span>
+                                            <span className="text-[9px] font-black text-violet-400 uppercase tracking-widest">Para verificar en Yape</span>
+                                        </button>
+
+                                        {showYapeDetalle && (
+                                            <div className="border-t border-violet-100 divide-y divide-violet-50">
+                                                {resumen?.yape_detalle?.map((y, i) => (
+                                                    <div key={i} className="flex items-center justify-between px-5 py-2.5 bg-violet-50/40 hover:bg-violet-50 transition-colors">
+                                                        <div>
+                                                            <p className="text-xs font-black text-violet-900 uppercase tracking-tight leading-none">{y.cliente}</p>
+                                                            <p className="text-[9px] font-bold text-violet-400 uppercase tracking-widest mt-0.5">{y.hora}</p>
+                                                        </div>
+                                                        <span className="text-sm font-black text-violet-700 tracking-tighter">S/ {y.monto.toFixed(2)}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </>
+                                )}
                             </div>
 
-                            <div className="pt-6 border-t border-emerald-100 flex items-center justify-between">
+                            {/* --- Total Ventas del Turno (bruto sin cambios) --- */}
+                            <div className="pt-4 border-t border-emerald-100 flex items-center justify-between">
                                 <span className="text-xs font-black text-emerald-900/60 uppercase tracking-[0.2em]">Total Ventas del Turno</span>
-                                <span className="text-2xl font-black text-emerald-600 tracking-tighter">S/ {((resumen?.desglose.efectivo || 0) + (resumen?.desglose.digital || 0)).toFixed(2)}</span>
+                                <span className="text-2xl font-black text-emerald-600 tracking-tighter">
+                                    S/ {((resumen?.desglose.efectivo || 0) + (resumen?.desglose.digital || 0)).toFixed(2)}
+                                </span>
                             </div>
                         </div>
                     </div>

@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modo Contingencia / Emergencia - Sauna Vida</title>
+    <style>
+        /* Modern Premium Reset and Font Stack */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f0fdf4; /* Very light emerald green background */
+            color: #0f172a; /* Slate 900 */
+            line-height: 1.5;
+            padding: 1.5rem;
+        }
+
+        /* App Container */
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        /* Header Card with Premium Glassmorphism */
+        .header-card {
+            background: linear-gradient(135deg, #064e3b 0%, #022c22 100%);
+            color: #ffffff;
+            padding: 2rem;
+            border-radius: 2rem;
+            box-shadow: 0 10px 25px -5px rgba(6, 78, 59, 0.15), 0 8px 10px -6px rgba(6, 78, 59, 0.15);
+            margin-bottom: 2rem;
+            position: relative;
+            overflow: hidden;
+            border: 1px solid rgba(16, 185, 129, 0.2);
+        }
+        
+        .header-card::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(16, 185, 129, 0.1) 0%, transparent 60%);
+            pointer-events: none;
+        }
+
+        .header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+
+        .emergency-badge {
+            background-color: #ef4444;
+            color: #ffffff;
+            font-size: 0.75rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            padding: 0.5rem 1rem;
+            border-radius: 9999px;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            animation: pulse 2s infinite;
+            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4);
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+            50% {
+                transform: scale(1.03);
+                opacity: 0.95;
+            }
+        }
+
+        .header-title-container {
+            margin-top: 1rem;
+        }
+
+        .header-title {
+            font-size: 2rem;
+            font-weight: 900;
+            letter-spacing: -0.03em;
+            line-height: 1.1;
+        }
+
+        .header-subtitle {
+            font-size: 0.85rem;
+            color: #a7f3d0;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            margin-top: 0.5rem;
+        }
+
+        .backup-info {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 1rem 1.5rem;
+            border-radius: 1.25rem;
+            font-size: 0.85rem;
+            min-width: 250px;
+            margin-top: 0.5rem;
+        }
+
+        .backup-info-title {
+            color: #34d399;
+            font-weight: 800;
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.25rem;
+        }
+
+        .backup-time {
+            font-family: monospace;
+            font-size: 0.95rem;
+            font-weight: 700;
+        }
+
+        /* Stats Cards Row */
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .stat-card {
+            background: #ffffff;
+            padding: 1.5rem;
+            border-radius: 1.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+            border: 1px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            transition: transform 0.2s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+        }
+
+        .stat-icon {
+            width: 3.5rem;
+            height: 3.5rem;
+            border-radius: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .stat-icon.blue { background-color: #eff6ff; color: #3b82f6; }
+        .stat-icon.green { background-color: #f0fdf4; color: #10b981; }
+        .stat-icon.purple { background-color: #faf5ff; color: #a855f7; }
+        .stat-icon.amber { background-color: #fffbeb; color: #f59e0b; }
+
+        .stat-details {
+            flex: 1;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            color: #64748b;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #0f172a;
+            letter-spacing: -0.02em;
+        }
+
+        /* Controls: Search and Actions */
+        .controls-card {
+            background: #ffffff;
+            padding: 1.5rem;
+            border-radius: 1.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+            border: 1px solid #e2e8f0;
+            margin-bottom: 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+        }
+
+        .search-container {
+            position: relative;
+            flex: 1;
+            min-width: 280px;
+            max-width: 500px;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 0.85rem 1rem 0.85rem 2.75rem;
+            border-radius: 1rem;
+            border: 2px solid #e2e8f0;
+            font-size: 0.95rem;
+            font-weight: 600;
+            background-color: #f8fafc;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+
+        .search-input:focus {
+            border-color: #10b981;
+            background-color: #ffffff;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 1rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #94a3b8;
+            pointer-events: none;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 0.85rem 1.5rem;
+            border-radius: 1rem;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            outline: none;
+        }
+
+        .btn-primary {
+            background-color: #10b981;
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);
+        }
+
+        .btn-primary:hover {
+            background-color: #059669;
+            transform: translateY(-1px);
+        }
+
+        .btn-secondary {
+            background-color: #f1f5f9;
+            color: #475569;
+            border: 1px solid #cbd5e1;
+        }
+
+        .btn-secondary:hover {
+            background-color: #e2e8f0;
+            color: #1e293b;
+        }
+
+        /* Contingency Table */
+        .table-container {
+            background: #ffffff;
+            border-radius: 2rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
+            border: 1px solid #e2e8f0;
+            overflow: hidden;
+            margin-bottom: 3rem;
+        }
+
+        .contingency-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+        }
+
+        .contingency-table th {
+            background-color: #f8fafc;
+            color: #475569;
+            font-weight: 800;
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+            padding: 1.25rem 1.5rem;
+            border-bottom: 2px solid #edf2f7;
+        }
+
+        .contingency-table td {
+            padding: 1.5rem;
+            border-bottom: 1px solid #edf2f7;
+            vertical-align: top;
+        }
+
+        .contingency-table tbody tr:hover {
+            background-color: #f8fafc;
+        }
+
+        /* Table Components */
+        .key-badge-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.35rem;
+        }
+
+        .key-badge {
+            background-color: #064e3b;
+            color: #ffffff;
+            font-weight: 900;
+            padding: 0.4rem 0.75rem;
+            border-radius: 0.75rem;
+            font-size: 0.95rem;
+            display: inline-block;
+            box-shadow: 0 2px 4px rgba(6, 78, 59, 0.15);
+        }
+
+        .client-name {
+            font-weight: 800;
+            font-size: 1.05rem;
+            color: #0f172a;
+        }
+
+        .client-dni {
+            font-size: 0.8rem;
+            color: #64748b;
+            font-weight: 600;
+            margin-top: 0.25rem;
+        }
+
+        .entry-time {
+            font-size: 0.8rem;
+            color: #0d9488;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+            margin-top: 0.5rem;
+        }
+
+        /* Consumption Details list */
+        .consumption-list {
+            list-style: none;
+            font-size: 0.85rem;
+            background: #f8fafc;
+            border-radius: 1rem;
+            padding: 0.75rem 1rem;
+            border: 1px dashed #cbd5e1;
+            max-width: 450px;
+        }
+
+        .consumption-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.35rem 0;
+            border-bottom: 1px solid #cbd5e1;
+        }
+
+        .consumption-item:last-child {
+            border-bottom: none;
+        }
+
+        .consumption-name {
+            font-weight: 600;
+            color: #334155;
+        }
+
+        .consumption-qty {
+            background: #e2e8f0;
+            color: #1e293b;
+            padding: 0.05rem 0.35rem;
+            border-radius: 0.25rem;
+            font-size: 0.75rem;
+            font-weight: 700;
+            margin-right: 0.5rem;
+        }
+
+        .consumption-subtotal {
+            font-family: monospace;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .no-consumptions {
+            color: #94a3b8;
+            font-style: italic;
+            font-size: 0.85rem;
+        }
+
+        /* Finanical columns */
+        .financial-summary {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #475569;
+        }
+
+        .financial-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 1.5rem;
+            margin-bottom: 0.25rem;
+        }
+
+        .amount-net {
+            font-size: 1.4rem;
+            font-weight: 900;
+            color: #b91c1c; /* Crimson Red for pending amount */
+            font-family: monospace;
+            display: block;
+            margin-top: 0.5rem;
+        }
+
+        /* Row Action Button */
+        .btn-hide {
+            background-color: #fee2e2;
+            color: #ef4444;
+            border: 1px solid #fecaca;
+            padding: 0.5rem 0.85rem;
+            border-radius: 0.75rem;
+            font-weight: 700;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            width: 100%;
+            text-align: center;
+        }
+
+        .btn-hide:hover {
+            background-color: #fca5a5;
+            color: #991b1b;
+        }
+
+        /* Empty State */
+        .empty-state {
+            padding: 4rem;
+            text-align: center;
+            color: #64748b;
+        }
+
+        .empty-state-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            color: #cbd5e1;
+        }
+
+        .empty-state-title {
+            font-size: 1.25rem;
+            font-weight: 800;
+            color: #334155;
+            margin-bottom: 0.5rem;
+        }
+
+        .empty-state-desc {
+            font-size: 0.9rem;
+            max-width: 400px;
+            margin: 0 auto;
+        }
+
+        /* Setup Guides */
+        .instructions-card {
+            background: #ffffff;
+            padding: 2rem;
+            border-radius: 2rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+            border: 1px solid #e2e8f0;
+            margin-bottom: 3rem;
+        }
+
+        .instructions-title {
+            font-size: 1.25rem;
+            font-weight: 900;
+            color: #064e3b;
+            margin-bottom: 1.25rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .instructions-steps {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .step-item {
+            background-color: #f8fafc;
+            padding: 1.25rem;
+            border-radius: 1.25rem;
+            border: 1px solid #e2e8f0;
+        }
+
+        .step-num {
+            background-color: #10b981;
+            color: #ffffff;
+            width: 1.75rem;
+            height: 1.75rem;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 0.85rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .step-title {
+            font-weight: 800;
+            color: #0f172a;
+            margin-bottom: 0.5rem;
+            font-size: 0.95rem;
+        }
+
+        .step-desc {
+            font-size: 0.85rem;
+            color: #475569;
+        }
+
+        /* Utilities */
+        .badge-status {
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 0.25rem 0.5rem;
+            border-radius: 0.5rem;
+            text-transform: uppercase;
+        }
+        
+        .badge-status.abierta {
+            background-color: #d1fae5;
+            color: #065f46;
+        }
+
+        .badge-status.cerrada {
+            background-color: #fee2e2;
+            color: #991b1b;
+        }
+
+        @media (max-width: 900px) {
+            .contingency-table, .contingency-table tbody, .contingency-table tr, .contingency-table td, .contingency-table th {
+                display: block;
+            }
+            .contingency-table th {
+                display: none;
+            }
+            .contingency-table tr {
+                border-bottom: 2px solid #e2e8f0;
+                margin-bottom: 1rem;
+                padding-bottom: 1rem;
+                background-color: #ffffff;
+                border-radius: 1.5rem;
+            }
+            .contingency-table td {
+                border-bottom: none;
+                padding: 0.75rem 1rem;
+            }
+            .contingency-table td::before {
+                content: attr(data-label);
+                font-weight: 800;
+                color: #64748b;
+                display: block;
+                font-size: 0.75rem;
+                text-transform: uppercase;
+                margin-bottom: 0.25rem;
+            }
+            .btn-hide {
+                max-width: 200px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        
+        <!-- Header -->
+        <header class="header-card">
+            <div class="header-top">
+                <div class="emergency-badge">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    Modo Contingencia / Emergencia
+                </div>
+                
+                <div class="backup-info">
+                    <div class="backup-info-title">Datos cargados desde backup local</div>
+                    <div class="backup-time" id="backup-time-el">--:--:--</div>
+                </div>
+            </div>
+
+            <div class="header-title-container">
+                <h1 class="header-title">Sauna Vida - Panel de Cobros</h1>
+                <p class="header-subtitle">Visualizador de Clientes Activos y Consumos Offline</p>
+            </div>
+        </header>
+
+        <!-- Stats Row -->
+        <div class="stats-row">
+            <div class="stat-card">
+                <div class="stat-icon blue">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+                </div>
+                <div class="stat-details">
+                    <div class="stat-label">Clientes en Sala</div>
+                    <div class="stat-value" id="stats-active-clients">0</div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon green">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                </div>
+                <div class="stat-details">
+                    <div class="stat-label">Total por Cobrar</div>
+                    <div class="stat-value" id="stats-total-pending">S/ 0.00</div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon purple">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                </div>
+                <div class="stat-details">
+                    <div class="stat-label">Estado de Caja</div>
+                    <div class="stat-value" id="stats-caja-status">-</div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon amber">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                </div>
+                <div class="stat-details">
+                    <div class="stat-label">Última Actualización</div>
+                    <div class="stat-value" id="stats-time-ago" style="font-size: 1rem; margin-top: 0.35rem;">Hace un momento</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Search & Control -->
+        <div class="controls-card">
+            <div class="search-container">
+                <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="search-input" class="search-input" placeholder="Buscar por cliente o número de llave...">
+            </div>
+            
+            <div class="action-buttons">
+                <button class="btn btn-secondary" id="btn-show-hidden" style="display: none;">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    Mostrar todos (<span id="hidden-count">0</span>)
+                </button>
+                <button class="btn btn-secondary" onclick="document.getElementById('manual-import-dialog').style.display = 'flex';">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    Importar Manual
+                </button>
+                <button class="btn btn-primary" onclick="window.location.reload();">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+                    Recargar Datos
+                </button>
+            </div>
+        </div>
+
+        <!-- Table -->
+        <div class="table-container">
+            <table class="contingency-table" id="contingency-table">
+                <thead>
+                    <tr>
+                        <th style="width: 120px;">Llave(s)</th>
+                        <th>Cliente</th>
+                        <th style="width: 450px;">Consumo Detallado</th>
+                        <th style="width: 250px;">Resumen de Cuenta</th>
+                        <th style="width: 150px; text-align: center;">Acción</th>
+                    </tr>
+                </thead>
+                <tbody id="table-body">
+                    <!-- Loaded dynamically -->
+                </tbody>
+            </table>
+            
+            <div class="empty-state" id="empty-state" style="display: none;">
+                <div class="empty-state-icon">📂</div>
+                <h3 class="empty-state-title" id="empty-state-title">No hay datos en el backup</h3>
+                <p class="empty-state-desc" id="empty-state-desc" style="margin-bottom: 2rem;">Asegúrese de haber iniciado sesión y navegado por la aplicación Sauna Vida para generar la primera copia de seguridad local.</p>
+                
+                <!-- Manual JSON Importer -->
+                <div id="manual-import-container" style="max-width: 600px; margin: 0 auto; background: #f8fafc; padding: 1.5rem; border-radius: 1rem; border: 1px solid #cbd5e1; text-align: left;">
+                    <h4 style="font-weight: 800; color: #334155; margin-bottom: 0.5rem; font-size: 0.95rem;">📥 Cargar Backup Manualmente</h4>
+                    <p style="font-size: 0.8rem; color: #64748b; margin-bottom: 1rem; line-height: 1.4;">
+                        Si estás abriendo este archivo desde tu PC (<code>file://</code>) y el servidor principal está caído:
+                        <br>1. Ve al sistema principal en tu navegador (ej: la pestaña que usas a diario).
+                        <br>2. Presiona <strong>F12</strong> y ve a la pestaña <strong>Application</strong> -> <strong>Local Storage</strong>.
+                        <br>3. Haz clic en la clave <code>saunavida_emergencia_backup</code> y copia todo su contenido.
+                        <br>4. Pégalo aquí abajo y presiona <strong>Cargar Datos</strong>.
+                    </p>
+                    <textarea id="import-json-textarea" style="width: 100%; height: 100px; padding: 0.5rem; border-radius: 0.5rem; border: 1px solid #cbd5e1; font-family: monospace; font-size: 0.75rem; margin-bottom: 1rem; resize: vertical;" placeholder="Pega el contenido JSON aquí..."></textarea>
+                    <button class="btn btn-primary" onclick="importBackupManual()" style="width: 100%; justify-content: center;">Cargar Datos de Backup</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Setup Instructions -->
+        <section class="instructions-card">
+            <h2 class="instructions-title">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                Guía de Contingencia para el Cajero
+            </h2>
+            
+            <div class="instructions-steps">
+                <div class="step-item">
+                    <div class="step-num">1</div>
+                    <h3 class="step-title">¿Cómo acceder offline?</h3>
+                    <p class="step-desc">Guarde este archivo HTML en el escritorio de su PC. Si el hosting o Laravel fallan, haga doble clic en el archivo para abrirlo. Funciona sin internet.</p>
+                </div>
+
+                <div class="step-item">
+                    <div class="step-num">2</div>
+                    <h3 class="step-title">Cobro Manual</h3>
+                    <p class="step-desc">Identifique al cliente por su nombre o número de llave, visualice el desglose de consumos y cobre el <strong>monto neto</strong> en efectivo o Yape.</p>
+                </div>
+
+                <div class="step-item">
+                    <div class="step-num">3</div>
+                    <h3 class="step-title">Control de Pantalla</h3>
+                    <p class="step-desc">Use el botón "Marcar como Cobrado" para ocultar de la pantalla a los clientes ya despachados. Esto le ayuda a llevar control visual durante la emergencia.</p>
+                </div>
+
+                <div class="step-item">
+                    <div class="step-num">4</div>
+                    <h3 class="step-title">Sincronización</h3>
+                    <p class="step-desc">Anote los cobros realizados en una libreta de papel. Una vez que retorne la conexión al sistema real, deberá registrar los cobros manualmente para regularizar la caja.</p>
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- Manual Import Modal Dialog -->
+    <div id="manual-import-dialog" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 1000; align-items: center; justify-content: center; padding: 2rem; backdrop-filter: blur(4px);">
+        <div style="background: white; max-width: 600px; width: 100%; border-radius: 1.5rem; padding: 2rem; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); position: relative;">
+            <h3 style="font-weight: 950; color: #0f172a; font-size: 1.25rem; margin-bottom: 0.5rem;">📥 Importar Backup Manualmente</h3>
+            <p style="font-size: 0.85rem; color: #475569; margin-bottom: 1.25rem; line-height: 1.4;">
+                Pega el contenido JSON de la clave <code>saunavida_emergencia_backup</code>. Esto es útil si estás abriendo este archivo directamente de forma local desde tu PC.
+            </p>
+            <textarea id="dialog-import-textarea" style="width: 100%; height: 150px; padding: 0.75rem; border-radius: 0.75rem; border: 2px solid #e2e8f0; font-family: monospace; font-size: 0.75rem; margin-bottom: 1.25rem; resize: vertical; outline: none; transition: border-color 0.2s;" placeholder="Pega el JSON del backup aquí..."></textarea>
+            <div style="display: flex; gap: 1rem; justify-content: flex-end;">
+                <button class="btn btn-secondary" onclick="document.getElementById('manual-import-dialog').style.display = 'none';">Cancelar</button>
+                <button class="btn btn-primary" onclick="loadManualJsonFromDialog()">Cargar y Guardar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Memory variables for purely visual visual state
+        let backupData = null;
+        let hiddenVisitaIds = [];
+
+        // Load data from localStorage
+        function loadBackup() {
+            const raw = localStorage.getItem('saunavida_emergencia_backup');
+            if (raw) {
+                try {
+                    backupData = JSON.parse(raw);
+                    renderDashboard();
+                } catch (e) {
+                    console.error('Error al analizar JSON de contingencia:', e);
+                    showEmptyState("Error al procesar el backup", "Los datos locales están dañados. Intente recargar el sistema principal en línea.");
+                }
+            } else {
+                showEmptyState("No se encontró backup local", "Si abres este archivo localmente (como file://) por seguridad del navegador debes importar los datos de forma manual.");
+            }
+        }
+
+        // Show empty states
+        function showEmptyState(title, desc) {
+            document.getElementById('contingency-table').style.display = 'none';
+            const emptyEl = document.getElementById('empty-state');
+            emptyEl.style.display = 'block';
+            document.getElementById('empty-state-title').innerText = title;
+            document.getElementById('empty-state-desc').innerText = desc;
+        }
+
+        // Calculate time elapsed
+        function formatElapsedTime(isoString) {
+            if (!isoString) return 'S/T';
+            const entrada = new Date(isoString);
+            const ahora = new Date();
+            const difMs = ahora.getTime() - entrada.getTime();
+            const difMins = Math.floor(difMs / 60000);
+            if (isNaN(difMins)) return 'S/T';
+            const horas = Math.floor(difMins / 60);
+            const mins = difMins % 60;
+            return `${horas}h ${mins}m`;
+        }
+
+        // Format Date to nice local string
+        function formatBackupTime(timestamp) {
+            if (!timestamp) return 'No disponible';
+            const date = new Date(timestamp);
+            return date.toLocaleString('es-PE', { hour12: false });
+        }
+
+        // Render dashboard
+        function renderDashboard() {
+            if (!backupData) return;
+
+            document.getElementById('contingency-table').style.display = 'table';
+            document.getElementById('empty-state').style.display = 'none';
+
+            // Set times
+            document.getElementById('backup-time-el').innerText = backupData.fecha_formateada || formatBackupTime(backupData.timestamp);
+            
+            // Age calculation
+            const ageMs = Date.now() - backupData.timestamp;
+            const ageMins = Math.floor(ageMs / 60000);
+            let ageText = "Hace un momento";
+            if (ageMins >= 1) {
+                const ageHours = Math.floor(ageMins / 60);
+                if (ageHours >= 1) {
+                    ageText = `Hace ${ageHours}h ${ageMins % 60}m`;
+                } else {
+                    ageText = `Hace ${ageMins}m`;
+                }
+            }
+            document.getElementById('stats-time-ago').innerText = ageText;
+
+            // Caja details
+            const cajaStatusEl = document.getElementById('stats-caja-status');
+            const cajaEstado = backupData.caja?.estado || 'cerrada';
+            cajaStatusEl.innerText = cajaEstado === 'abierta' ? 'ABIERTA' : 'CERRADA';
+            cajaStatusEl.className = 'stat-value badge-status ' + cajaEstado;
+
+            // Filter out hidden visits
+            const query = document.getElementById('search-input').value.toLowerCase().trim();
+            const visibleVisitas = (backupData.visitas || []).filter(v => {
+                // Remove hidden rows
+                if (hiddenVisitaIds.includes(v.visita_id)) return false;
+
+                // Match search query
+                if (query === '') return true;
+                const matchName = v.cliente_nombre.toLowerCase().includes(query);
+                const matchDni = v.cliente_dni.toLowerCase().includes(query);
+                const matchLlave = v.llaves.some(num => num.toString().includes(query));
+                return matchName || matchDni || matchLlave;
+            });
+
+            // Update stats
+            document.getElementById('stats-active-clients').innerText = (backupData.visitas || []).filter(v => !hiddenVisitaIds.includes(v.visita_id)).length;
+            
+            const totalPendingVal = (backupData.visitas || [])
+                .filter(v => !hiddenVisitaIds.includes(v.visita_id))
+                .reduce((sum, v) => sum + (parseFloat(v.monto_pendiente) || 0), 0);
+            document.getElementById('stats-total-pending').innerText = `S/ ${totalPendingVal.toFixed(2)}`;
+
+            // Render table rows
+            const tbody = document.getElementById('table-body');
+            tbody.innerHTML = '';
+
+            if (visibleVisitas.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #94a3b8; padding: 3rem; font-weight: 600;">No se encontraron clientes activos coincidentes</td></tr>`;
+            } else {
+                visibleVisitas.forEach(v => {
+                    // LLAVES
+                    const llavesBadges = v.llaves.length > 0 
+                        ? v.llaves.map(num => `<span class="key-badge">${num}</span>`).join(' ') 
+                        : '<span class="key-badge" style="background-color: #64748b;">S/L</span>';
+
+                    // CONSUMOS DESGLOSE
+                    let consumosHtml = '<ul class="consumption-list">';
+                    if (v.detalles_consumos && v.detalles_consumos.length > 0) {
+                        v.detalles_consumos.forEach(c => {
+                            consumosHtml += `
+                                <li class="consumption-item">
+                                    <span class="consumption-name">
+                                        <span class="consumption-qty">${c.cantidad}x</span>${c.nombre}
+                                    </span>
+                                    <span class="consumption-subtotal">S/ ${c.subtotal.toFixed(2)}</span>
+                                </li>`;
+                        });
+                    } else {
+                        consumosHtml += `<li class="no-consumptions">Sin consumos adicionales registrados</li>`;
+                    }
+                    consumosHtml += '</ul>';
+
+                    // RESUMEN DE CUENTA
+                    const totalConsumosStr = (parseFloat(v.subtotal_consumos) || 0).toFixed(2);
+                    const pagosRealizadosStr = (parseFloat(v.pagos_realizados) || 0).toFixed(2);
+                    const montoPendienteStr = (parseFloat(v.monto_pendiente) || 0).toFixed(2);
+                    
+                    const financialHtml = `
+                        <div class="financial-summary">
+                            <div class="financial-row">
+                                <span>Consumo Total:</span>
+                                <span>S/ ${totalConsumosStr}</span>
+                            </div>
+                            <div class="financial-row">
+                                <span>Pagos Cuenta:</span>
+                                <span style="color: #10b981;">- S/ ${pagosRealizadosStr}</span>
+                            </div>
+                            <div style="border-top: 1px solid #e2e8f0; margin-top: 0.5rem; padding-top: 0.25rem;"></div>
+                            <div class="financial-row" style="font-weight: 800;">
+                                <span>Neto por Cobrar:</span>
+                            </div>
+                            <span class="amount-net">S/ ${montoPendienteStr}</span>
+                        </div>
+                    `;
+
+                    // ROW
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td data-label="Llave(s)"><div class="key-badge-list">${llavesBadges}</div></td>
+                        <td data-label="Cliente">
+                            <div class="client-name">${v.cliente_nombre}</div>
+                            <div class="client-dni">DNI: ${v.cliente_dni}</div>
+                            <div class="entry-time">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                Estadía: ${formatElapsedTime(v.fecha_entrada)}
+                            </div>
+                        </td>
+                        <td data-label="Consumo Detallado">${consumosHtml}</td>
+                        <td data-label="Resumen de Cuenta">${financialHtml}</td>
+                        <td data-label="Acción" style="text-align: center;">
+                            <button class="btn-hide" onclick="hideRow(${v.visita_id})">
+                                Cobrado / Ocultar
+                            </button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+
+            // Update hidden count button state
+            const hiddenBtn = document.getElementById('btn-show-hidden');
+            const hiddenCountEl = document.getElementById('hidden-count');
+            if (hiddenVisitaIds.length > 0) {
+                hiddenBtn.style.display = 'inline-flex';
+                hiddenCountEl.innerText = hiddenVisitaIds.length;
+            } else {
+                hiddenBtn.style.display = 'none';
+            }
+        }
+
+        // Hide a customer row from view locally
+        function hideRow(visitaId) {
+            hiddenVisitaIds.push(visitaId);
+            renderDashboard();
+        }
+
+        // Show all hidden clients again
+        function showAllHidden() {
+            hiddenVisitaIds = [];
+            renderDashboard();
+        }
+
+        // Manual backup import (page body textarea)
+        function importBackupManual() {
+            const val = document.getElementById('import-json-textarea').value.trim();
+            if (!val) return alert('Por favor, pega el JSON del backup');
+            try {
+                const parsed = JSON.parse(val);
+                if (!parsed.visitas) throw new Error('Formato inválido');
+                localStorage.setItem('saunavida_emergencia_backup', val);
+                alert('Backup cargado con éxito');
+                window.location.reload();
+            } catch (e) {
+                alert('Error al procesar el JSON. Asegúrate de copiar el contenido completo.');
+            }
+        }
+
+        // Manual backup import (modal dialog textarea)
+        function loadManualJsonFromDialog() {
+            const val = document.getElementById('dialog-import-textarea').value.trim();
+            if (!val) return alert('Por favor, pega el JSON del backup');
+            try {
+                const parsed = JSON.parse(val);
+                if (!parsed.visitas) throw new Error('Formato inválido');
+                localStorage.setItem('saunavida_emergencia_backup', val);
+                alert('Backup cargado con éxito');
+                document.getElementById('manual-import-dialog').style.display = 'none';
+                window.location.reload();
+            } catch (e) {
+                alert('Error al procesar el JSON. Asegúrate de copiar el contenido completo.');
+            }
+        }
+
+        // Event Listeners
+        document.getElementById('search-input').addEventListener('input', renderDashboard);
+        document.getElementById('btn-show-hidden').addEventListener('click', showAllHidden);
+
+        // Auto reload calculations for elapsed time every 30s
+        setInterval(renderDashboard, 30000);
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', loadBackup);
+    </script>
+</body>
+</html>

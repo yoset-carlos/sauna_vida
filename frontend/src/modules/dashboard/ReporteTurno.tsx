@@ -1,9 +1,16 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import api from '../../api/axios';
 import { Printer, Download, X, FileText, CheckCircle2, TrendingUp, TrendingDown, Package, Activity } from 'lucide-react';
 
 interface ReportData {
-    caja_info: { id: number; fecha_apertura: string; monto_inicial: number };
+    caja_info: { 
+        id: number; 
+        fecha_apertura: string; 
+        monto_inicial: number;
+        saldo_fisico?: number | null;
+        diferencia?: number;
+        observaciones?: string | null;
+    };
     pagos_metodo: { medio_pago: string; total: string }[];
     flujo_caja: { tipo: string; total: string }[];
     consumos_resumen: { item: string; total_cantidad: number; total_monto: string }[];
@@ -62,7 +69,7 @@ const ReporteTurno = ({ onClose }: { onClose: () => void }) => {
                 </div>
 
                 {/* Summary Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
                     <div className="bg-sky-50 p-6 rounded-3xl border border-sky-100">
                         <p className="text-xs font-black text-sky-400 uppercase mb-1">Saldo Apertura</p>
                         <p className="text-3xl font-black text-sky-900">S/ {parseFloat(data.caja_info.monto_inicial.toString()).toFixed(2)}</p>
@@ -72,10 +79,42 @@ const ReporteTurno = ({ onClose }: { onClose: () => void }) => {
                         <p className="text-3xl font-black text-sky-600">+ S/ {parseFloat(totalIngresos).toFixed(2)}</p>
                     </div>
                     <div className="bg-sky-950 p-6 rounded-3xl text-white shadow-xl shadow-sky-900/10">
-                        <p className="text-xs font-black text-sky-400 uppercase mb-1">Saldo Final TeÃ³rico</p>
+                        <p className="text-xs font-black text-sky-400 uppercase mb-1">Saldo Final Teórico</p>
                         <p className="text-3xl font-black">S/ {data.balance_actual.toFixed(2)}</p>
                     </div>
                 </div>
+
+                {/* Audit and Cash Reconciliation */}
+                {data.caja_info.saldo_fisico !== null && data.caja_info.saldo_fisico !== undefined && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10 bg-slate-50 p-6 rounded-3xl border border-slate-100">
+                        <div className="space-y-2">
+                            <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400">Conciliación de Efectivo Físico</h4>
+                            <div className="flex justify-between items-center py-2 border-b border-slate-200/50 text-sm font-semibold text-slate-600">
+                                <span>Efectivo Esperado (Sistema):</span>
+                                <span className="font-mono text-slate-800">S/ {data.balance_actual.toFixed(2)}</span>
+                            </div>
+                            <div className="flex justify-between items-center py-2 border-b border-slate-200/50 text-sm font-semibold text-slate-600">
+                                <span>Efectivo Contado (Físico):</span>
+                                <span className="font-mono text-slate-800">S/ {data.caja_info.saldo_fisico.toFixed(2)}</span>
+                            </div>
+                            <div className="flex justify-between items-center py-2 text-sm font-black">
+                                <span className="text-slate-700">Diferencia (Sobrante/Faltante):</span>
+                                <span className={`font-mono text-lg ${
+                                    (data.caja_info.diferencia || 0) === 0 ? 'text-emerald-600' :
+                                    (data.caja_info.diferencia || 0) > 0 ? 'text-sky-600' : 'text-rose-500'
+                                }`}>
+                                    S/ {data.caja_info.diferencia !== undefined ? data.caja_info.diferencia.toFixed(2) : '0.00'}
+                                </span>
+                            </div>
+                        </div>
+                        <div className="flex flex-col justify-start space-y-2">
+                            <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400">Observaciones del Cajero</h4>
+                            <div className="bg-white p-4 rounded-2xl border border-slate-200/40 text-xs italic text-slate-600 h-full min-h-[60px] overflow-y-auto">
+                                {data.caja_info.observaciones || "Sin observaciones registradas."}
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {/* Detail Sections */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
@@ -108,14 +147,14 @@ const ReporteTurno = ({ onClose }: { onClose: () => void }) => {
                         {/* Alquileres Audit */}
                         <section className="space-y-4">
                             <h3 className="text-xs font-black uppercase tracking-[0.2em] text-sky-400 border-b pb-2 flex items-center gap-2">
-                                <FileText size={14} /> AuditorÃ­a de Alquileres
+                                <FileText size={14} /> Auditoría de Alquileres
                             </h3>
                             <div className="space-y-2">
                                 {data.alquileres_resumen.map((a, i) => (
                                     <div key={i} className="flex justify-between items-center p-3 rounded-2xl bg-sky-50 border border-sky-100">
                                         <div>
                                             <p className="text-sm font-black uppercase text-sky-900">{a.estado}</p>
-                                            <p className="text-xs text-sky-400">{a.cantidad} artÃ­culos</p>
+                                            <p className="text-xs text-sky-400">{a.cantidad} artículos</p>
                                         </div>
                                         <p className={`font-black text-base ${a.estado === 'perdido' ? 'text-red-500' : 'text-sky-500'}`}>
                                             S/ {parseFloat(a.total_estimado).toFixed(2)}
@@ -127,7 +166,7 @@ const ReporteTurno = ({ onClose }: { onClose: () => void }) => {
 
                         {/* Payment Medias */}
                         <section className="space-y-4">
-                            <h3 className="text-xs font-black uppercase tracking-[0.2em] text-sky-400 border-b pb-2">DistribuciÃ³n de Pagos</h3>
+                            <h3 className="text-xs font-black uppercase tracking-[0.2em] text-sky-400 border-b pb-2">Distribución de Pagos</h3>
                             <div className="space-y-3">
                                 {data.pagos_metodo.map((p, i) => (
                                     <div key={i} className="flex justify-between items-center">
@@ -154,6 +193,137 @@ const ReporteTurno = ({ onClose }: { onClose: () => void }) => {
                     </div>
                 </div>
             </div>
+
+            {/* Ticket style for 80mm POS print */}
+            <style>
+                {`
+                @media print {
+                    @page {
+                        size: 80mm auto;
+                        margin: 0;
+                    }
+                    body {
+                        background: white !important;
+                        color: black !important;
+                        font-family: 'Courier New', Courier, monospace !important;
+                        margin: 0 !important;
+                        padding: 0 !important;
+                        -webkit-print-color-adjust: exact;
+                        print-color-adjust: exact;
+                    }
+                    /* Ensure container takes full 80mm width and no rounding/shadows */
+                    .fixed {
+                        position: static !important;
+                        background: white !important;
+                        padding: 0 !important;
+                        margin: 0 !important;
+                    }
+                    .bg-\\[\\#064e3b\\]\\/80 {
+                        background: white !important;
+                    }
+                    .bg-white {
+                        background: white !important;
+                        box-shadow: none !important;
+                        border-radius: 0 !important;
+                        border: none !important;
+                        padding: 10px !important;
+                        width: 100% !important;
+                        max-width: 80mm !important;
+                        margin: 0 auto !important;
+                    }
+                    .shadow-2xl, .shadow-xl {
+                        box-shadow: none !important;
+                    }
+                    .rounded-3xl, .rounded-2xl, .rounded-\\[2rem\\] {
+                        border-radius: 0 !important;
+                        border: none !important;
+                        background: none !important;
+                        padding: 5px 0 !important;
+                    }
+                    .grid {
+                        display: block !important;
+                    }
+                    .grid-cols-1, .grid-cols-2, .grid-cols-3, .md\\:grid-cols-3, .md\\:grid-cols-2 {
+                        display: block !important;
+                        width: 100% !important;
+                    }
+                    /* Headers and texts */
+                    h1 {
+                        font-size: 16px !important;
+                        text-align: center !important;
+                        margin-bottom: 2px !important;
+                    }
+                    .text-sky-900 {
+                        color: black !important;
+                    }
+                    .text-sky-950 {
+                        color: black !important;
+                    }
+                    .text-sky-400 {
+                        color: black !important;
+                        font-size: 10px !important;
+                        text-align: center !important;
+                    }
+                    .text-right {
+                        text-align: right !important;
+                        margin-top: 5px !important;
+                    }
+                    /* Signature columns apiladas */
+                    .grid-cols-2.gap-20 {
+                        margin-top: 30px !important;
+                        display: flex !important;
+                        flex-direction: column !important;
+                        gap: 25px !important;
+                        align-items: center !important;
+                    }
+                    .grid-cols-2.gap-20 > div {
+                        width: 70% !important;
+                        text-align: center !important;
+                        border-top: 1px solid black !important;
+                        padding-top: 5px !important;
+                    }
+                    /* Hide elements for printer */
+                    .print\\:hidden {
+                        display: none !important;
+                    }
+                    /* Clean table print */
+                    table {
+                        width: 100% !important;
+                        font-size: 11px !important;
+                        border-collapse: collapse !important;
+                    }
+                    th, td {
+                        padding: 4px 0 !important;
+                        border-bottom: 1px dashed #ccc !important;
+                    }
+                    /* Summary cards styled as simple list */
+                    .grid-cols-1 > div {
+                        border-bottom: 1px dashed black !important;
+                        margin-bottom: 8px !important;
+                        padding-bottom: 4px !important;
+                    }
+                    .text-3xl {
+                        font-size: 18px !important;
+                        font-weight: bold !important;
+                        color: black !important;
+                    }
+                    /* Keep layout values dark */
+                    .text-emerald-600, .text-sky-600, .text-rose-500, .text-sky-500, .text-red-500 {
+                        color: black !important;
+                    }
+                    /* Margins */
+                    .mb-10, .mb-8 {
+                        margin-bottom: 10px !important;
+                    }
+                    .mt-20 {
+                        margin-top: 15px !important;
+                    }
+                    .p-10 {
+                        padding: 10px !important;
+                    }
+                }
+                `}
+            </style>
         </div>
     );
 };

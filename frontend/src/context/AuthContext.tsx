@@ -23,10 +23,25 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     useEffect(() => {
         const token = localStorage.getItem('token');
+        const cachedUser = localStorage.getItem('saunavida_cached_user');
+        
         if (token) {
             api.get('/user')
-                .then(res => setUser(res.data))
-                .catch(() => localStorage.removeItem('token'))
+                .then(res => {
+                    setUser(res.data);
+                    localStorage.setItem('saunavida_cached_user', JSON.stringify(res.data));
+                })
+                .catch((err) => {
+                    // Solo eliminar el token si el servidor devuelve un error de autenticación explícito (ej. 401)
+                    if (err.response && err.response.status === 401) {
+                        localStorage.removeItem('token');
+                        localStorage.removeItem('saunavida_cached_user');
+                        setUser(null);
+                    } else if (cachedUser) {
+                        // Si es error de red o servidor caído, recuperar del caché local
+                        setUser(JSON.parse(cachedUser));
+                    }
+                })
                 .finally(() => setLoading(false));
         } else {
             setLoading(false);
@@ -36,6 +51,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const login = async (username: string, password: string) => {
         const res = await api.post('/login', { username, password });
         localStorage.setItem('token', res.data.access_token);
+        localStorage.setItem('saunavida_cached_user', JSON.stringify(res.data.user));
         setUser(res.data.user);
         return res.data;
     };
@@ -43,8 +59,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const logout = async () => {
         try {
             await api.post('/logout');
+        } catch (e) {
+            console.warn('No se pudo cerrar sesión en el servidor (posiblemente offline)', e);
         } finally {
             localStorage.removeItem('token');
+            localStorage.removeItem('saunavida_cached_user');
             setUser(null);
         }
     };
