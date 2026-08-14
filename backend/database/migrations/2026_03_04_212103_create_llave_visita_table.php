@@ -18,10 +18,20 @@ return new class extends Migration
             $table->timestamps();
         });
 
+        if (\Illuminate\Support\Facades\DB::getDriverName() === 'sqlite') {
+            \Illuminate\Support\Facades\DB::statement('PRAGMA foreign_keys = OFF;');
+        }
         Schema::table('visitas', function (Blueprint $table) {
-            $table->dropForeign(['llave_id']);
-            $table->dropColumn('llave_id');
+            if (\Illuminate\Support\Facades\DB::getDriverName() !== 'sqlite') {
+                $table->dropForeign(['llave_id']);
+            }
+            if (Schema::hasColumn('visitas', 'llave_id')) {
+                $table->dropColumn('llave_id');
+            }
         });
+        if (\Illuminate\Support\Facades\DB::getDriverName() === 'sqlite') {
+            \Illuminate\Support\Facades\DB::statement('PRAGMA foreign_keys = ON;');
+        }
     }
 
     /**

@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('visitas', function (Blueprint $table) {
             $table->id();
             $table->foreignId('cliente_id')->constrained('clientes');
-            $table->foreignId('llave_id')->constrained('llaves');
+            $table->foreignId('llave_id')->nullable();
             $table->foreignId('caja_id')->constrained('cajas');
             $table->timestamp('fecha_entrada')->useCurrent();
             $table->timestamp('fecha_salida')->nullable();

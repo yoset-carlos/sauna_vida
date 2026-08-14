@@ -29,10 +29,8 @@ class RouteServiceProvider extends ServiceProvider
         });
 
         $this->routes(function () {
-            $prefix = (strpos(request()->getBaseUrl(), '/api') !== false) ? '' : 'api';
-
             Route::middleware('api')
-                ->prefix($prefix)
+                ->prefix('api')
                 ->group(base_path('routes/api.php'));
 
             Route::middleware('web')

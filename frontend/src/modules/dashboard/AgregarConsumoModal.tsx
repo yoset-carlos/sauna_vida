@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import api from '../../api/axios';
 import { X, Search, Package, Zap, Plus, Minus, Loader2, CheckCircle2, ShoppingCart } from 'lucide-react';
@@ -85,7 +85,6 @@ const AgregarConsumoModal = ({ visitaId, clienteNombre, llaves, totalPersonas, o
             }
             return { ...prev, [key]: { item, cantidad: 1 } };
         });
-        setSearchTerm('');
     };
 
     const decreaseItem = (item: Item) => {
@@ -279,16 +278,16 @@ const AgregarConsumoModal = ({ visitaId, clienteNombre, llaves, totalPersonas, o
                                                             </div>
                                                         )}
                                                         
-                                                        {/* Controles de cantidad cuando estÃ¡ seleccionado */}
+                                                        {/* Controles de cantidad cuando está seleccionado */}
                                                         {isSelected && (
-                                                            <div className="flex items-center gap-2 mt-2 w-full justify-center" onClick={(e) => e.stopPropagation()}>
+                                                            <div className="flex items-center gap-2 mt-2 w-full justify-center">
                                                                 <button
                                                                     onClick={(e) => {
                                                                         e.preventDefault();
                                                                         e.stopPropagation();
                                                                         decreaseItem(item);
                                                                     }}
-                                                                    className="w-9 h-9 bg-rose-500/80 text-white rounded-xl flex items-center justify-center active:scale-90 hover:bg-rose-500 transition-all shadow-lg"
+                                                                    className="w-9 h-9 bg-rose-500/80 text-white rounded-xl flex items-center justify-center active:scale-90 hover:bg-rose-500 transition-all shadow-lg z-10"
                                                                 >
                                                                     <Minus size={16} strokeWidth={4} />
                                                                 </button>
@@ -299,7 +298,7 @@ const AgregarConsumoModal = ({ visitaId, clienteNombre, llaves, totalPersonas, o
                                                                         e.stopPropagation();
                                                                         addItem(item);
                                                                     }}
-                                                                    className="w-9 h-9 bg-cyan-500/80 text-white rounded-xl flex items-center justify-center active:scale-90 hover:bg-cyan-500 transition-all shadow-lg"
+                                                                    className="w-9 h-9 bg-cyan-500/80 text-white rounded-xl flex items-center justify-center active:scale-90 hover:bg-cyan-500 transition-all shadow-lg z-10"
                                                                 >
                                                                     <Plus size={16} strokeWidth={4} />
                                                                 </button>

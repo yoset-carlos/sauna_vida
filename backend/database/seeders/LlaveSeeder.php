@@ -13,10 +13,10 @@ class LlaveSeeder extends Seeder
     public function run(): void
     {
         for ($i = 1; $i <= 40; $i++) {
-            Llave::create([
-                'numero' => $i,
-                'estado' => 'disponible'
-            ]);
+            Llave::firstOrCreate(
+                ['numero' => $i],
+                ['estado' => 'disponible']
+            );
         }
     }
 }

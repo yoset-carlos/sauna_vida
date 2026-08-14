@@ -13,7 +13,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('llaves', function (Blueprint $table) {
-            DB::statement("ALTER TABLE llaves MODIFY COLUMN estado ENUM('disponible', 'en uso', 'mantenimiento', 'perdido') DEFAULT 'disponible'");
+            if (DB::getDriverName() !== 'sqlite') {
+                DB::statement("ALTER TABLE llaves MODIFY COLUMN estado ENUM('disponible', 'en uso', 'mantenimiento', 'perdido') DEFAULT 'disponible'");
+            }
         });
     }
 

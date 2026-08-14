@@ -13,10 +13,24 @@ class AdminUserSeeder extends Seeder
      */
     public function run(): void
     {
-        User::create([
-            'name' => 'Administrador',
-            'email' => 'admin@saunavida.com',
-            'password' => Hash::make('password123'),
-        ]);
+        User::updateOrCreate(
+            ['username' => 'admin'],
+            [
+                'name' => 'Administrador',
+                'username' => 'admin',
+                'rol' => 'Administrador',
+                'password' => Hash::make('admin123'),
+            ]
+        );
+
+        User::updateOrCreate(
+            ['username' => 'cajero'],
+            [
+                'name' => 'Cajero Recepción',
+                'username' => 'cajero',
+                'rol' => 'Recepcionista',
+                'password' => Hash::make('cajero123'),
+            ]
+        );
     }
 }

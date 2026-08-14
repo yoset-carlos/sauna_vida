@@ -539,7 +539,6 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                                                                         consumos: [...formData.consumos, { ...item, cantidad: 1 }]
                                                                     });
                                                                 }
-                                                                setSearchTerm('');
                                                             }}
                                                             className="w-full flex items-center justify-between p-3 hover:bg-emerald-50 rounded-xl transition-all"
                                                         >
