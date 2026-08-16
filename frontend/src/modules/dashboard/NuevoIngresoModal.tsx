@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import api from '../../api/axios';
 import { X, User as UserIcon, Users, Key, Search, Loader2, CheckCircle2, Phone, AlertCircle, Package, Zap, Plus, Minus, Trash2, Gift } from 'lucide-react';
 import ComandaTicket from './ComandaTicket';
@@ -47,6 +47,7 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
     const [allItems, setAllItems] = useState<Item[]>([]);
     const [searchTerm, setSearchTerm] = useState('');
     const [fetchingItems, setFetchingItems] = useState(false);
+    const consumoSearchRef = useRef<HTMLInputElement>(null);
 
     const [message, setMessage] = useState<{ text: string, type: 'error' | 'success' | 'warning' } | null>(null);
     const [showComanda, setShowComanda] = useState(false);
@@ -493,6 +494,7 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                                 <div className="relative group">
                                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300 group-focus-within:text-emerald-600 transition-colors" size={16} />
                                     <input
+                                        ref={consumoSearchRef}
                                         type="text"
                                         placeholder="Buscar producto o servicio..."
                                         className="w-full bg-emerald-50 border border-emerald-100 rounded-xl py-3 pl-12 pr-4 text-emerald-950 font-black placeholder-emerald-300 focus:outline-none focus:border-emerald-600/40 focus:bg-white transition-all text-xs"
@@ -539,6 +541,9 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                                                                         consumos: [...formData.consumos, { ...item, cantidad: 1 }]
                                                                     });
                                                                 }
+                                                                // Dejar el buscador limpio y enfocado para el siguiente producto
+                                                                setSearchTerm('');
+                                                                consumoSearchRef.current?.focus();
                                                             }}
                                                             className="w-full flex items-center justify-between p-3 hover:bg-emerald-50 rounded-xl transition-all"
                                                         >

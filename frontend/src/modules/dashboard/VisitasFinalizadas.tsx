@@ -31,9 +31,18 @@ interface VisitaFinalizada {
 
 interface VisitasFinalizadasProps {
     searchTerm?: string;
+    /** Máximo de tarjetas por fila en pantallas grandes. En pantallas chicas sigue bajando. */
+    columnas?: number;
 }
 
-const VisitasFinalizadas = ({ searchTerm = '' }: VisitasFinalizadasProps) => {
+/** Clases literales: Tailwind purga lo que no encuentra escrito en el código. */
+const GRID_COLS: Record<number, string> = {
+    2: 'grid-cols-1 md:grid-cols-2',
+    3: 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3',
+    4: 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+};
+
+const VisitasFinalizadas = ({ searchTerm = '', columnas = 4 }: VisitasFinalizadasProps) => {
     const [visitas, setVisitas] = useState<VisitaFinalizada[]>([]);
     const [loading, setLoading] = useState(true);
     const [visitaParaDetalle, setVisitaParaDetalle] = useState<VisitaFinalizada | null>(null);
@@ -117,7 +126,7 @@ const VisitasFinalizadas = ({ searchTerm = '' }: VisitasFinalizadasProps) => {
                 Cuentas Canceladas Recientemente
             </h3>
             
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <div className={`grid ${GRID_COLS[columnas] || GRID_COLS[4]} gap-6`}>
                 {visitasFiltradas.map((visita) => (
                     <div key={visita.id} className="group relative bg-white rounded-[2rem] border border-emerald-100 p-6 transition-all duration-300 flex flex-col gap-5 shadow-sm hover:shadow-md hover:-translate-y-1">
                         

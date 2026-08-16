@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useCaja } from '../../context/CajaContext';
 import {
@@ -45,13 +45,24 @@ import RegistrarGastoModal from './RegistrarGastoModal';
 import RegistrarIngresoModal from './RegistrarIngresoModal';
 import CierreCajaModal from './CierreCajaModal';
 import InventarioModulo from './InventarioModulo';
-import ReportesModulo from './ReportesModulo';
 import ClientesModulo from './ClientesModulo';
 import CajaModulo from './CajaModulo';
 import VentaDirectaModal from './VentaDirectaModal';
 import UsuariosModulo from './UsuariosModulo';
 import ConfiguracionModulo from './ConfiguracionModulo';
 import BuscadorLlaveModal from './BuscadorLlaveModal';
+
+// Reportes arrastra recharts + jspdf (lo mas pesado del bundle) y es de uso administrativo:
+// se carga aparte para que la caja arranque rapido. Se precarga apenas el navegador esta
+// ocioso, asi el modulo ya esta en cache cuando el internet del local falle.
+const ReportesModulo = lazy(() => import('./ReportesModulo'));
+
+const CargandoModulo = () => (
+    <div className="flex flex-col items-center justify-center py-20">
+        <div className="w-10 h-10 border-4 border-emerald-200 border-t-emerald-600 rounded-full animate-spin mb-3" />
+        <p className="text-[10px] font-black uppercase tracking-widest animate-pulse text-emerald-600">Cargando modulo...</p>
+    </div>
+);
 
 const DashboardPage = () => {
     const { user, logout } = useAuth();
@@ -80,6 +91,19 @@ const DashboardPage = () => {
     });
     const [statsLoading, setStatsLoading] = useState(true);
 
+    // Precarga de Reportes cuando el navegador esta ocioso: no retrasa el arranque y deja el
+    // chunk en cache antes de que se necesite, que aqui la conexion se cae seguido.
+    useEffect(() => {
+        const precargar = () => { import('./ReportesModulo'); };
+        const idle = (window as any).requestIdleCallback;
+        if (typeof idle === 'function') {
+            const id = idle(precargar, { timeout: 10000 });
+            return () => (window as any).cancelIdleCallback?.(id);
+        }
+        const timer = setTimeout(precargar, 4000);
+        return () => clearTimeout(timer);
+    }, []);
+
     const fetchStats = async () => {
         try {
             const res = await api.get('/dashboard/stats');
@@ -93,6 +117,39 @@ const DashboardPage = () => {
             setStatsLoading(false);
         }
     };
+
+    /**
+     * Atajos de teclado para las acciones de venta más repetidas.
+     * No disparan si el foco está en un campo de texto ni si ya hay un modal abierto,
+     * para no interrumpir a quien está escribiendo un DNI o un monto.
+     */
+    const hayModalAbierto = showNuevoIngreso || showRegistrarGasto || showRegistrarIngreso ||
+        showCierreCaja || showVentaDirecta || showBuscadorLlave || showNuevaDucha ||
+        showVentasAll || !!activeAlert;
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            const el = e.target as HTMLElement | null;
+            if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+            if (hayModalAbierto || !abierta) return;
+
+            const acciones: Record<string, () => void> = {
+                F1: () => setShowBuscadorLlave(true),
+                F2: () => setShowVentaDirecta(true),
+                F3: () => setShowNuevoIngreso(true),
+                F4: () => setShowRegistrarGasto(true),
+            };
+
+            const accion = acciones[e.key];
+            if (accion) {
+                e.preventDefault();
+                accion();
+            }
+        };
+
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [hayModalAbierto, abierta]);
 
     const handleEntregar = async (id: number) => {
         setStats((prev: any) => ({
@@ -185,7 +242,7 @@ const DashboardPage = () => {
     }
 
     return (
-        <div className="h-screen overflow-hidden text-gray-900 font-sans selection:bg-emerald-500/20 flex flex-col relative" style={{ fontFamily: "'Inter', 'Segoe UI', sans-serif" }}>
+        <div className="h-screen overflow-hidden text-gray-900 font-sans selection:bg-emerald-500/20 flex flex-row relative" style={{ fontFamily: "'Inter', 'Segoe UI', sans-serif" }}>
             {/* Background â€” Verde Menta: color sÃ³lido claro, cero costo GPU */}
             <div className="absolute inset-0" style={{background: '#e0f5ee'}}></div>
 
@@ -193,27 +250,25 @@ const DashboardPage = () => {
 
             {/* â•â•â• TOP BAR â€” Warm Amber Glass Style â•â•â• */}
             {/* Navbar — Verde Menta Claro con Acento */}
-            <nav className="relative z-[100] h-[88px] px-8 flex items-center justify-between shrink-0 border-b shadow-[0_4px_20px_rgba(0,0,0,0.06)]" style={{backgroundColor: '#d1fae5', borderBottomColor: '#6ee7b7'}}>
-                <div className="flex items-center gap-8">
-                    {/* Brand & User Info */}
-                    <div className="flex items-center gap-6">
-                        <div className="flex items-center gap-3 cursor-pointer" onClick={() => setActiveTab('dashboard')}>
-                            <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center shadow-sm border border-[#6ee7b7] overflow-hidden">
-                                <img src="/logo-sauna.jpg" alt="Sauna Vida" className="w-full h-full object-cover" />
-                            </div>
-                            <h1 className="text-2xl font-black tracking-tighter leading-none" style={{color: '#064e3b'}}>SAUNA<span style={{color: '#059669'}}>VIDA</span></h1>
-                        </div>
+            {/* ═╦═ SIDEBAR ═╦═
+                El hueco en el flujo mide siempre 72px; el nav flota encima al expandirse,
+                así el contenido nunca se desplaza. La navegación vive en el eje vertical,
+                donde el espacio sobra: 7 tabs × 56px = 392px de ~800px disponibles. */}
+            <div className="hidden lg:block w-[72px] shrink-0 relative z-[110]">
+                <nav className="group absolute inset-y-0 left-0 w-[72px] hover:w-[210px] transition-[width] duration-200 ease-out overflow-hidden flex flex-col border-r shadow-[4px_0_20px_rgba(0,0,0,0.06)]" style={{backgroundColor: '#d1fae5', borderRightColor: '#6ee7b7'}}>
 
-                        <div className="hidden lg:block h-10 w-px bg-[#6ee7b7]/50"></div>
-
-                        <div className="hidden lg:flex flex-col justify-center">
-                            <span className="font-black text-[13px] leading-tight capitalize" style={{color: '#064e3b'}}>{user?.name || 'Administrador'}</span>
-                            <span className="text-[9px] font-black uppercase tracking-widest mt-0.5" style={{color: '#059669'}}>{(user as any)?.rol || 'Recepcionista'}</span>
+                    {/* Marca */}
+                    <div className="h-16 flex items-center gap-3 px-3 shrink-0 cursor-pointer" onClick={() => setActiveTab('dashboard')}>
+                        <div className="w-12 h-12 shrink-0 rounded-xl bg-white flex items-center justify-center shadow-sm border border-[#6ee7b7] overflow-hidden">
+                            <img src="/logo-sauna.jpg" alt="Sauna Vida" className="w-full h-full object-cover" />
                         </div>
+                        <h1 className="text-xl font-black tracking-tighter leading-none whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200" style={{color: '#064e3b'}}>SAUNA<span style={{color: '#059669'}}>VIDA</span></h1>
                     </div>
 
-                    {/* Navigation Links */}
-                    <div className="hidden lg:flex items-center gap-2">
+                    <div className="h-px mx-3 bg-[#6ee7b7]/50 shrink-0"></div>
+
+                    {/* Navegación */}
+                    <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar flex flex-col gap-1 p-3">
                         <TabButton icon={<LayoutDashboard size={18} strokeWidth={2.5} />} label="Dashboard" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
                         <TabButton icon={<Users size={18} strokeWidth={2.5} />} label="Clientes" active={activeTab === 'clientes'} onClick={() => setActiveTab('clientes')} />
                         <TabButton icon={<Package size={18} strokeWidth={2.5} />} label="Inventario" active={activeTab === 'inventario'} onClick={() => setActiveTab('inventario')} />
@@ -224,46 +279,73 @@ const DashboardPage = () => {
                         )}
                         <TabButton icon={<Settings size={18} strokeWidth={2.5} />} label="Ajustes" active={activeTab === 'configuracion'} onClick={() => setActiveTab('configuracion')} />
                     </div>
-                </div>
 
-                {/* Right Side Controls */}
-                <div className="flex items-center gap-4">
-                    <button 
-                        onClick={logout} 
-                        className="flex items-center gap-3 px-4 py-2 rounded-xl transition-all border active:scale-95 group hover:bg-rose-50" style={{color: '#ef4444', borderColor: '#fca5a5', background: '#fff'}}>
-                        <LogOut size={16} className="group-hover:translate-x-1 transition-transform" />
-                        <span className="text-[10px] font-black uppercase tracking-widest">Cerrar Sesión</span>
-                    </button>
-
-                    <div className="hidden md:flex items-center gap-2.5 px-4 py-3 rounded-[1rem] border" style={{background: '#ffffff', borderColor: '#6ee7b7'}}>
-                        <div className="w-2 h-2 rounded-full animate-pulse" style={{background: '#059669', boxShadow: '0 0 10px rgba(5,150,105,0.4)'}}></div>
-                        <span className="text-[10px] font-black uppercase tracking-[0.2em]" style={{color: '#065f46'}}>Sesión #{caja?.id || '2'}</span>
+                    {/* Usuario + salir */}
+                    <div className="shrink-0 p-3 border-t border-[#6ee7b7]/50">
+                        <div className="flex items-center gap-3 px-[3px] mb-2">
+                            <div className="w-[42px] h-[42px] shrink-0 rounded-xl bg-white border border-[#6ee7b7] flex items-center justify-center" style={{color: '#059669'}}>
+                                <UserIcon size={18} strokeWidth={2.5} />
+                            </div>
+                            <div className="flex flex-col justify-center min-w-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                                <span className="font-black text-[12px] leading-tight capitalize truncate whitespace-nowrap" style={{color: '#064e3b'}}>{user?.name || 'Administrador'}</span>
+                                <span className="text-[9px] font-black uppercase tracking-widest whitespace-nowrap" style={{color: '#059669'}}>{(user as any)?.rol || 'Recepcionista'}</span>
+                            </div>
+                        </div>
+                        <button
+                            onClick={logout}
+                            aria-label="Cerrar sesión"
+                            className="w-full flex items-center gap-3 px-[15px] py-3 rounded-xl transition-all border active:scale-95 hover:bg-rose-50"
+                            style={{color: '#ef4444', borderColor: '#fca5a5', background: '#fff'}}
+                        >
+                            <LogOut size={18} className="shrink-0" />
+                            <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200">Cerrar Sesión</span>
+                        </button>
                     </div>
-                </div>
-            </nav>
+                </nav>
+            </div>
+
+            {/* ═╦═ COLUMNA DERECHA: barra de acciones + contenido ═╦═ */}
+            <div className="flex-1 flex flex-col min-w-0 min-h-0">
+
+                {/* Acciones rápidas: disponibles desde CUALQUIER módulo, no solo el dashboard */}
+                <header className="relative z-[100] h-16 px-3 lg:px-5 flex items-center justify-between gap-3 shrink-0 border-b shadow-[0_4px_20px_rgba(0,0,0,0.06)]" style={{backgroundColor: '#d1fae5', borderBottomColor: '#6ee7b7'}}>
+                    <div className="flex items-center gap-2 min-w-0 overflow-x-auto custom-scrollbar">
+                        <QuickAction icon={<Key size={18} strokeWidth={2.5} />} label="Buscar Llave" hotkey="F1" onClick={() => setShowBuscadorLlave(true)} variant="sky" />
+                        <QuickAction icon={<ShoppingCart size={18} strokeWidth={2.5} />} label="Venta Rápida" hotkey="F2" onClick={() => setShowVentaDirecta(true)} variant="purple" />
+                        <QuickAction icon={<UserPlus size={18} strokeWidth={2.5} />} label="Nuevo Ingreso" hotkey="F3" onClick={() => setShowNuevoIngreso(true)} variant="sky" />
+                        <QuickAction icon={<Banknote size={18} strokeWidth={2.5} />} label="Gasto" hotkey="F4" onClick={() => setShowRegistrarGasto(true)} variant="amber" />
+                        <QuickAction icon={<Lock size={18} strokeWidth={2.5} />} label="Cerrar Caja" onClick={() => setShowCierreCaja(true)} variant="rose" />
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                        <div className="hidden md:flex items-center gap-2.5 px-3 py-2 rounded-xl border" style={{background: '#ffffff', borderColor: '#6ee7b7'}}>
+                            <div className="w-2 h-2 rounded-full animate-pulse" style={{background: '#059669', boxShadow: '0 0 10px rgba(5,150,105,0.4)'}}></div>
+                            <span className="text-[10px] font-black uppercase tracking-[0.2em] whitespace-nowrap" style={{color: '#065f46'}}>Sesión #{caja?.id || '2'}</span>
+                        </div>
+                        <button
+                            onClick={logout}
+                            aria-label="Cerrar sesión"
+                            className="lg:hidden p-2.5 rounded-xl border active:scale-95"
+                            style={{color: '#ef4444', borderColor: '#fca5a5', background: '#fff'}}
+                        >
+                            <LogOut size={16} />
+                        </button>
+                    </div>
+                </header>
 
             {/* ═╦═ MAIN CONTENT ═╦═ */}
-            <main className={`flex-1 flex flex-col min-h-0 overflow-hidden transition-all duration-300 ${(!abierta && activeTab === 'dashboard') ? 'blur-md pointer-events-none' : ''}`}>
+            <main className={`flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden transition-all duration-300 ${(!abierta && activeTab === 'dashboard') ? 'blur-md pointer-events-none' : ''}`}>
 
                 {activeTab === 'dashboard' && (
                     <div className="flex-1 overflow-y-auto min-h-0 custom-scrollbar relative z-10 flex flex-col p-8 pb-32 gap-8">
 
-                        {/* â”€â”€ Row 1: Actions Strip â”€â”€ */}
-                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0 px-2 lg:px-0">
-                            <div className="flex items-center gap-3">
-                                <h2 className="text-xl font-black text-emerald-950 tracking-tight">Panel de Control</h2>
-                                <span className="text-[9px] font-bold text-emerald-700 uppercase tracking-widest mt-1">
-                                    {new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })}
-                                </span>
-                            </div>
-
-                            <div className="grid grid-cols-2 lg:flex lg:flex-wrap lg:justify-end lg:items-center gap-4 shrink-0 mt-4 md:mt-0">
-                                <TouchAction icon={<Key size={28} strokeWidth={2.5} />} label="Buscar Llave" onClick={() => setShowBuscadorLlave(true)} variant="sky" />
-                                <TouchAction icon={<ShoppingCart size={28} strokeWidth={2.5} />} label="Venta Rápida" onClick={() => setShowVentaDirecta(true)} variant="purple" />
-                                <TouchAction icon={<UserPlus size={28} strokeWidth={2.5} />} label="Nuevo Ingreso" onClick={() => setShowNuevoIngreso(true)} variant="sky" />
-                                <TouchAction icon={<Banknote size={28} strokeWidth={2.5} />} label="Gasto" onClick={() => setShowRegistrarGasto(true)} variant="amber" />
-                                <TouchAction icon={<Lock size={28} strokeWidth={2.5} />} label="Cerrar Caja" onClick={() => setShowCierreCaja(true)} variant="rose" />
-                            </div>
+                        {/* Título del módulo. Las acciones rápidas ahora viven en la barra
+                            superior, disponibles desde cualquier pantalla. */}
+                        <div className="flex items-center gap-3 shrink-0 px-2 lg:px-0">
+                            <h2 className="text-xl font-black text-emerald-950 tracking-tight">Panel de Control</h2>
+                            <span className="text-[9px] font-bold text-emerald-700 uppercase tracking-widest mt-1">
+                                {new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })}
+                            </span>
                         </div>
 
                         {/* â”€â”€ Row 2: Resumen del DÃ­a â€” Premium Stats â”€â”€ */}
@@ -506,12 +588,18 @@ const DashboardPage = () => {
 
                 {/* Other Modules */}
                 {activeTab !== 'dashboard' && (
-                    <div className="h-full relative z-10 overflow-y-auto custom-scrollbar p-4 cursor-default">
-                        {/* Sin backdrop-blur en el contenedor de módulos */}
-                        <div className="max-w-[1600px] mx-auto min-h-full rounded-3xl shadow-lg p-10 flex flex-col" style={{background: '#ffffff', border: '1px solid #a7d9c5'}}>
+                    <div className="h-full relative z-10 overflow-y-auto custom-scrollbar pb-32 lg:pb-0 cursor-default">
+                        {/* Superficie a ancho completo: sin marco ni límite de 1600px, para que
+                            los módulos aprovechen toda la pantalla. Se conserva el fondo claro
+                            porque varios módulos asumen superficie clara. */}
+                        <div className="min-h-full w-full p-4 lg:p-6 flex flex-col" style={{background: '#ffffff'}}>
                             {activeTab === 'clientes' && <ClientesModulo onNuevoIngreso={() => setShowNuevoIngreso(true)} />}
                             {activeTab === 'inventario' && <InventarioModulo />}
-                            {activeTab === 'reportes' && <ReportesModulo />}
+                            {activeTab === 'reportes' && (
+                                <Suspense fallback={<CargandoModulo />}>
+                                    <ReportesModulo />
+                                </Suspense>
+                            )}
                             {activeTab === 'cajas' && <CajaModulo 
                                 onAbrirCierre={() => setShowCierreCaja(true)} 
                                 onNuevoIngreso={() => setShowRegistrarIngreso(true)}
@@ -523,6 +611,7 @@ const DashboardPage = () => {
                     </div>
                 )}
             </main>
+            </div>
 
             {/* Modals */}
             {showNuevoIngreso && <NuevoIngresoModal onClose={() => setShowNuevoIngreso(false)} onSuccess={() => { setShowNuevoIngreso(false); refrescarEstado(); fetchStats(); }} />}
@@ -599,13 +688,16 @@ const DashboardPage = () => {
 
             {/* â•â•â• MOBILE BOTTOM NAV â•â•â• */}
             {/* Mobile Bottom Nav â€” sin backdrop-blur */}
-            <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#0d0d20] border-t border-white/[0.06] flex items-center justify-around px-2 py-3 pb-safe shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
-                <MobileTabButton icon={<LayoutDashboard size={20} />} label="Panel" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
-                <MobileTabButton icon={<Users size={20} />} label="Clientes" active={activeTab === 'clientes'} onClick={() => setActiveTab('clientes')} />
-                <MobileTabButton icon={<Package size={20} />} label="Stock" active={activeTab === 'inventario'} onClick={() => setActiveTab('inventario')} />
-                <MobileTabButton icon={<Archive size={20} />} label="Cajas" active={activeTab === 'cajas'} onClick={() => setActiveTab('cajas')} />
-                <MobileTabButton icon={<LineChart size={20} />} label="Reportes" active={activeTab === 'reportes'} onClick={() => setActiveTab('reportes')} />
-                <MobileTabButton icon={<Settings size={20} />} label="Ajustes" active={activeTab === 'configuracion'} onClick={() => setActiveTab('configuracion')} />
+            <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#0d0d20] border-t border-white/[0.06] flex items-center justify-around gap-1 px-2 py-3 overflow-x-auto custom-scrollbar shadow-[0_-10px_40px_rgba(0,0,0,0.5)]" style={{paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))'}}>
+                <MobileTabButton icon={<LayoutDashboard size={18} />} label="Panel" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
+                <MobileTabButton icon={<Users size={18} />} label="Clientes" active={activeTab === 'clientes'} onClick={() => setActiveTab('clientes')} />
+                <MobileTabButton icon={<Package size={18} />} label="Stock" active={activeTab === 'inventario'} onClick={() => setActiveTab('inventario')} />
+                <MobileTabButton icon={<Archive size={18} />} label="Cajas" active={activeTab === 'cajas'} onClick={() => setActiveTab('cajas')} />
+                <MobileTabButton icon={<LineChart size={18} />} label="Reportes" active={activeTab === 'reportes'} onClick={() => setActiveTab('reportes')} />
+                {((user as any)?.rol === 'Administrador' || (user as any)?.rol === 'Admin') && (
+                    <MobileTabButton icon={<UserIcon size={18} />} label="Usuarios" active={activeTab === 'usuarios'} onClick={() => setActiveTab('usuarios')} />
+                )}
+                <MobileTabButton icon={<Settings size={18} />} label="Ajustes" active={activeTab === 'configuracion'} onClick={() => setActiveTab('configuracion')} />
             </div>
         </div>
     );
@@ -613,51 +705,68 @@ const DashboardPage = () => {
 
 /* â•â•â• SUB-COMPONENTS â•â•â• */
 
-const TouchAction = ({ icon, label, onClick, variant }: {
-    icon: React.ReactNode; label: string; onClick: () => void; variant: string;
-}) => {
-    const variants: Record<string, string> = {
-        purple: 'text-violet-600 bg-violet-50 border-violet-200',
-        sky:    'text-sky-600 bg-sky-50 border-sky-200',
-        amber:  'text-amber-600 bg-amber-50 border-amber-200',
-        rose:   'text-rose-600 bg-rose-50 border-rose-200',
-    };
-    return (
-        <button
-            onClick={onClick}
-            className="h-16 px-6 lg:px-8 rounded-[1.5rem] bg-white transition-all flex items-center justify-center gap-4 active:scale-95 border border-gray-200 hover:border-emerald-300 shadow-sm hover:shadow-md group"
-        >
-            <div className={`flex items-center justify-center p-2 rounded-xl border transition-colors ${variants[variant] || variants.purple}`}>
-                {icon}
-            </div>
-            <span className="text-[12px] sm:text-[14px] font-black uppercase tracking-[0.1em] text-gray-800">{label}</span>
-        </button>
-    );
-};
-
+/**
+ * Tab del sidebar. El icono queda centrado en los 72px del carril colapsado y la etiqueta
+ * se revela cuando el nav se expande al pasar el cursor (`group` en el <nav>), así que no
+ * hace falta tooltip ni breakpoints: el ancho ya no compite con nada.
+ */
 const TabButton = ({ icon, label, active, onClick }: { icon: React.ReactNode; label: string; active: boolean; onClick: () => void }) => (
     <button
         onClick={onClick}
-        className={`flex items-center gap-2.5 px-6 py-3.5 rounded-[1.25rem] transition-all font-black text-[11px] uppercase tracking-[0.15em] active:scale-95 ${active
+        aria-label={label}
+        className={`w-full flex items-center gap-3 shrink-0 px-[15px] py-3.5 rounded-2xl transition-all font-black text-[11px] uppercase tracking-[0.15em] active:scale-95 ${active
             ? 'bg-[#059669] text-white shadow-[0_4px_15px_rgba(5,150,105,0.25)] border border-[#059669]'
             : 'text-[#065f46] hover:bg-[#a7f3d0] border border-transparent'
             }`}
     >
-        {icon}
-        {label}
+        <span className="shrink-0">{icon}</span>
+        <span className="whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200">{label}</span>
     </button>
 );
+
+/**
+ * Acción de venta de la barra superior. La etiqueta aparece desde xl; por debajo queda
+ * el icono con tooltip, para que cinco acciones entren siempre sin competir por el ancho.
+ */
+const QuickAction = ({ icon, label, hotkey, onClick, variant }: {
+    icon: React.ReactNode; label: string; hotkey?: string; onClick: () => void; variant: string;
+}) => {
+    const variants: Record<string, string> = {
+        purple: 'text-violet-600 border-violet-200 hover:bg-violet-50',
+        sky:    'text-sky-600 border-sky-200 hover:bg-sky-50',
+        amber:  'text-amber-600 border-amber-200 hover:bg-amber-50',
+        rose:   'text-rose-600 border-rose-200 hover:bg-rose-50',
+    };
+    return (
+        <button
+            onClick={onClick}
+            aria-label={label}
+            title={hotkey ? `${label} (${hotkey})` : label}
+            className={`group relative h-11 shrink-0 px-3 rounded-xl bg-white transition-all flex items-center gap-2.5 active:scale-95 border shadow-sm hover:shadow-md ${variants[variant] || variants.purple}`}
+        >
+            <span className="shrink-0">{icon}</span>
+            <span className="hidden xl:inline text-[11px] font-black uppercase tracking-[0.1em] text-gray-800 whitespace-nowrap">{label}</span>
+            {hotkey && (
+                <kbd className="hidden xl:inline text-[8px] font-black uppercase bg-gray-100 border border-gray-200 rounded px-1.5 py-0.5 text-gray-500">{hotkey}</kbd>
+            )}
+            {/* Tooltip cuando la etiqueta está oculta */}
+            <span className="xl:hidden pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2 px-2.5 py-1.5 rounded-lg bg-[#064e3b] text-white text-[9px] font-black uppercase tracking-widest whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity shadow-lg z-50">
+                {label}{hotkey ? ` · ${hotkey}` : ''}
+            </span>
+        </button>
+    );
+};
 
 const MobileTabButton = ({ icon, label, active, onClick }: { icon: React.ReactNode; label: string; active: boolean; onClick: () => void }) => (
     <button
         onClick={onClick}
-        className={`flex flex-col items-center justify-center gap-1.5 p-2 w-[64px] rounded-xl transition-all active:scale-95 ${active
+        className={`flex flex-col items-center justify-center gap-1 p-1.5 w-[50px] shrink-0 rounded-xl transition-all active:scale-95 ${active
             ? 'bg-[#059669] text-white shadow-sm'
             : 'text-[#065f46] hover:bg-[#a7f3d0]'
             }`}
     >
         {icon}
-        <span className="text-[9px] font-black uppercase tracking-wider leading-none">{label}</span>
+        <span className="text-[8px] font-black uppercase tracking-wide leading-none">{label}</span>
     </button>
 );
 

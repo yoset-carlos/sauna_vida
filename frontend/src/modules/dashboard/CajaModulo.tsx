@@ -224,7 +224,7 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
             {/* Stats Cards Row */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
                 {/* Monto Inicial */}
-                <div className="bg-white rounded-[2.5rem] p-8 border border-emerald-100 shadow-xl shadow-emerald-900/5 relative overflow-hidden group">
+                <div className="bg-white rounded-[2.5rem] p-8 border-2 border-emerald-200 shadow-xl shadow-emerald-900/5 relative overflow-hidden group">
                     <DollarSign className="absolute -right-4 -top-4 w-24 h-24 text-emerald-500/5 group-hover:scale-110 transition-transform duration-700 pointer-events-none" />
                     <p className="text-[10px] font-black text-emerald-400 uppercase tracking-widest mb-1 relative z-10">Monto Inicial</p>
                     <h4 className="text-4xl font-black text-emerald-900 tracking-tighter leading-none mb-3 relative z-10">
@@ -239,7 +239,7 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                 </div>
 
                 {/* Ingresos Efectivo */}
-                <div className="bg-white rounded-[2.5rem] p-8 border border-emerald-100 shadow-xl shadow-emerald-900/5 relative overflow-hidden group">
+                <div className="bg-white rounded-[2.5rem] p-8 border-2 border-emerald-200 shadow-xl shadow-emerald-900/5 relative overflow-hidden group">
                     <ArrowUpRight className="absolute -right-4 -top-4 w-24 h-24 text-emerald-500/5 group-hover:scale-110 transition-transform duration-700 pointer-events-none" />
                     <div className="flex items-center justify-between mb-1 relative z-10">
                         <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Ingresos Efectivo</p>
@@ -264,7 +264,7 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                 </div>
 
                 {/* Egresos (Efectivo) */}
-                <div className="bg-white rounded-[2.5rem] p-8 border border-emerald-100 shadow-xl shadow-emerald-900/5 relative overflow-hidden group">
+                <div className="bg-white rounded-[2.5rem] p-8 border-2 border-emerald-200 shadow-xl shadow-emerald-900/5 relative overflow-hidden group">
                     <ArrowDownLeft className="absolute -right-4 -top-4 w-24 h-24 text-rose-500/5 group-hover:scale-110 transition-transform duration-700 pointer-events-none" />
                     <div className="flex items-center justify-between mb-1 relative z-10">
                         <p className="text-[10px] font-black text-rose-500 uppercase tracking-widest">Egresos (Efectivo)</p>
@@ -279,7 +279,7 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                 </div>
 
                 {/* Neto Esperado (Solo Efectivo Físico) */}
-                <div className="bg-white rounded-[2.5rem] p-8 border border-emerald-100 shadow-xl shadow-emerald-900/5 relative overflow-hidden group">
+                <div className="bg-white rounded-[2.5rem] p-8 border-2 border-emerald-200 shadow-xl shadow-emerald-900/5 relative overflow-hidden group">
                     <PieChart className="absolute -right-4 -top-4 w-24 h-24 text-emerald-500/5 group-hover:scale-110 transition-transform duration-700 pointer-events-none" />
                     <p className="text-[10px] font-black text-emerald-500 uppercase tracking-widest mb-1 relative z-10">Efectivo en Caja (Físico)</p>
                     <h4 className="text-4xl font-black text-emerald-950 tracking-tighter leading-none mb-3 relative z-10">
@@ -295,7 +295,7 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 {/* Movements List - Middle Column (Large) */}
                 <div className="lg:col-span-2 space-y-6">
-                    <div className="bg-white rounded-[3rem] border border-emerald-100 shadow-xl shadow-emerald-900/5 overflow-hidden flex flex-col min-h-[500px]">
+                    <div className="bg-white rounded-[3rem] border-2 border-emerald-200 shadow-xl shadow-emerald-900/5 overflow-hidden flex flex-col min-h-[500px]">
                         <div className="px-10 py-8 border-b border-emerald-100 flex items-center justify-between">
                             <div className="flex items-center gap-4">
                                 <div className="w-12 h-12 bg-emerald-50 rounded-2xl flex items-center justify-center text-emerald-600 border border-emerald-100">
@@ -391,7 +391,7 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                 {/* Right Panel - Desglose & Status */}
                 <div className="space-y-6">
                     {/* Desglose de Pago */}
-                    <div className="bg-white rounded-[3rem] p-10 border border-emerald-100 shadow-xl shadow-emerald-900/5">
+                    <div className="bg-white rounded-[3rem] p-10 border-2 border-emerald-200 shadow-xl shadow-emerald-900/5">
                         <div className="flex items-center gap-3 mb-8">
                             <div className="w-10 h-10 bg-emerald-500/10 rounded-2xl flex items-center justify-center text-emerald-600 border border-emerald-500/10">
                                 <PieChart size={20} />

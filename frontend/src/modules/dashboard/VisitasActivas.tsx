@@ -30,9 +30,21 @@ interface Visita {
 
 interface VisitasActivasProps {
     searchTerm?: string;
+    /** Máximo de tarjetas por fila en pantallas grandes. En pantallas chicas sigue bajando. */
+    columnas?: number;
 }
 
-const VisitasActivas = ({ searchTerm = '' }: VisitasActivasProps) => {
+/**
+ * Clases literales: Tailwind purga lo que no encuentra escrito en el código,
+ * así que no se pueden construir por interpolación.
+ */
+const GRID_COLS: Record<number, string> = {
+    2: 'grid-cols-1 md:grid-cols-2',
+    3: 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3',
+    4: 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+};
+
+const VisitasActivas = ({ searchTerm = '', columnas = 4 }: VisitasActivasProps) => {
     const { refrescarEstado, lastUpdate, caja, abierta, balance } = useCaja();
     const [visitas, setVisitas] = useState<Visita[]>([]);
     const [loading, setLoading] = useState(true);
@@ -185,18 +197,10 @@ const VisitasActivas = ({ searchTerm = '' }: VisitasActivasProps) => {
         );
     }
 
+    // Sin encabezado propio: el titulo y el conteo "En Sala" viven en la fila de pestanas
+    // de ClientesModulo, para que las tarjetas entren sin scroll.
     return (
-        <div className="space-y-8 animate-fade-in pb-12">
-            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6 border-b border-violet-200/40 pb-8">
-                <div>
-                    <h3 className="text-2xl font-black text-gray-800 tracking-tighter leading-tight">En Sala</h3>
-                    <div className="flex items-center gap-2 mt-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
-                        <p className="text-emerald-600 text-[8px] font-black uppercase tracking-[0.3em]">Monitoreo en Tiempo Real</p>
-                    </div>
-                </div>
-            </div>
-
+        <div className="space-y-6 animate-fade-in pb-6">
             {visitasFiltradas.length === 0 ? (
                 <div className="bg-emerald-50/50 border-2 border-emerald-100 rounded-[2.5rem] p-24 flex flex-col items-center text-center group shadow-sm">
                     <div className="w-16 h-16 bg-emerald-100 rounded-2xl flex items-center justify-center text-emerald-400 mb-6 border border-emerald-200 shadow-sm">
@@ -206,9 +210,9 @@ const VisitasActivas = ({ searchTerm = '' }: VisitasActivasProps) => {
                     <p className="text-emerald-500 font-black text-[8px] uppercase tracking-[0.4em]">Sin clientes activos</p>
                 </div>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+                <div className={`grid ${GRID_COLS[columnas] || GRID_COLS[4]} gap-6`}>
                     {visitasFiltradas.map((visita) => (
-                        <div key={visita.id} className="bg-white p-6 rounded-[2.5rem] group relative overflow-hidden border border-emerald-100 shadow-xl shadow-emerald-900/5 hover:shadow-2xl hover:shadow-emerald-900/10 transition-all duration-300">
+                        <div key={visita.id} className="bg-white p-6 rounded-[2.5rem] group relative overflow-hidden border-2 border-emerald-200 hover:border-emerald-400 shadow-xl shadow-emerald-900/5 hover:shadow-2xl hover:shadow-emerald-900/10 transition-all duration-300">
                             <div className="flex flex-col gap-6 relative z-10">
                                 <div className="flex items-center gap-4">
                                     <div className="relative shrink-0">

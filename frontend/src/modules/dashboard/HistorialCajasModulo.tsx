@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import api from '../../api/axios';
 import { Archive, Search, Loader2, Calendar, User, DollarSign, Wallet, TrendingUp, TrendingDown, AlignLeft, Printer } from 'lucide-react';
-import ActaCierreModal from './ActaCierreModal'; // We will create this
+// El acta trae jspdf; se carga solo al abrirla, no al entrar a Caja.
+const ActaCierreModal = lazy(() => import('./ActaCierreModal'));
 
 interface CajaHistorial {
     id: number;
@@ -207,10 +208,16 @@ const HistorialCajasModulo = () => {
             )}
 
             {selectedCajaId && (
-                <ActaCierreModal
-                    cajaId={selectedCajaId}
-                    onClose={() => setSelectedCajaId(null)}
-                />
+                <Suspense fallback={
+                    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
+                        <Loader2 className="w-10 h-10 animate-spin text-white" />
+                    </div>
+                }>
+                    <ActaCierreModal
+                        cajaId={selectedCajaId}
+                        onClose={() => setSelectedCajaId(null)}
+                    />
+                </Suspense>
             )}
         </div>
     );
