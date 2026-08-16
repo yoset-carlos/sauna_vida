@@ -17,7 +17,10 @@ interface CajaContextType {
     abierta: boolean;
     loading: boolean;
     balance: number;
+    /** Personas en sala: suma de adultos + ninos de las visitas activas. */
     visitasActivasCount: number;
+    /** Cuentas abiertas: numero de visitas activas (una por tarjeta en Clientes). */
+    cuentasActivasCount: number;
     abrirCaja: (montoInicial: number) => Promise<void>;
     cerrarCaja: () => Promise<void>;
     refrescarEstado: () => Promise<void>;
@@ -32,6 +35,7 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
     const [loading, setLoading] = useState(true);
     const [balance, setBalance] = useState(0);
     const [visitasActivasCount, setVisitasActivasCount] = useState(0);
+    const [cuentasActivasCount, setCuentasActivasCount] = useState(0);
     const [lastUpdate, setLastUpdate] = useState(Date.now());
     const { user } = useAuth(); // Escuchamos cambios en la autenticación
 
@@ -54,6 +58,7 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
             
             const total = visitasRes.data.reduce((acc: number, v: any) => acc + (v.total_personas || 0), 0);
             setVisitasActivasCount(total);
+            setCuentasActivasCount(visitasRes.data.length);
             setLastUpdate(Date.now());
 
             // Almacenar en caché para contingencia offline
@@ -81,6 +86,7 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
             if (cachedVisitas) {
                 const total = cachedVisitas.reduce((acc: number, v: any) => acc + (v.total_personas || 0), 0);
                 setVisitasActivasCount(total);
+                setCuentasActivasCount(cachedVisitas.length);
             }
             setLastUpdate(Date.now());
         } finally {
@@ -122,7 +128,7 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
 
     return (
         <CajaContext.Provider value={{
-            caja, abierta, loading, balance, visitasActivasCount, lastUpdate,
+            caja, abierta, loading, balance, visitasActivasCount, cuentasActivasCount, lastUpdate,
             abrirCaja, cerrarCaja, refrescarEstado
         }}>
             {children}

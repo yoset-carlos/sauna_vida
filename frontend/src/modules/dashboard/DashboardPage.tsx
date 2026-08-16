@@ -66,7 +66,7 @@ const CargandoModulo = () => (
 
 const DashboardPage = () => {
     const { user, logout } = useAuth();
-    const { abierta, loading: cajaLoading, balance, visitasActivasCount, refrescarEstado, caja } = useCaja();
+    const { abierta, loading: cajaLoading, balance, visitasActivasCount, cuentasActivasCount, refrescarEstado, caja } = useCaja();
 
     const [showNuevoIngreso, setShowNuevoIngreso] = useState(false);
     const [showRegistrarGasto, setShowRegistrarGasto] = useState(false);
@@ -215,7 +215,6 @@ const DashboardPage = () => {
         );
     }
 
-    const capPercent = Math.round((visitasActivasCount / 30) * 100);
     // Usar directamente los ingresos de ventas de esta caja sin restar los egresos
     const ingresosHoy = stats?.ingresos_caja_actual !== undefined 
         ? stats.ingresos_caja_actual 
@@ -350,10 +349,10 @@ const DashboardPage = () => {
 
                         {/* â”€â”€ Row 2: Resumen del DÃ­a â€” Premium Stats â”€â”€ */}
                         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 shrink-0">
-                            <StatCard 
-                                label="Clientes activos" 
-                                value={visitasActivasCount} 
-                                subtext={`${duchasActivas.length} en jacuzzi/ducha`} 
+                            <StatCard
+                                label="Personas en sala"
+                                value={visitasActivasCount}
+                                subtext={`${cuentasActivasCount} cuentas · ${duchasActivas.length} en jacuzzi/ducha`}
                                 icon={<Users size={20} />}
                                 color="amber"
                             />

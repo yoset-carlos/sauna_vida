@@ -133,7 +133,7 @@ class CajaService
         $movsCaja = (clone $movimientos)
             ->whereNull('pago_id')
             ->whereNull('venta_id')
-            ->orderBy('created_at', 'desc')->get()->map(function($m) {
+            ->orderBy('created_at', 'desc')->get()->map(function($m) use ($caja) {
                 return [
                     'id' => 'm_'.$m->id,
                     'real_id' => $m->id,
@@ -147,7 +147,9 @@ class CajaService
                     'origen_id' => $m->id,
                     'cliente_nombre' => null,
                     'created_at' => clone $m->created_at,
-                    'user' => ['name' => $m->caja->user->name ?? 'Admin'],
+                    // $m->caja es esta misma $caja: leerlo desde el modelo recargaba la caja y su
+                    // usuario desde la BD en cada fila (dos consultas por movimiento).
+                    'user' => ['name' => $caja->user->name ?? 'Admin'],
                     'editable' => true
                 ];
             });

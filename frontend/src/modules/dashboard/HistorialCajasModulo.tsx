@@ -1,6 +1,6 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import api from '../../api/axios';
-import { Archive, Search, Loader2, Calendar, User, DollarSign, Wallet, TrendingUp, TrendingDown, AlignLeft, Printer } from 'lucide-react';
+import { Archive, Search, Loader2, Calendar, User, DollarSign, Wallet, TrendingUp, TrendingDown, AlignLeft, Printer, AlertTriangle } from 'lucide-react';
 // El acta trae jspdf; se carga solo al abrirla, no al entrar a Caja.
 const ActaCierreModal = lazy(() => import('./ActaCierreModal'));
 
@@ -25,13 +25,19 @@ const HistorialCajasModulo = () => {
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedCajaId, setSelectedCajaId] = useState<number | null>(null);
+    const [error, setError] = useState<string | null>(null);
 
     const fetchHistorial = async () => {
+        setLoading(true);
+        setError(null);
         try {
             const res = await api.get('/caja/historial');
             setCajas(res.data);
-        } catch (error) {
-            console.error('Error al cargar historial de cajas:', error);
+        } catch (err: any) {
+            // Sin esto el fallo se veia como "No se encontraron registros", indistinguible de
+            // que no hubiera cajas. En un listado de dinero eso es peor que un error visible.
+            console.error('Error al cargar historial de cajas:', err);
+            setError(err.response?.data?.message || 'Error al conectar con el servidor.');
         } finally {
             setLoading(false);
         }
@@ -69,6 +75,20 @@ const HistorialCajasModulo = () => {
                 <div className="flex flex-col items-center justify-center py-24 bg-white rounded-[2rem] shadow-sm border border-emerald-100">
                     <Loader2 className="w-12 h-12 animate-spin mb-4 text-emerald-500" />
                     <p className="font-black text-[10px] uppercase tracking-[0.3em] text-emerald-400 animate-pulse">Cargando Historial...</p>
+                </div>
+            ) : error ? (
+                <div className="flex flex-col items-center justify-center py-24 bg-white rounded-[2rem] shadow-sm border-2 border-rose-200">
+                    <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-500 mb-4">
+                        <AlertTriangle size={26} />
+                    </div>
+                    <p className="font-black text-sm text-rose-600 mb-1">No se pudo cargar el historial</p>
+                    <p className="text-[11px] text-rose-400 font-bold mb-5 text-center max-w-sm">{error}</p>
+                    <button
+                        onClick={fetchHistorial}
+                        className="px-6 py-3 rounded-2xl bg-emerald-600 text-white font-black text-[10px] uppercase tracking-widest hover:bg-emerald-700 transition-all active:scale-95 shadow-sm"
+                    >
+                        Reintentar
+                    </button>
                 </div>
             ) : (
                 <div className="bg-white rounded-[2rem] border border-emerald-100 overflow-hidden shadow-xl shadow-emerald-900/5">

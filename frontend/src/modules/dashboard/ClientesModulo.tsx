@@ -17,8 +17,8 @@ const ClientesModulo = ({ onNuevoIngreso }: ClientesModuloProps) => {
     const debouncedSearchTerm = useDebounce(searchTerm, 500);
     const [activeTab, setActiveTab] = useState<'activas' | 'finalizadas'>('activas');
     const [columnas, setColumnas] = useLocalStorageState<number>('saunavida_pref_columnas_clientes', 4);
-    // Conteo global de gente en sala; ya lo mantiene CajaContext, no hace falta pedirlo de nuevo.
-    const { visitasActivasCount } = useCaja();
+    // Ambos conteos los mantiene CajaContext, no hace falta pedirlos de nuevo.
+    const { visitasActivasCount, cuentasActivasCount } = useCaja();
 
     return (
         <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -75,12 +75,14 @@ const ClientesModulo = ({ onNuevoIngreso }: ClientesModuloProps) => {
                 </div>
 
                 <div className="flex items-center gap-3">
-                    {/* Monitoreo en tiempo real: vive aqui en vez de ocupar una franja propia. */}
+                    {/* Monitoreo en tiempo real: vive aqui en vez de ocupar una franja propia.
+                        Se muestran los dos numeros porque no son el mismo dato: las cuentas
+                        coinciden con las tarjetas de abajo y las personas son el aforo real. */}
                     {activeTab === 'activas' && (
                         <div className="flex items-center gap-2 px-4 py-2.5 rounded-[2rem] bg-emerald-50/50 border border-emerald-100 shrink-0">
                             <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                             <span className="text-[10px] font-black text-emerald-700 uppercase tracking-widest whitespace-nowrap">
-                                {visitasActivasCount} En Sala
+                                {cuentasActivasCount} Cuentas / {visitasActivasCount} Personas
                             </span>
                         </div>
                     )}

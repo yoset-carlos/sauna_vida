@@ -98,19 +98,55 @@ class CajaController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
-        $resultado = $cajas->map(function ($caja) {
-            $resumen = $this->cajaService->obtenerResumen($caja);
-            
-            // Desglose por medio de pago (solo ingresos de ventas, sin apertura)
-            $movimientos = $caja->movimientos();
-            $efectivo = (clone $movimientos)->where('tipo', 'ingreso')->where('medio_pago', 'efectivo')
-                ->where('descripcion', '!=', 'Apertura de caja')->sum('monto');
-            $yape = (clone $movimientos)->where('tipo', 'ingreso')->where('medio_pago', '!=', 'efectivo')
-                ->sum('monto');
-            
-            // Número de tickets (pagos de cuentas + ventas directas)
-            $numPagos = $caja->pagos()->where('estado', 'completado')->count();
-            $numVentas = \App\Models\Venta::where('caja_id', $caja->id)->count();
+        // Los totales de TODAS las cajas se calculan con tres consultas agrupadas, no con
+        // una tanda por caja. Antes este metodo llamaba a CajaService::obtenerResumen() dentro
+        // del bucle: ese metodo esta pensado para UNA caja y arma listados detallados
+        // (movimientos_recientes, yape_detalle) que aqui se descartaban, lo que disparaba
+        // ~2.700 consultas por peticion y agotaba el timeout del frontend.
+        //
+        // Las condiciones de abajo replican una a una las de CajaService (obtenerResumen y
+        // calcularBalance) y las que este mismo metodo aplicaba. Si cambian alli, cambiarlas aqui.
+        // Se usa SUM(CASE ... THEN monto END) SIN "ELSE 0" a proposito: asi devuelve NULL cuando
+        // ninguna fila cumple, igual que ->sum() de Eloquent, y se conserva el tipo de la
+        // respuesta (0 entero en vez de "0.00").
+        $agregados = \App\Models\MovimientoCaja::selectRaw("
+                caja_id,
+                SUM(CASE WHEN tipo = 'ingreso' AND medio_pago = 'efectivo' AND descripcion <> 'Apertura de caja' THEN monto END) AS ingreso_efectivo_sin_apertura,
+                SUM(CASE WHEN tipo = 'ingreso' AND medio_pago = 'efectivo' THEN monto END) AS ingreso_efectivo_con_apertura,
+                SUM(CASE WHEN tipo = 'ingreso' AND medio_pago = 'mixto' THEN monto_efectivo END) AS ingreso_mixto_efectivo,
+                SUM(CASE WHEN tipo = 'ingreso' AND medio_pago <> 'efectivo' THEN monto END) AS ingreso_yape,
+                SUM(CASE WHEN tipo = 'egreso' AND medio_pago = 'efectivo' THEN monto END) AS egreso_efectivo,
+                SUM(CASE WHEN tipo = 'egreso' AND medio_pago = 'mixto' THEN monto_efectivo END) AS egreso_mixto_efectivo
+            ")
+            ->groupBy('caja_id')
+            ->get()
+            ->keyBy('caja_id');
+
+        $pagosPorCaja = \App\Models\Pago::selectRaw('caja_id, COUNT(*) AS total')
+            ->where('estado', 'completado')
+            ->groupBy('caja_id')
+            ->pluck('total', 'caja_id');
+
+        $ventasPorCaja = \App\Models\Venta::selectRaw('caja_id, COUNT(*) AS total')
+            ->groupBy('caja_id')
+            ->pluck('total', 'caja_id');
+
+        $resultado = $cajas->map(function ($caja) use ($agregados, $pagosPorCaja, $ventasPorCaja) {
+            $a = $agregados->get($caja->id);
+
+            // ingresos_ventas: efectivo sin la apertura + la parte en efectivo de los mixtos.
+            $ventasEfectivo = (float) ($a->ingreso_efectivo_sin_apertura ?? 0)
+                            + (float) ($a->ingreso_mixto_efectivo ?? 0);
+
+            // egresos: efectivo + parte en efectivo de los mixtos.
+            $egresosEfectivo = (float) ($a->egreso_efectivo ?? 0)
+                             + (float) ($a->egreso_mixto_efectivo ?? 0);
+
+            // saldo_esperado (CajaService::calcularBalance): aqui el ingreso en efectivo SI
+            // incluye la apertura, porque es dinero fisico que esta en el cajon.
+            $saldoEsperado = (float) ($a->ingreso_efectivo_con_apertura ?? 0)
+                           + (float) ($a->ingreso_mixto_efectivo ?? 0)
+                           - $egresosEfectivo;
 
             return [
                 'id' => $caja->id,
@@ -119,15 +155,18 @@ class CajaController extends Controller
                 'cierre' => $caja->fecha_cierre,
                 'estado' => $caja->estado,
                 'monto_inicial' => $caja->monto_inicial,
-                'ventas' => $resumen['ingresos_ventas'],
-                'gastos' => $resumen['egresos'],
-                'saldo_final' => $caja->monto_final ?? $resumen['saldo_esperado'],
+                'ventas' => $ventasEfectivo,
+                'gastos' => $egresosEfectivo,
+                'saldo_final' => $caja->monto_final ?? $saldoEsperado,
                 'diferencia' => $caja->diferencia,
                 'observaciones' => $caja->observaciones,
                 'usuario' => $caja->user ? $caja->user->name : 'N/A',
-                'ingreso_efectivo' => $efectivo,
-                'ingreso_yape' => $yape,
-                'num_tickets' => $numPagos + $numVentas,
+                // Estas dos columnas conservan la semantica que ya tenian, aunque no cuadre con
+                // el desglose de obtenerResumen(): 'ingreso_efectivo' excluye la parte mixta y
+                // 'ingreso_yape' suma el monto TOTAL de los mixtos, no solo monto_yape.
+                'ingreso_efectivo' => $a->ingreso_efectivo_sin_apertura ?? 0,
+                'ingreso_yape' => $a->ingreso_yape ?? 0,
+                'num_tickets' => ($pagosPorCaja[$caja->id] ?? 0) + ($ventasPorCaja[$caja->id] ?? 0),
             ];
         });
 
