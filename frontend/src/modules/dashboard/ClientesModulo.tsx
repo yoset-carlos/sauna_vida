@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Search, Plus, TrendingUp, History, Columns } from 'lucide-react';
 import VisitasActivas from './VisitasActivas';
 import VisitasFinalizadas from './VisitasFinalizadas';
@@ -8,11 +8,13 @@ import { useCaja } from '../../context/CajaContext';
 
 interface ClientesModuloProps {
     onNuevoIngreso?: () => void;
+    /** Contador: cada incremento (F6) vuelve a enfocar el buscador. */
+    focoBuscador?: number;
 }
 
 const OPCIONES_COLUMNAS = [2, 3, 4];
 
-const ClientesModulo = ({ onNuevoIngreso }: ClientesModuloProps) => {
+const ClientesModulo = ({ onNuevoIngreso, focoBuscador }: ClientesModuloProps) => {
     const [searchTerm, setSearchTerm] = useState('');
     const debouncedSearchTerm = useDebounce(searchTerm, 500);
     const [activeTab, setActiveTab] = useState<'activas' | 'finalizadas'>('activas');
@@ -20,11 +22,42 @@ const ClientesModulo = ({ onNuevoIngreso }: ClientesModuloProps) => {
     // Ambos conteos los mantiene CajaContext, no hace falta pedirlos de nuevo.
     const { visitasActivasCount, cuentasActivasCount } = useCaja();
 
+    const inputRef = useRef<HTMLInputElement>(null);
+
+    // Corre al montar (entrar a Clientes por el menu o por F6) y en cada F6 estando ya aqui.
+    // El cajero llega escribiendo el numero de llave, sin pasar por el mouse. En pantallas
+    // tactiles no se enfoca: levantaria el teclado virtual tapando las tarjetas.
+    useEffect(() => {
+        setActiveTab('activas');
+        if (window.matchMedia?.('(pointer: coarse)').matches) return;
+        inputRef.current?.focus();
+        inputRef.current?.select();
+    }, [focoBuscador]);
+
+    // Enter no puede esperar al debounce de 500 ms: se aplica el termino tal cual y el
+    // debounce lo alcanza despues, momento en el que `terminoForzado` vuelve a null.
+    const [terminoForzado, setTerminoForzado] = useState<string | null>(null);
+    const termino = terminoForzado ?? debouncedSearchTerm;
+    const [cobroSignal, setCobroSignal] = useState(0);
+
+    useEffect(() => {
+        if (terminoForzado !== null && debouncedSearchTerm === terminoForzado) setTerminoForzado(null);
+    }, [debouncedSearchTerm, terminoForzado]);
+
+    const handleBuscadorKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Escape') { setSearchTerm(''); return; }
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        // React agrupa ambos estados: la lista ya esta filtrada cuando llega la senal de cobro.
+        setTerminoForzado(searchTerm);
+        setCobroSignal(n => n + 1);
+    };
+
     return (
-        <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500">
+        <div className="space-y-3 animate-slide-up">
             {/* Cabecera compacta: el titulo identifica la pantalla y las acciones van a la
                 derecha en la misma linea, para que las tarjetas entren sin scroll. */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-emerald-200">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-emerald-200">
                 <h1 className="text-3xl lg:text-4xl font-black text-emerald-950 tracking-tight leading-none">
                     Directorio de <span className="text-emerald-500 italic">Socios.</span>
                 </h1>
@@ -33,17 +66,25 @@ const ClientesModulo = ({ onNuevoIngreso }: ClientesModuloProps) => {
                     <div className="relative group w-full sm:w-80">
                         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-400 group-focus-within:text-emerald-600 transition-all" size={18} />
                         <input
+                            ref={inputRef}
                             type="text"
-                            placeholder="Buscar por DNI o Nombre..."
+                            placeholder="Buscar por nombre o N.° de llave..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full h-12 bg-white border border-emerald-200 rounded-2xl pl-12 pr-6 text-emerald-900 text-sm font-bold focus:outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-200/20 transition-all placeholder:text-gray-400"
+                            onKeyDown={handleBuscadorKeyDown}
+                            className="w-full h-11 bg-white border border-emerald-200 rounded-2xl pl-12 pr-20 text-emerald-900 text-sm font-bold focus:outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-200/20 transition-all placeholder:text-gray-400"
                         />
+                        {/* Con una sola coincidencia, Enter abre el cobro directamente. */}
+                        {searchTerm && (
+                            <kbd className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[9px] font-black uppercase bg-emerald-50 border border-emerald-200 rounded px-2 py-1 text-emerald-600">
+                                Enter
+                            </kbd>
+                        )}
                     </div>
                     {onNuevoIngreso && (
                         <button
                             onClick={onNuevoIngreso}
-                            className="w-full sm:w-auto h-12 px-8 rounded-2xl bg-emerald-600 text-white font-black text-[11px] uppercase tracking-widest hover:bg-emerald-700 transition-all flex items-center justify-center gap-2 shadow-sm active:scale-95 whitespace-nowrap"
+                            className="w-full sm:w-auto h-11 px-8 rounded-2xl bg-emerald-600 text-white font-black text-[11px] uppercase tracking-widest hover:bg-emerald-700 transition-all flex items-center justify-center gap-2 shadow-sm active:scale-95 whitespace-nowrap"
                         >
                             <Plus size={16} />
                             Ingreso Rápido
@@ -54,7 +95,7 @@ const ClientesModulo = ({ onNuevoIngreso }: ClientesModuloProps) => {
 
             {/* Navigation Tabs + selector de columnas */}
             <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex overflow-x-auto custom-scrollbar bg-emerald-50/50 p-2 rounded-[2rem] border border-emerald-100 max-w-full md:w-max gap-1.5 shrink-0">
+                <div className="flex overflow-x-auto custom-scrollbar bg-emerald-50/50 p-1.5 rounded-[2rem] border border-emerald-100 max-w-full md:w-max gap-1.5 shrink-0">
                     {[
                         { id: 'activas', label: 'Cuentas Activas', icon: <TrendingUp size={20} /> },
                         { id: 'finalizadas', label: 'Visitas Recientes', icon: <History size={20} /> }
@@ -62,7 +103,7 @@ const ClientesModulo = ({ onNuevoIngreso }: ClientesModuloProps) => {
                         <button
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id as any)}
-                            className={`flex items-center gap-3 px-6 sm:px-8 py-3 rounded-2xl text-sm font-black uppercase tracking-widest transition-all whitespace-nowrap shrink-0 ${
+                            className={`flex items-center gap-3 px-6 sm:px-8 py-2.5 rounded-2xl text-sm font-black uppercase tracking-widest transition-all whitespace-nowrap shrink-0 ${
                                 activeTab === tab.id
                                 ? 'bg-emerald-600 text-white shadow-md'
                                 : 'text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100'
@@ -88,7 +129,7 @@ const ClientesModulo = ({ onNuevoIngreso }: ClientesModuloProps) => {
                     )}
 
                     {/* Cuántas tarjetas por fila. Se recuerda entre sesiones. */}
-                    <div className="hidden md:flex items-center gap-1.5 bg-emerald-50/50 p-2 rounded-[2rem] border border-emerald-100 shrink-0">
+                    <div className="hidden md:flex items-center gap-1.5 bg-emerald-50/50 p-1.5 rounded-[2rem] border border-emerald-100 shrink-0">
                         <Columns size={18} className="text-emerald-600 ml-2" />
                         <span className="text-[10px] font-black text-emerald-700 uppercase tracking-widest mr-1">Columnas</span>
                         {OPCIONES_COLUMNAS.map((opcion) => (
@@ -110,10 +151,11 @@ const ClientesModulo = ({ onNuevoIngreso }: ClientesModuloProps) => {
                 </div>
             </div>
 
-            {/* Dynamic Content Sections */}
-            <div className="min-h-[400px]">
-                {activeTab === 'activas' && <VisitasActivas searchTerm={debouncedSearchTerm} columnas={columnas} />}
-                {activeTab === 'finalizadas' && <VisitasFinalizadas searchTerm={debouncedSearchTerm} columnas={columnas} />}
+            {/* Sin piso fijo: un min-h obligaba a 400 px aunque las tarjetas midieran menos,
+                y esos pixeles muertos eran los que forzaban el scroll con una sola fila. */}
+            <div>
+                {activeTab === 'activas' && <VisitasActivas searchTerm={termino} columnas={columnas} cobroSignal={cobroSignal} />}
+                {activeTab === 'finalizadas' && <VisitasFinalizadas searchTerm={termino} columnas={columnas} />}
             </div>
         </div>
     );

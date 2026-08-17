@@ -32,6 +32,8 @@ interface VisitasActivasProps {
     searchTerm?: string;
     /** Máximo de tarjetas por fila en pantallas grandes. En pantallas chicas sigue bajando. */
     columnas?: number;
+    /** Contador: cada incremento (Enter en el buscador) intenta cobrar la única coincidencia. */
+    cobroSignal?: number;
 }
 
 /**
@@ -44,7 +46,7 @@ const GRID_COLS: Record<number, string> = {
     4: 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
 };
 
-const VisitasActivas = ({ searchTerm = '', columnas = 4 }: VisitasActivasProps) => {
+const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: VisitasActivasProps) => {
     const { refrescarEstado, lastUpdate, caja, abierta, balance } = useCaja();
     const [visitas, setVisitas] = useState<Visita[]>([]);
     const [loading, setLoading] = useState(true);
@@ -188,6 +190,13 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4 }: VisitasActivasProps) 
         )
         .sort((a, b) => b.id - a.id);
 
+    // Enter en el buscador cobra sin tocar el mouse, pero solo si no hay ambigüedad: con cero o
+    // varias coincidencias no se abre nada, para no cobrarle a la cuenta equivocada.
+    useEffect(() => {
+        if (!cobroSignal) return;
+        if (visitasFiltradas.length === 1) setVisitaSeleccionada(visitasFiltradas[0]);
+    }, [cobroSignal]);
+
     if (loading) {
         return (
             <div className="flex flex-col items-center justify-center py-20">
@@ -200,7 +209,7 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4 }: VisitasActivasProps) 
     // Sin encabezado propio: el titulo y el conteo "En Sala" viven en la fila de pestanas
     // de ClientesModulo, para que las tarjetas entren sin scroll.
     return (
-        <div className="space-y-6 animate-fade-in pb-6">
+        <div className="space-y-6 animate-fade-in pb-2">
             {visitasFiltradas.length === 0 ? (
                 <div className="bg-emerald-50/50 border-2 border-emerald-100 rounded-[2.5rem] p-24 flex flex-col items-center text-center group shadow-sm">
                     <div className="w-16 h-16 bg-emerald-100 rounded-2xl flex items-center justify-center text-emerald-400 mb-6 border border-emerald-200 shadow-sm">
@@ -213,7 +222,7 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4 }: VisitasActivasProps) 
                 <div className={`grid ${GRID_COLS[columnas] || GRID_COLS[4]} gap-6`}>
                     {visitasFiltradas.map((visita) => (
                         <div key={visita.id} className="bg-white p-6 rounded-[2.5rem] group relative overflow-hidden border-2 border-emerald-200 hover:border-emerald-400 shadow-xl shadow-emerald-900/5 hover:shadow-2xl hover:shadow-emerald-900/10 transition-all duration-300">
-                            <div className="flex flex-col gap-6 relative z-10">
+                            <div className="flex flex-col gap-4 relative z-10">
                                 <div className="flex items-center gap-4">
                                     <div className="relative shrink-0">
                                         <div className={`w-14 h-14 rounded-2xl flex items-center justify-center border shadow-sm transition-colors duration-300 p-2 ${visita.llaves.length > 0 
@@ -412,7 +421,7 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4 }: VisitasActivasProps) 
 
             {/* Modal de Gestionar Llaves */}
             {visitaParaLlaves && (
-                <div className="fixed inset-0 z-[120] flex items-center justify-center p-6 bg-[#064e3b]/80 animate-fade-in">
+                <div className="fixed inset-0 z-[120] flex items-center justify-center p-6 bg-emerald-950/40 animate-fade-in">
                     <div className="glass-card max-w-lg w-full rounded-[2.5rem] shadow-2xl animate-slide-up bg-white">
                         <div className="p-8 border-b border-sky-50 flex justify-between items-center">
                             <div className="flex gap-4 items-center">
@@ -424,7 +433,7 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4 }: VisitasActivasProps) 
                                     <p className="text-[10px] text-sky-400 font-black uppercase tracking-widest mt-1">{visitaParaLlaves.cliente.nombre}</p>
                                 </div>
                             </div>
-                            <button onClick={() => setVisitaParaLlaves(null)} className="w-10 h-10 flex items-center justify-center bg-sky-500/5 hover:bg-red-500/20 rounded-xl text-sky-200 hover:text-red-500 transition-all">
+                            <button onClick={() => setVisitaParaLlaves(null)} className="w-10 h-10 flex items-center justify-center bg-sky-500/5 hover:bg-rose-500/20 rounded-xl text-sky-200 hover:text-rose-500 transition-all">
                                 <CloseIcon size={18} />
                             </button>
                         </div>
@@ -477,29 +486,29 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4 }: VisitasActivasProps) 
 
             {/* Modal de Confirmación de Eliminación de Visita */}
             {visitaToDelete && (
-                <div className="fixed inset-0 z-[350] flex items-center justify-center p-4 bg-[#064e3b]/80  animate-fade-in">
-                    <div className="bg-white rounded-[2rem] p-8 max-w-sm w-full shadow-2xl border border-red-100 animate-slide-up text-center">
-                        <div className="w-16 h-16 bg-red-500/10 rounded-2xl flex items-center justify-center text-red-600 mb-6 mx-auto">
+                <div className="fixed inset-0 z-[350] flex items-center justify-center p-4 bg-emerald-950/40  animate-fade-in">
+                    <div className="bg-white rounded-[2rem] p-8 max-w-sm w-full shadow-2xl border border-rose-100 animate-slide-up text-center">
+                        <div className="w-16 h-16 bg-rose-500/10 rounded-2xl flex items-center justify-center text-rose-600 mb-6 mx-auto">
                             <Trash2 size={32} />
                         </div>
                         <h3 className="text-xl font-black text-sky-950 mb-2 tracking-tighter uppercase">¿Eliminar Visita?</h3>
-                        <p className="text-stone-500 text-[10px] mb-8 leading-relaxed font-black uppercase tracking-widest leading-loose">
-                            Vas a eliminar la visita de <span className="text-red-600 underline decoration-2">{visitaToDelete.cliente.nombre}</span>.
+                        <p className="text-gray-500 text-[10px] mb-8 leading-relaxed font-black uppercase tracking-widest leading-loose">
+                            Vas a eliminar la visita de <span className="text-rose-600 underline decoration-2">{visitaToDelete.cliente.nombre}</span>.
                             <br /><br />
-                            <span className="text-red-400 bg-red-50 px-2 py-1 rounded-lg">Esto liberará la llave {visitaToDelete.llaves.map(l => l.numero).join(', ')} y cancelará los registros actuales.</span>
+                            <span className="text-rose-400 bg-rose-50 px-2 py-1 rounded-lg">Esto liberará la llave {visitaToDelete.llaves.map(l => l.numero).join(', ')} y cancelará los registros actuales.</span>
                         </p>
                         
                         <div className="flex gap-3 mt-4">
                             <button
                                 onClick={() => setVisitaToDelete(null)}
-                                className="flex-1 h-12 bg-stone-100 hover:bg-stone-200 text-stone-600 rounded-2xl font-black uppercase text-[9px] tracking-widest transition-all active:scale-95"
+                                className="flex-1 h-12 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-2xl font-black uppercase text-[9px] tracking-widest transition-all active:scale-95"
                             >
                                 Cancelar
                             </button>
                             <button
                                 onClick={handleEliminarVisita}
                                 disabled={!!deletingId}
-                                className="flex-[1.5] h-12 bg-red-600 hover:bg-red-700 text-white rounded-2xl font-black uppercase text-[9px] tracking-widest shadow-lg shadow-red-600/20 flex items-center justify-center gap-2 active:scale-95"
+                                className="flex-[1.5] h-12 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl font-black uppercase text-[9px] tracking-widest shadow-lg shadow-rose-600/20 flex items-center justify-center gap-2 active:scale-95"
                             >
                                 {deletingId ? <Loader2 size={16} className="animate-spin" /> : 'Confirmar'}
                             </button>
@@ -509,7 +518,7 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4 }: VisitasActivasProps) 
             )}
 
             {editingCliente && (
-                <div className="fixed inset-0 z-[350] flex items-center justify-center p-4 bg-[#064e3b]/80 animate-fade-in">
+                <div className="fixed inset-0 z-[350] flex items-center justify-center p-4 bg-emerald-950/40 animate-fade-in">
                     <div className="bg-white rounded-[2.5rem] p-8 max-w-sm w-full shadow-2xl border border-emerald-100 animate-slide-up">
                         <h3 className="text-xl font-black text-emerald-950 mb-4 tracking-tighter uppercase">Editar Socio</h3>
                         <form onSubmit={handleActualizarNombre} className="space-y-4">
@@ -527,7 +536,7 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4 }: VisitasActivasProps) 
                                 <button
                                     type="button"
                                     onClick={() => setEditingCliente(null)}
-                                    className="flex-1 h-12 bg-stone-100 hover:bg-stone-200 text-stone-600 rounded-2xl font-black uppercase text-[9px] tracking-widest transition-all active:scale-95"
+                                    className="flex-1 h-12 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-2xl font-black uppercase text-[9px] tracking-widest transition-all active:scale-95"
                                 >
                                     Cancelar
                                 </button>
