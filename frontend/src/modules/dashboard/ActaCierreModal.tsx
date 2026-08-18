@@ -3,6 +3,7 @@ import api from '../../api/axios';
 import { Printer, X, Loader2, TrendingUp, CheckSquare, Square, FileText } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { filasConteo, type DesgloseEfectivo } from '../../utils/denominaciones';
 
 interface ActaData {
     caja_info: {
@@ -12,6 +13,12 @@ interface ActaData {
         monto_inicial: number;
         admin_name: string;
         estado: string;
+        // El backend ya mandaba los tres primeros; el acta simplemente no los leía,
+        // así que el cuadre impreso omitía lo contado y el descuadre.
+        saldo_fisico?: number | null;
+        diferencia?: number;
+        observaciones?: string | null;
+        desglose_efectivo?: DesgloseEfectivo | null;
     };
     pagos_metodo: { medio_pago: string; total: string }[];
     flujo_caja: { tipo: string; total: string }[];
@@ -49,6 +56,8 @@ interface ActaData {
 
 interface PrintSections {
     cuadre: boolean;
+    /** Esperado vs contado, diferencia y el conteo de billetes y monedas. */
+    arqueo: boolean;
     cobros: boolean;
     egresos: boolean;
     visitas: boolean;
@@ -139,6 +148,41 @@ const build80mmHTML = (data: ActaData, sections: PrintSections): string => {
     </tr>
   </table>
 `;
+    }
+
+    // ── Arqueo de Efectivo ─────────────────────────────────────────────────────
+    // Solo si el turno se cerró con conteo: los cierres antiguos no lo tienen y la
+    // sección se omite entera en vez de imprimir ceros.
+    if (sections.arqueo && caja_info.saldo_fisico !== null && caja_info.saldo_fisico !== undefined) {
+        const filas = filasConteo(caja_info.desglose_efectivo);
+        const dif = caja_info.diferencia ?? 0;
+
+        html += `
+  <div class="divider"></div>
+  <div class="section-title">Arqueo de Efectivo</div>
+  <table>
+    <tr><td>Esperado:</td><td class="right">${fmt(balance_actual)}</td></tr>
+    <tr><td>Contado:</td><td class="right">${fmt(caja_info.saldo_fisico)}</td></tr>
+    <tr class="total-row"><td class="bold">DIFERENCIA:</td><td class="right bold">${dif < 0 ? '-' : ''}${fmt(Math.abs(dif))}</td></tr>
+  </table>
+`;
+
+        if (filas.length > 0) {
+            // Solo las denominaciones con cantidad: once filas de ceros gastarían
+            // cuatro centímetros de papel en cada cierre.
+            html += `
+  <div class="section-title">Conteo Fisico</div>
+  <table>
+`;
+            filas.forEach(fila => {
+                html += `<tr><td>${fila.etiqueta}</td><td class="right">x ${fila.cantidad}</td><td class="right">${fila.subtotal.toFixed(2)}</td></tr>`;
+            });
+            html += `
+  </table>
+  <div class="divider-solid"></div>
+  <table><tr class="total-row"><td class="bold">TOTAL CONTADO:</td><td class="right bold">${fmt(caja_info.saldo_fisico)}</td></tr></table>
+`;
+        }
     }
 
     // ── Cobros ─────────────────────────────────────────────────────────────────
@@ -328,6 +372,29 @@ const generate80mmPDF = (data: ActaData, sections: PrintSections) => {
         addLine('SALDO TEORICO:', fmt(balance_actual), true);
     }
 
+    // Arqueo de Efectivo
+    if (sections.arqueo && caja_info.saldo_fisico !== null && caja_info.saldo_fisico !== undefined) {
+        const filas = filasConteo(caja_info.desglose_efectivo);
+        const dif = caja_info.diferencia ?? 0;
+
+        // La página es de 200mm y el conteo puede añadir varios centímetros.
+        ensurePage(20 + filas.length * 4);
+        addSectionTitle('Arqueo de Efectivo');
+        addLine('Esperado:', fmt(balance_actual));
+        addLine('Contado:', fmt(caja_info.saldo_fisico));
+        addDivider(false);
+        addLine('DIFERENCIA:', `${dif < 0 ? '-' : ''}${fmt(Math.abs(dif))}`, true);
+
+        if (filas.length > 0) {
+            addSectionTitle('Conteo Fisico');
+            filas.forEach(fila => {
+                addLine(`S/ ${fila.etiqueta}  x ${fila.cantidad}`, fila.subtotal.toFixed(2));
+            });
+            addDivider(false);
+            addLine('TOTAL CONTADO:', fmt(caja_info.saldo_fisico), true);
+        }
+    }
+
     // Cobros
     if (sections.cobros && data.pagos_dia && data.pagos_dia.length > 0) {
         ensurePage(20);
@@ -419,6 +486,7 @@ const generate80mmPDF = (data: ActaData, sections: PrintSections) => {
 // ─── PrintOptionsModal ────────────────────────────────────────────────────────
 const SECTION_LABELS: { key: keyof PrintSections; label: string }[] = [
     { key: 'cuadre',   label: 'Cuadre Financiero' },
+    { key: 'arqueo',   label: 'Arqueo de Efectivo' },
     { key: 'cobros',   label: 'Cobros / Boletas del turno' },
     { key: 'egresos',  label: 'Egresos / Gastos' },
     { key: 'visitas',  label: 'Resumen de Visitas' },
@@ -435,16 +503,16 @@ interface PrintOptionsModalProps {
 }
 
 const PrintOptionsModal = ({ action, sections, onToggle, onConfirm, onCancel }: PrintOptionsModalProps) => (
-    <div className="fixed inset-0 z-[600] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+    <div className="fixed inset-0 z-[600] bg-emerald-950/40 flex items-center justify-center p-4 animate-fade-in">
         <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-sm overflow-hidden">
-            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-slate-50/50">
+            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
                 <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-teal-50 flex items-center justify-center border border-teal-100">
-                        {action === 'print' ? <Printer size={16} className="text-teal-600" /> : <FileText size={16} className="text-teal-600" />}
+                    <div className="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center border border-emerald-100">
+                        {action === 'print' ? <Printer size={16} className="text-emerald-600" /> : <FileText size={16} className="text-emerald-600" />}
                     </div>
                     <div>
-                        <p className="text-sm font-black text-slate-800">{action === 'print' ? 'Imprimir 80mm' : 'Exportar PDF 80mm'}</p>
-                        <p className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">Selecciona las secciones a incluir</p>
+                        <p className="text-sm font-black text-gray-800">{action === 'print' ? 'Imprimir 80mm' : 'Exportar PDF 80mm'}</p>
+                        <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">Selecciona las secciones a incluir</p>
                     </div>
                 </div>
                 <button onClick={onCancel} className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center transition-all">
@@ -458,12 +526,12 @@ const PrintOptionsModal = ({ action, sections, onToggle, onConfirm, onCancel }: 
                         onClick={() => onToggle(key)}
                         className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl border transition-all text-left ${
                             sections[key]
-                                ? 'border-teal-200 bg-teal-50/50 text-teal-700'
+                                ? 'border-emerald-200 bg-emerald-50/50 text-emerald-700'
                                 : 'border-gray-100 bg-gray-50/50 text-gray-500'
                         }`}
                     >
                         {sections[key] ? (
-                            <CheckSquare size={16} className="text-teal-500 shrink-0" />
+                            <CheckSquare size={16} className="text-emerald-500 shrink-0" />
                         ) : (
                             <Square size={16} className="text-gray-300 shrink-0" />
                         )}
@@ -480,7 +548,7 @@ const PrintOptionsModal = ({ action, sections, onToggle, onConfirm, onCancel }: 
                 </button>
                 <button
                     onClick={onConfirm}
-                    className="flex-1 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black uppercase tracking-wider transition-all active:scale-95 shadow-lg shadow-teal-500/20 flex items-center justify-center gap-2"
+                    className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider transition-all active:scale-95 shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2"
                 >
                     {action === 'print' ? <Printer size={14} /> : <FileText size={14} />}
                     {action === 'print' ? 'Imprimir' : 'Descargar'}
@@ -498,6 +566,7 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
     const [printAction, setPrintAction] = useState<'print' | 'pdf'>('print');
     const [printSections, setPrintSections] = useState<PrintSections>({
         cuadre: true,
+        arqueo: true,
         cobros: true,
         egresos: true,
         visitas: true,
@@ -552,9 +621,9 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
 
     if (loading) {
         return (
-            <div className="fixed inset-0 z-[500] bg-[#064e3b]/80 flex items-center justify-center">
+            <div className="fixed inset-0 z-[500] bg-emerald-950/40 flex items-center justify-center">
                 <div className="bg-white p-12 rounded-[2.5rem] flex flex-col items-center gap-4">
-                    <Loader2 className="w-12 h-12 animate-spin text-[#00C49A]" />
+                    <Loader2 className="w-12 h-12 animate-spin text-[#059669]" />
                     <p className="font-black text-[10px] uppercase tracking-[0.3em] text-gray-400">Generando Acta...</p>
                 </div>
             </div>
@@ -577,23 +646,23 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
                 />
             )}
 
-            <div className="fixed inset-0 z-[400] bg-[#064e3b]/80 flex items-center justify-center p-4">
+            <div className="fixed inset-0 z-[400] bg-emerald-950/40 flex items-center justify-center p-4">
                 <div className="bg-white w-full max-w-4xl rounded-[2.5rem] shadow-2xl overflow-hidden animate-fade-in flex flex-col max-h-[90vh]">
                     {/* Header Toolbar */}
                     <div className="p-6 border-b border-gray-100 flex items-center justify-between">
-                        <button onClick={onClose} className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center text-gray-400 hover:bg-red-50 hover:text-red-500 transition-all">
+                        <button onClick={onClose} className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center text-gray-400 hover:bg-rose-50 hover:text-rose-500 transition-all">
                             <X size={20} />
                         </button>
                         <div className="flex gap-3">
                             <button
                                 onClick={() => openOptions('print')}
-                                className="flex items-center gap-2 bg-[#1E293B] hover:bg-black text-white px-5 py-2.5 rounded-xl font-black uppercase text-[10px] tracking-widest transition-all active:scale-95 shadow-lg shadow-gray-200"
+                                className="flex items-center gap-2 bg-[#022c22] hover:bg-black text-white px-5 py-2.5 rounded-xl font-black uppercase text-[10px] tracking-widest transition-all active:scale-95 shadow-lg shadow-gray-200"
                             >
                                 <Printer size={14} /> Imprimir
                             </button>
                             <button
                                 onClick={() => openOptions('pdf')}
-                                className="flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white px-5 py-2.5 rounded-xl font-black uppercase text-[10px] tracking-widest transition-all active:scale-95 shadow-lg shadow-teal-500/20"
+                                className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-black uppercase text-[10px] tracking-widest transition-all active:scale-95 shadow-lg shadow-emerald-500/20"
                             >
                                 <TrendingUp size={14} /> PDF
                             </button>
@@ -606,39 +675,39 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
                             {/* Title & Info */}
                             <div className="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-gray-100 pb-8 gap-6">
                                 <div>
-                                    <h1 className="text-4xl font-black text-[#1E293B] tracking-tighter">SAUNA VIDA</h1>
+                                    <h1 className="text-4xl font-black text-[#022c22] tracking-tighter">SAUNA VIDA</h1>
                                     <p className="text-sm font-bold text-gray-400 uppercase tracking-widest mt-1">Sistema de Gestión</p>
                                 </div>
                                 <div className="text-right">
                                     <p className="text-xs font-black text-gray-300 uppercase tracking-widest leading-none mb-1">Acta de Cierre</p>
-                                    <p className="text-5xl font-black text-[#1E293B] tracking-tighter">#{String(caja_info.id).padStart(5, '0')}</p>
+                                    <p className="text-5xl font-black text-[#022c22] tracking-tighter">#{String(caja_info.id).padStart(5, '0')}</p>
                                 </div>
                             </div>
 
                             {/* Datos de Operación */}
                             <section className="space-y-4">
-                                <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#00C49A]">
-                                    <span className="w-1 h-5 bg-[#00C49A] rounded-full"></span>
+                                <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#059669]">
+                                    <span className="w-1 h-5 bg-[#059669] rounded-full"></span>
                                     Datos de Operación
                                 </h3>
                                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-8 bg-gray-50/50 p-6 rounded-3xl border border-gray-100">
                                     <div>
                                         <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">FECHA:</p>
-                                        <p className="text-sm font-black text-[#1E293B]">{new Date(caja_info.fecha_apertura).toLocaleDateString('es-PE')}</p>
+                                        <p className="text-sm font-black text-[#022c22]">{new Date(caja_info.fecha_apertura).toLocaleDateString('es-PE')}</p>
                                     </div>
                                     <div>
                                         <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">APERTURA:</p>
-                                        <p className="text-sm font-black text-[#1E293B]">{new Date(caja_info.fecha_apertura).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ({caja_info.admin_name})</p>
+                                        <p className="text-sm font-black text-[#022c22]">{new Date(caja_info.fecha_apertura).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ({caja_info.admin_name})</p>
                                     </div>
                                     <div>
                                         <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">CIERRE:</p>
-                                        <p className="text-sm font-black text-[#1E293B]">
+                                        <p className="text-sm font-black text-[#022c22]">
                                             {caja_info.fecha_cierre ? new Date(caja_info.fecha_cierre).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--'} ({caja_info.admin_name})
                                         </p>
                                     </div>
                                     <div>
                                         <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">ESTADO:</p>
-                                        <span className={`px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${caja_info.estado === 'abierta' ? 'bg-[#00C49A]/10 text-[#00C49A]' : 'bg-sky-50 text-sky-600'}`}>
+                                        <span className={`px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${caja_info.estado === 'abierta' ? 'bg-[#059669]/10 text-[#059669]' : 'bg-sky-50 text-sky-600'}`}>
                                             {caja_info.estado}
                                         </span>
                                     </div>
@@ -647,8 +716,8 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
 
                             {/* Resumen Financiero */}
                             <section className="space-y-4">
-                                <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#00C49A]">
-                                    <span className="w-1 h-5 bg-[#00C49A] rounded-full"></span>
+                                <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#059669]">
+                                    <span className="w-1 h-5 bg-[#059669] rounded-full"></span>
                                     Resumen Financiero (Cuadre)
                                 </h3>
                                 <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden">
@@ -656,31 +725,31 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
                                         <thead>
                                             <tr className="bg-gray-50/50 text-[9px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100">
                                                 <th className="px-6 py-4">Concepto</th>
-                                                <th className="px-6 py-4 text-center text-[#00C49A]">Ingresos (+)</th>
-                                                <th className="px-6 py-4 text-center text-red-400">Egresos (-)</th>
+                                                <th className="px-6 py-4 text-center text-[#059669]">Ingresos (+)</th>
+                                                <th className="px-6 py-4 text-center text-rose-400">Egresos (-)</th>
                                                 <th className="px-6 py-4 text-right">Saldo</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-gray-100">
                                             <tr>
-                                                <td className="px-6 py-4 text-base font-black text-[#1E293B]">Saldo Inicial (Base)</td>
-                                                <td className="px-6 py-4 text-center text-base font-black text-[#1E293B]">S/ {parseFloat(caja_info.monto_inicial as any).toFixed(2)}</td>
+                                                <td className="px-6 py-4 text-base font-black text-[#022c22]">Saldo Inicial (Base)</td>
+                                                <td className="px-6 py-4 text-center text-base font-black text-[#022c22]">S/ {parseFloat(caja_info.monto_inicial as any).toFixed(2)}</td>
                                                 <td className="px-6 py-4 text-center text-gray-300">-</td>
-                                                <td className="px-6 py-4 text-right text-base font-black text-[#1E293B]">S/ {parseFloat(caja_info.monto_inicial as any).toFixed(2)}</td>
+                                                <td className="px-6 py-4 text-right text-base font-black text-[#022c22]">S/ {parseFloat(caja_info.monto_inicial as any).toFixed(2)}</td>
                                             </tr>
                                             <tr>
-                                                <td className="px-6 py-4 text-base font-black text-[#1E293B]">Ventas / Otros Ingresos</td>
-                                                <td className="px-6 py-4 text-center text-base font-black text-[#00C49A]">S/ {parseFloat(ventas_total as any).toFixed(2)}</td>
+                                                <td className="px-6 py-4 text-base font-black text-[#022c22]">Ventas / Otros Ingresos</td>
+                                                <td className="px-6 py-4 text-center text-base font-black text-[#059669]">S/ {parseFloat(ventas_total as any).toFixed(2)}</td>
                                                 <td className="px-6 py-4 text-center text-gray-300">-</td>
-                                                <td className="px-6 py-4 text-right text-base font-black text-[#1E293B]">S/ {parseFloat(ventas_total as any).toFixed(2)}</td>
+                                                <td className="px-6 py-4 text-right text-base font-black text-[#022c22]">S/ {parseFloat(ventas_total as any).toFixed(2)}</td>
                                             </tr>
                                             <tr>
-                                                <td className="px-6 py-4 text-base font-black text-[#1E293B]">Egresos / Gastos</td>
+                                                <td className="px-6 py-4 text-base font-black text-[#022c22]">Egresos / Gastos</td>
                                                 <td className="px-6 py-4 text-center text-gray-300">-</td>
                                                 <td className="px-6 py-4 text-center text-base font-black text-rose-500">S/ {parseFloat(egresos_total as any).toFixed(2)}</td>
                                                 <td className="px-6 py-4 text-right text-base font-black text-rose-500">- S/ {parseFloat(egresos_total as any).toFixed(2)}</td>
                                             </tr>
-                                            <tr className="bg-[#1E293B] text-white">
+                                            <tr className="bg-[#022c22] text-white">
                                                 <td className="px-6 py-5 text-sm font-black uppercase tracking-widest">Saldo Teórico (Sistema)</td>
                                                 <td colSpan={2}></td>
                                                 <td className="px-6 py-5 text-right text-xl font-black">S/ {parseFloat(balance_actual as any).toFixed(2)}</td>
@@ -690,11 +759,51 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
                                 </div>
                             </section>
 
+                            {/*
+                              * Arqueo. Sigue el estilo local de este archivo (hex a mano)
+                              * a propósito: migrarlo a los tokens del sistema es un trabajo
+                              * aparte, y media tabla en cada estilo se vería peor.
+                              */}
+                            {caja_info.saldo_fisico !== null && caja_info.saldo_fisico !== undefined && (
+                                <section className="space-y-4">
+                                    <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-400">Arqueo de Efectivo</h3>
+                                    <div className="rounded-3xl border border-gray-100 overflow-hidden">
+                                        <table className="w-full text-left">
+                                            <tbody className="divide-y divide-gray-100">
+                                                <tr>
+                                                    <td className="px-6 py-4 text-base font-black text-[#022c22]">Efectivo Contado (Físico)</td>
+                                                    <td className="px-6 py-4 text-right text-base font-black text-[#022c22]">S/ {parseFloat(caja_info.saldo_fisico as any).toFixed(2)}</td>
+                                                </tr>
+                                                <tr>
+                                                    <td className="px-6 py-4 text-base font-black text-[#022c22]">Diferencia (Sobrante/Faltante)</td>
+                                                    <td className={`px-6 py-4 text-right text-base font-black ${(caja_info.diferencia || 0) < 0 ? 'text-rose-500' : 'text-[#059669]'}`}>
+                                                        S/ {parseFloat((caja_info.diferencia || 0) as any).toFixed(2)}
+                                                    </td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+
+                                    {filasConteo(caja_info.desglose_efectivo).length > 0 && (
+                                        <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
+                                            {filasConteo(caja_info.desglose_efectivo).map(fila => (
+                                                <div key={fila.centimos} className="px-3 py-2 rounded-2xl border border-gray-100 text-center">
+                                                    <span className="block text-[9px] font-black uppercase tracking-widest text-gray-400">
+                                                        S/ {fila.etiqueta} × {fila.cantidad}
+                                                    </span>
+                                                    <span className="block text-sm font-black text-[#022c22]">{fila.subtotal.toFixed(2)}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </section>
+                            )}
+
                             {/* Cobros */}
                             {data.pagos_dia && data.pagos_dia.length > 0 && (
                                 <section className="space-y-4">
-                                    <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#00C49A]">
-                                        <span className="w-1 h-5 bg-[#00C49A] rounded-full"></span>
+                                    <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#059669]">
+                                        <span className="w-1 h-5 bg-[#059669] rounded-full"></span>
                                         Registro de Boletas / Cobros ({data.pagos_dia.length} operaciones)
                                     </h3>
                                     <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden">
@@ -713,16 +822,16 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
                                                     <tr key={i} className="hover:bg-gray-50/30 transition-colors">
                                                         <td className="px-5 py-3.5 text-xs font-black text-gray-300">{String(i + 1).padStart(3, '0')}</td>
                                                         <td className="px-5 py-3.5 text-xs font-bold text-gray-500 tabular-nums">{p.hora}</td>
-                                                        <td className="px-5 py-3.5 text-sm font-black text-[#1E293B]">{p.cliente}</td>
+                                                        <td className="px-5 py-3.5 text-sm font-black text-[#022c22]">{p.cliente}</td>
                                                         <td className="px-5 py-3.5 text-center">
                                                             <span className={`text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg ${p.metodo === 'efectivo' ? 'bg-emerald-50 text-emerald-600' : p.metodo === 'yape' ? 'bg-violet-50 text-violet-600' : 'bg-amber-50 text-amber-600'}`}>{p.metodo}</span>
                                                         </td>
-                                                        <td className="px-5 py-3.5 text-right text-sm font-black text-[#00C49A] tabular-nums">+S/ {p.monto.toFixed(2)}</td>
+                                                        <td className="px-5 py-3.5 text-right text-sm font-black text-[#059669] tabular-nums">+S/ {p.monto.toFixed(2)}</td>
                                                     </tr>
                                                 ))}
-                                                <tr className="bg-[#00C49A]/5">
-                                                    <td colSpan={4} className="px-5 py-4 text-sm font-black text-[#1E293B] uppercase tracking-widest">Total Cobrado</td>
-                                                    <td className="px-5 py-4 text-right text-lg font-black text-[#00C49A] tabular-nums">S/ {data.pagos_dia.reduce((acc, p) => acc + p.monto, 0).toFixed(2)}</td>
+                                                <tr className="bg-[#059669]/5">
+                                                    <td colSpan={4} className="px-5 py-4 text-sm font-black text-[#022c22] uppercase tracking-widest">Total Cobrado</td>
+                                                    <td className="px-5 py-4 text-right text-lg font-black text-[#059669] tabular-nums">S/ {data.pagos_dia.reduce((acc, p) => acc + p.monto, 0).toFixed(2)}</td>
                                                 </tr>
                                             </tbody>
                                         </table>
@@ -752,12 +861,12 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
                                                     <tr key={i} className="hover:bg-gray-50/30 transition-colors">
                                                         <td className="px-5 py-3.5 text-xs font-black text-gray-300">{String(i + 1).padStart(3, '0')}</td>
                                                         <td className="px-5 py-3.5 text-xs font-bold text-gray-500 tabular-nums">{new Date(e.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
-                                                        <td className="px-5 py-3.5 text-sm font-bold text-[#1E293B]">{e.descripcion}</td>
+                                                        <td className="px-5 py-3.5 text-sm font-bold text-[#022c22]">{e.descripcion}</td>
                                                         <td className="px-5 py-3.5 text-right text-sm font-black text-rose-500 tabular-nums">-S/ {parseFloat(e.monto as any).toFixed(2)}</td>
                                                     </tr>
                                                 ))}
                                                 <tr className="bg-rose-50/50">
-                                                    <td colSpan={3} className="px-5 py-4 text-sm font-black text-[#1E293B] uppercase tracking-widest">Total Egresos</td>
+                                                    <td colSpan={3} className="px-5 py-4 text-sm font-black text-[#022c22] uppercase tracking-widest">Total Egresos</td>
                                                     <td className="px-5 py-4 text-right text-lg font-black text-rose-500 tabular-nums">-S/ {data.egresos_detalle.reduce((acc, e) => acc + parseFloat(e.monto as any), 0).toFixed(2)}</td>
                                                 </tr>
                                             </tbody>
@@ -769,21 +878,21 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
                             {/* Visitas */}
                             {data.visitas_resumen && (
                                 <section className="space-y-4">
-                                    <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#00C49A]">
-                                        <span className="w-1 h-5 bg-[#00C49A] rounded-full"></span>
+                                    <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#059669]">
+                                        <span className="w-1 h-5 bg-[#059669] rounded-full"></span>
                                         Resumen de Visitas
                                     </h3>
                                     <div className="grid grid-cols-3 gap-4">
                                         <div className="flex flex-col items-center justify-center p-6 rounded-3xl bg-sky-50 border border-sky-100">
-                                            <p className="text-3xl font-black text-[#1E293B] tracking-tighter">{data.visitas_resumen.total_visitas || 0}</p>
+                                            <p className="text-3xl font-black text-[#022c22] tracking-tighter">{data.visitas_resumen.total_visitas || 0}</p>
                                             <p className="text-[10px] font-black text-sky-500 uppercase tracking-[0.2em] mt-1">Visitas Totales</p>
                                         </div>
                                         <div className="flex flex-col items-center justify-center p-6 rounded-3xl bg-emerald-50 border border-emerald-100">
-                                            <p className="text-3xl font-black text-[#1E293B] tracking-tighter">{data.visitas_resumen.adultos || 0}</p>
+                                            <p className="text-3xl font-black text-[#022c22] tracking-tighter">{data.visitas_resumen.adultos || 0}</p>
                                             <p className="text-[10px] font-black text-emerald-500 uppercase tracking-[0.2em] mt-1">Adultos</p>
                                         </div>
                                         <div className="flex flex-col items-center justify-center p-6 rounded-3xl bg-amber-50 border border-amber-100">
-                                            <p className="text-3xl font-black text-[#1E293B] tracking-tighter">{data.visitas_resumen.ninos || 0}</p>
+                                            <p className="text-3xl font-black text-[#022c22] tracking-tighter">{data.visitas_resumen.ninos || 0}</p>
                                             <p className="text-[10px] font-black text-amber-500 uppercase tracking-[0.2em] mt-1">Niños</p>
                                         </div>
                                     </div>
@@ -792,8 +901,8 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
 
                             {/* Productos */}
                             <section className="space-y-4">
-                                <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#00C49A]">
-                                    <span className="w-1 h-5 bg-[#00C49A] rounded-full"></span>
+                                <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#059669]">
+                                    <span className="w-1 h-5 bg-[#059669] rounded-full"></span>
                                     Resumen por Productos / Servicios
                                 </h3>
                                 <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden">
@@ -808,9 +917,9 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
                                         <tbody className="divide-y divide-gray-100">
                                             {data.consumos_resumen?.map((c, i) => (
                                                 <tr key={i} className="hover:bg-gray-50/30 transition-colors">
-                                                    <td className="px-6 py-4 text-sm font-black text-[#1E293B]">{c.item || 'Sin nombre'}</td>
+                                                    <td className="px-6 py-4 text-sm font-black text-[#022c22]">{c.item || 'Sin nombre'}</td>
                                                     <td className="px-6 py-4 text-center text-xs font-bold text-gray-500">x{c.total_cantidad}</td>
-                                                    <td className="px-6 py-4 text-right text-sm font-black text-[#1E293B]">S/ {parseFloat(c.total_monto).toFixed(2)}</td>
+                                                    <td className="px-6 py-4 text-right text-sm font-black text-[#022c22]">S/ {parseFloat(c.total_monto).toFixed(2)}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
@@ -820,15 +929,15 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
 
                             {/* Métodos de Pago */}
                             <section className="space-y-4">
-                                <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#00C49A]">
-                                    <span className="w-1 h-5 bg-[#00C49A] rounded-full"></span>
+                                <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#059669]">
+                                    <span className="w-1 h-5 bg-[#059669] rounded-full"></span>
                                     Desglose por Método de Pago
                                 </h3>
                                 <div className="grid grid-cols-2 gap-4">
                                     {pagos_metodo.map((p, i) => (
-                                        <div key={i} className="flex flex-col items-center justify-center p-6 rounded-3xl bg-[#00C49A]/5 border border-[#00C49A]/10">
-                                            <p className="text-[10px] font-black text-[#00C49A] uppercase tracking-[0.3em] mb-2">{p.medio_pago}</p>
-                                            <p className="text-3xl font-black text-[#1E293B] tracking-tighter">S/ {parseFloat(p.total).toFixed(2)}</p>
+                                        <div key={i} className="flex flex-col items-center justify-center p-6 rounded-3xl bg-[#059669]/5 border border-[#059669]/10">
+                                            <p className="text-[10px] font-black text-[#059669] uppercase tracking-[0.3em] mb-2">{p.medio_pago}</p>
+                                            <p className="text-3xl font-black text-[#022c22] tracking-tighter">S/ {parseFloat(p.total).toFixed(2)}</p>
                                         </div>
                                     ))}
                                     {pagos_metodo.length === 0 && (
@@ -842,7 +951,7 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
                     </div>
 
                     {/* Bottom Decorator */}
-                    <div className="h-2 bg-[#00C49A]"></div>
+                    <div className="h-2 bg-[#059669]"></div>
                 </div>
             </div>
         </>

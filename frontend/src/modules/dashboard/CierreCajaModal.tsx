@@ -1,38 +1,82 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../api/axios';
-import { X, Lock, DollarSign, Loader2, AlertCircle, TrendingUp, TrendingDown, FileText } from 'lucide-react';
+import { Lock, Loader2, AlertCircle, TrendingUp, TrendingDown, CheckCircle2, Users, ChevronDown } from 'lucide-react';
 import ReporteTurno from './ReporteTurno';
+import ConteoDenominaciones, { type Conteo } from './caja/ConteoDenominaciones';
 import { getPendingPayments } from '../../utils/syncQueue';
+import { totalDeConteo } from '../../utils/denominaciones';
+import { Modal, Boton, TONOS, cx, type Tono } from '../../ui';
 
 interface CierreCajaModalProps {
     onClose: () => void;
     onSuccess: () => void;
 }
 
+/**
+ * Estado del arqueo → tono del sistema.
+ *
+ * Un sobrante también es un descuadre: va en ámbar, no en verde claro. Antes
+ * se pintaba `emerald-300` sobre `emerald-300/10` y la cifra era ilegible.
+ */
+const TONO_ESTADO: Record<string, Tono> = {
+    cuadrado: 'crear',
+    sobrante: 'editar',
+    faltante: 'eliminar',
+};
+
+/**
+ * Nombre del cliente de una visita abierta.
+ *
+ * Llega en dos formas: `/visitas/activas` devuelve la relación completa y el 422 de
+ * `/caja/cerrar` manda solo el nombre ya resuelto.
+ */
+const nombreDeVisita = (visita: any): string =>
+    (typeof visita.cliente === 'string' ? visita.cliente : visita.cliente?.nombre) || 'Cliente sin registrar';
+
+/** El conteo se teclea como cadenas; al servidor va como enteros. */
+const aNumeros = (conteo: Conteo): Record<number, number> =>
+    Object.fromEntries(
+        Object.entries(conteo).map(([centimos, cantidad]) => [Number(centimos), Number(cantidad) || 0]),
+    );
+
+/** Fila del desglose de caja. */
+const Fila = ({ etiqueta, valor, clase }: { etiqueta: string; valor: string; clase?: string }) => (
+    <div className="flex justify-between items-center text-xs font-bold text-gray-500">
+        <span>{etiqueta}</span>
+        <span className={cx('font-mono', clase ?? 'text-gray-700')}>{valor}</span>
+    </div>
+);
+
 const CierreCajaModal = ({ onClose, onSuccess }: CierreCajaModalProps) => {
     const [balance, setBalance] = useState(0);
     const [summary, setSummary] = useState<any>(null);
     const [loadingBalance, setLoadingBalance] = useState(true);
-    const [form, setForm] = useState({
-        saldo_fisico: '',
-        observaciones: ''
-    });
+    const [conteo, setConteo] = useState<Conteo>({});
+    const [observaciones, setObservaciones] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [comparacion, setComparacion] = useState({ diferencia: 0, estado: 'neutro' });
     const [showReport, setShowReport] = useState(false);
+    const [verDesglose, setVerDesglose] = useState(false);
     const [isConfirming, setIsConfirming] = useState(false);
     const [pendingCount, setPendingCount] = useState(0);
     const [forceCloseLocal, setForceCloseLocal] = useState(false);
+    const [visitasActivas, setVisitasActivas] = useState<any[]>([]);
 
     // Obtener balance y resumen FRESCO al abrir el modal (el contexto puede estar desactualizado)
     useEffect(() => {
         setPendingCount(getPendingPayments().length);
         const fetchSummary = async () => {
             try {
-                const res = await api.get('/caja/resumen');
-                setSummary(res.data);
-                setBalance(res.data.saldo_esperado || 0);
+                // Las cuentas abiertas se piden aquí y no al contexto: `cuentasActivasCount`
+                // se refresca cada 30 s y el cajero necesita ver a quién le falta cobrar,
+                // no un número que puede tener medio minuto de retraso.
+                const [resumen, visitas] = await Promise.all([
+                    api.get('/caja/resumen'),
+                    api.get('/visitas/activas'),
+                ]);
+                setSummary(resumen.data);
+                setBalance(resumen.data.saldo_esperado || 0);
+                setVisitasActivas(visitas.data || []);
             } catch {
                 // si falla, queda en 0
             } finally {
@@ -42,24 +86,34 @@ const CierreCajaModal = ({ onClose, onSuccess }: CierreCajaModalProps) => {
         fetchSummary();
     }, []);
 
-    // Calcular diferencia cuando cambia el monto fÃ­sico o el balance cargado
-    useEffect(() => {
-        const fisico = parseFloat(form.saldo_fisico) || 0;
-        const diff = fisico - balance;
-        setComparacion({
-            diferencia: diff,
-            estado: diff === 0 ? 'cuadrado' : diff > 0 ? 'sobrante' : 'faltante'
-        });
-    }, [form.saldo_fisico, balance]);
+    // Derivados del conteo. En el cuerpo y no en un useEffect: sincronizar estado con
+    // un efecto es justo el antipatrón que sobraba aquí.
+    const hayConteo = Object.values(conteo).some(v => v !== '');
+    const totalContado = totalDeConteo(conteo);
+    const diferencia = totalContado - balance;
+    const estadoArqueo = diferencia === 0 ? 'cuadrado' : diferencia > 0 ? 'sobrante' : 'faltante';
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        
-        if (pendingCount > 0 && !forceCloseLocal) {
-            alert('Por favor, sincroniza los cobros pendientes o activa la casilla para forzar el cierre.');
+
+        // Cuentas abiertas: no hay casilla para forzarlo. El backend lo rechaza igual.
+        if (visitasActivas.length > 0) {
+            setError('Cobra y finaliza las cuentas abiertas antes de cerrar el turno.');
             return;
         }
-        
+
+        if (pendingCount > 0 && !forceCloseLocal) {
+            setError('Sincroniza los cobros pendientes o marca la casilla para forzar el cierre.');
+            return;
+        }
+
+        // Un cajón legítimamente vacío se expresa escribiendo 0 en cualquier celda, así
+        // que un total en cero nunca puede ser un descuido.
+        if (!hayConteo) {
+            setError('Cuenta el efectivo del cajón: escribe cuántos billetes y monedas hay de cada tipo.');
+            return;
+        }
+
         if (!isConfirming) {
             setIsConfirming(true);
             return;
@@ -70,89 +124,183 @@ const CierreCajaModal = ({ onClose, onSuccess }: CierreCajaModalProps) => {
 
         try {
             await api.post('/caja/cerrar', {
-                saldo_fisico: parseFloat(form.saldo_fisico),
-                observaciones: form.observaciones
+                saldo_fisico: totalContado,
+                observaciones,
+                // El backend recalcula el total desde aquí y lo impone; el saldo de
+                // arriba es solo el eco de esta misma grilla.
+                desglose_efectivo: aNumeros(conteo),
             });
             setShowReport(true);
         } catch (err: any) {
             setIsConfirming(false);
+            // Alguien pudo registrar un ingreso mientras el modal estaba abierto: el 422
+            // trae la lista al día, así que se repinta el bloqueo con ella.
+            if (err.response?.data?.visitas_activas) {
+                setVisitasActivas(err.response.data.visitas_activas);
+            }
             setError(err.response?.data?.message || 'Error al cerrar la caja');
         } finally {
             setLoading(false);
         }
     };
 
+    const tonoArqueo = TONO_ESTADO[estadoArqueo] ?? 'neutro';
+    const hayCuentasAbiertas = visitasActivas.length > 0;
+    const bloqueadoPorPendientes = (pendingCount > 0 && !forceCloseLocal) || hayCuentasAbiertas;
+
     return (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-[#064e3b]/80 animate-fade-in">
-            <div className="bg-white max-w-md w-full p-8 rounded-[2.5rem] border border-sky-100 shadow-2xl animate-slide-up relative overflow-hidden">
-                <div className="absolute -top-20 -right-20 w-64 h-64 bg-sky-500/5 rounded-full blur-3xl transition-all" />
-
-                <div className="flex justify-between items-center mb-8 relative z-10">
-                    <div className="flex items-center gap-4">
-                        <div className="w-14 h-14 bg-sky-500/10 rounded-[1.5rem] flex items-center justify-center text-sky-500 border border-sky-500/20 shadow-xl shadow-sky-500/10">
-                            <Lock size={28} />
+        <>
+            <Modal
+                onCerrar={onClose}
+                titulo="Cierre de Caja"
+                subtitulo="Auditoría operativa del turno"
+                icono={<Lock size={20} />}
+                tono={isConfirming ? 'eliminar' : 'crear'}
+                // `lg` para que el conteo y el resumen quepan en dos columnas: así el
+                // arqueo ocupa menos alto que el campo único al que sustituye.
+                ancho="lg"
+                // Durante la confirmación y el envío no se cierra por Escape ni por
+                // clic en el fondo; la X de la cabecera sigue siendo la salida.
+                bloqueado={loading || isConfirming}
+                pie={
+                    <>
+                        <Boton
+                            tono="neutro"
+                            variante="fantasma"
+                            onClick={() => (isConfirming ? setIsConfirming(false) : onClose())}
+                            disabled={loading}
+                        >
+                            {isConfirming ? 'Volver / Corregir' : 'Cancelar'}
+                        </Boton>
+                        <Boton
+                            type="submit"
+                            form="cierre-caja-form"
+                            tono={isConfirming ? 'eliminar' : 'crear'}
+                            tamano="lg"
+                            cargando={loading}
+                            disabled={bloqueadoPorPendientes}
+                        >
+                            {hayCuentasAbiertas
+                                ? 'Hay cuentas abiertas'
+                                : isConfirming ? 'Sí, cerrar definitivamente' : 'Finalizar turno y cerrar'}
+                        </Boton>
+                    </>
+                }
+            >
+                <div className="space-y-5">
+                    {hayCuentasAbiertas && (
+                        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-5">
+                            <div className="flex gap-3">
+                                <Users className="text-rose-600 shrink-0 mt-0.5" size={20} />
+                                <div className="min-w-0">
+                                    <h4 className="font-black text-sm text-rose-950">
+                                        {visitasActivas.length} cuenta(s) abierta(s) en sala
+                                    </h4>
+                                    <p className="text-xs font-semibold text-rose-800 mt-1 leading-relaxed">
+                                        No se puede cerrar el turno con gente dentro: su consumo sigue creciendo y el
+                                        cobro caería en la caja del turno siguiente. Cóbralas y finalízalas desde
+                                        Clientes antes de cerrar.
+                                    </p>
+                                </div>
+                            </div>
+                            <ul className="mt-4 space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar">
+                                {visitasActivas.map((visita: any) => (
+                                    <li
+                                        key={visita.id}
+                                        className="flex items-center justify-between gap-3 bg-white border border-rose-100 rounded-xl px-3 py-2"
+                                    >
+                                        <span className="text-xs font-black text-rose-950 truncate">
+                                            {nombreDeVisita(visita)}
+                                        </span>
+                                        <span className="text-[10px] font-black uppercase tracking-widest text-rose-400 shrink-0">
+                                            Visita #{visita.id}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
                         </div>
-                        <div>
-                            <h2 className="text-3xl font-black text-sky-950 leading-tight">Cierre de Caja</h2>
-                            <p className="text-sky-400 font-black uppercase tracking-widest text-[10px]">AuditorÃ­a Operativa</p>
-                        </div>
-                    </div>
-                </div>
+                    )}
 
-                <div className="grid grid-cols-1 gap-4 relative z-10">
                     {loadingBalance ? (
-                        <div className="bg-sky-50 p-8 rounded-[2rem] border border-sky-100 flex flex-col items-center text-center">
-                            <Loader2 className="animate-spin text-sky-400 mt-1" size={36} />
-                            <span className="text-[10px] font-black uppercase tracking-widest text-sky-300 mt-2">Cargando balance...</span>
+                        <div className="bg-emerald-50 p-8 rounded-2xl border border-emerald-100 flex flex-col items-center text-center">
+                            <Loader2 className="animate-spin text-emerald-500" size={32} />
+                            <span className="text-[10px] font-black uppercase tracking-widest text-emerald-500 mt-3">Cargando balance...</span>
                         </div>
                     ) : (
-                        <div className="space-y-4">
-                            {/* Desglose de Caja */}
-                            <div className="bg-sky-50/50 p-5 rounded-[2rem] border border-sky-100/60 space-y-3">
-                                <div className="flex justify-between items-center text-xs font-bold text-slate-500">
-                                    <span>Saldo Inicial (Apertura):</span>
-                                    <span className="font-mono text-slate-700">S/ {(summary?.monto_inicial || 0).toFixed(2)}</span>
+                        /*
+                         * El desglose va plegado: lo que el cajero necesita mientras
+                         * cuenta es el esperado, no de dónde sale. El detalle está a un
+                         * clic, y el alto que se ahorra es el que ocupa la grilla.
+                         */
+                        <div className="bg-emerald-50/60 rounded-2xl border border-emerald-100">
+                            <div className="flex items-center justify-between gap-3 p-4">
+                                <div className="min-w-0">
+                                    <span className="block text-[10px] font-black uppercase tracking-widest text-emerald-600">
+                                        Efectivo Físico Esperado
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setVerDesglose(v => !v)}
+                                        className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-gray-500 hover:text-emerald-600 transition-colors"
+                                    >
+                                        {verDesglose ? 'Ocultar' : 'Ver'} desglose
+                                        <ChevronDown size={12} className={cx('transition-transform', verDesglose && 'rotate-180')} />
+                                    </button>
                                 </div>
-                                <div className="flex justify-between items-center text-xs font-bold text-slate-500">
-                                    <span>(+) Ventas Efectivo:</span>
-                                    <span className="font-mono text-emerald-600">+ S/ {(summary?.desglose?.efectivo || 0).toFixed(2)}</span>
-                                </div>
-                                <div className="flex justify-between items-center text-xs font-bold text-slate-500">
-                                    <span>(-) Gastos/Egresos:</span>
-                                    <span className="font-mono text-rose-500">- S/ {(summary?.egresos || 0).toFixed(2)}</span>
-                                </div>
-                                <div className="border-t border-sky-100/80 pt-3 flex justify-between items-center">
-                                    <span className="text-[10px] font-black uppercase tracking-widest text-sky-400">Efectivo Físico Esperado:</span>
-                                    <span className="text-2xl font-black text-sky-950 font-mono">S/ {balance.toFixed(2)}</span>
+                                <div className="text-right shrink-0">
+                                    <span className="block text-2xl font-black text-emerald-950 font-mono leading-none">
+                                        S/ {balance.toFixed(2)}
+                                    </span>
+                                    {summary?.desglose?.digital > 0 && (
+                                        <span className="mt-1 inline-block text-[9px] font-black uppercase tracking-widest text-violet-700">
+                                            + S/ {(summary?.desglose?.digital || 0).toFixed(2)} digital
+                                        </span>
+                                    )}
                                 </div>
                             </div>
 
-                            {/* Caja Digital (Para info del cajero, no suma al efectivo físico) */}
-                            {summary?.desglose?.digital > 0 && (
-                                <div className="bg-violet-50/50 p-4 rounded-2xl border border-violet-100/60 flex justify-between items-center">
-                                    <div>
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-violet-400 leading-none mb-1">Cobros Digitales (Banco)</p>
-                                        <p className="text-[9px] font-bold text-violet-400/80 uppercase">Yape / Plin / Tarjetas</p>
-                                    </div>
-                                    <span className="text-lg font-black text-violet-700 font-mono">S/ {(summary?.desglose?.digital || 0).toFixed(2)}</span>
+                            {verDesglose && (
+                                <div className="px-4 pb-4 space-y-2 border-t border-emerald-100 pt-3 animate-fade-in">
+                                    <Fila
+                                        etiqueta="Saldo Inicial (Apertura):"
+                                        valor={`S/ ${(summary?.monto_inicial || 0).toFixed(2)}`}
+                                    />
+                                    <Fila
+                                        etiqueta="(+) Ventas Efectivo:"
+                                        valor={`+ S/ ${(summary?.desglose?.efectivo || 0).toFixed(2)}`}
+                                        clase="text-emerald-600"
+                                    />
+                                    <Fila
+                                        etiqueta="(-) Gastos/Egresos:"
+                                        valor={`- S/ ${(summary?.egresos || 0).toFixed(2)}`}
+                                        clase="text-rose-600"
+                                    />
+                                    <Fila
+                                        etiqueta="Cobros digitales (no son efectivo):"
+                                        valor={`S/ ${(summary?.desglose?.digital || 0).toFixed(2)}`}
+                                        clase="text-violet-700"
+                                    />
                                 </div>
                             )}
                         </div>
                     )}
 
-                    <form onSubmit={handleSubmit} className="space-y-6">
+                    <form id="cierre-caja-form" onSubmit={handleSubmit} className="space-y-5">
                         {pendingCount > 0 && (
-                            <div className="bg-amber-50 border border-amber-200 rounded-[2rem] p-6 text-left">
+                            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-left">
                                 <div className="flex gap-3">
                                     <AlertCircle className="text-amber-600 shrink-0 mt-0.5" size={20} />
                                     <div>
                                         <h4 className="font-black text-sm text-amber-950">Pagos sin sincronizar</h4>
-                                        <p className="text-xs font-semibold text-amber-800/80 mt-1 leading-relaxed">
+                                        <p className="text-xs font-semibold text-amber-800 mt-1 leading-relaxed">
                                             Tienes {pendingCount} cobro(s) guardado(s) localmente. Debes sincronizarlos antes de cerrar caja.
                                         </p>
                                     </div>
                                 </div>
-                                <div className="mt-4 flex items-start gap-2.5 bg-white border border-amber-100 rounded-xl p-3">
+                                <label
+                                    htmlFor="forceClose"
+                                    className="mt-4 flex items-start gap-2.5 bg-white border border-amber-100 rounded-xl p-3 cursor-pointer select-none"
+                                >
                                     <input
                                         type="checkbox"
                                         id="forceClose"
@@ -160,116 +308,97 @@ const CierreCajaModal = ({ onClose, onSuccess }: CierreCajaModalProps) => {
                                         onChange={(e) => setForceCloseLocal(e.target.checked)}
                                         className="mt-0.5 rounded text-amber-600 focus:ring-amber-500 border-amber-300"
                                     />
-                                    <label htmlFor="forceClose" className="text-[10px] font-black text-amber-950 cursor-pointer select-none leading-tight uppercase tracking-wider">
+                                    <span className="text-[10px] font-black text-amber-950 leading-tight uppercase tracking-wider">
                                         Forzar el cierre local de caja
-                                    </label>
-                                </div>
+                                    </span>
+                                </label>
                             </div>
                         )}
-                        {!isConfirming ? (
-                            <>
-                                <div className="space-y-3">
-                                    <label className="text-[10px] font-black uppercase tracking-widest text-sky-400 ml-4">Monto Contado (Efectivo Físico)</label>
-                                    <div className="relative group">
-                                        <DollarSign className="absolute left-6 top-1/2 -translate-y-1/2 text-sky-200 group-focus-within:text-sky-500 transition-colors" size={24} />
-                                        <input
-                                            required
-                                            type="number"
-                                            step="0.01"
-                                            className="w-full bg-sky-50 border border-sky-100 rounded-[2rem] py-6 pl-16 pr-8 text-3xl font-black text-sky-950 focus:outline-none focus:ring-4 focus:ring-sky-500/20 transition-all placeholder:text-sky-100"
-                                            placeholder="0.00"
-                                            value={form.saldo_fisico}
-                                            onChange={e => setForm({ ...form, saldo_fisico: e.target.value })}
-                                        />
-                                    </div>
-                                </div>
 
-                                {form.saldo_fisico && (
-                                    <div className={`p-6 rounded-[2rem] flex items-center justify-between border animate-fade-in ${comparacion.estado === 'cuadrado' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600' :
-                                        comparacion.estado === 'sobrante' ? 'bg-sky-300/10 border-sky-300/20 text-sky-300' :
-                                            'bg-rose-500/10 border-rose-500/20 text-rose-500'
-                                        }`}>
-                                        <div className="flex items-center gap-4">
-                                            {comparacion.estado === 'sobrante' ? <TrendingUp size={24} /> : <TrendingDown size={24} />}
-                                            <div>
-                                                <p className="text-[10px] font-black uppercase tracking-widest opacity-60">
-                                                    {comparacion.estado === 'cuadrado' ? 'Caja Cuadrada' :
-                                                        comparacion.estado === 'sobrante' ? 'Saldo Sobrante' : 'Saldo Faltante'}
+                        {/* Con cuentas abiertas no se pide el conteo: no hay nada que cerrar todavía. */}
+                        {hayCuentasAbiertas ? null : !isConfirming ? (
+                            <div className="grid grid-cols-1 md:grid-cols-[1fr_260px] gap-4 items-start">
+                                <ConteoDenominaciones
+                                    conteo={conteo}
+                                    onCambio={(centimos, valor) => {
+                                        setConteo(previo => ({ ...previo, [centimos]: valor }));
+                                        setError(null);
+                                    }}
+                                    onLimpiar={() => setConteo({})}
+                                    deshabilitado={loading}
+                                />
+
+                                {/* El resumen acompaña al conteo: se recuenta mirándolo. */}
+                                <div className="space-y-3 md:sticky md:top-0">
+                                    <div className="rounded-2xl border border-emerald-100 bg-white p-4">
+                                        <span className="block text-[10px] font-black uppercase tracking-widest text-emerald-600">
+                                            Total Contado
+                                        </span>
+                                        <span className="block text-3xl font-black text-emerald-950 tabular-nums leading-tight mt-1">
+                                            S/ {totalContado.toFixed(2)}
+                                        </span>
+                                    </div>
+
+                                    {hayConteo && (
+                                        <div className={cx(
+                                            'p-4 rounded-2xl flex items-center gap-3 border animate-fade-in',
+                                            TONOS[tonoArqueo].superficie,
+                                            TONOS[tonoArqueo].texto,
+                                        )}>
+                                            {estadoArqueo === 'cuadrado' ? <CheckCircle2 size={22} />
+                                                : estadoArqueo === 'sobrante' ? <TrendingUp size={22} />
+                                                    : <TrendingDown size={22} />}
+                                            <div className="min-w-0">
+                                                <p className="text-[10px] font-black uppercase tracking-widest opacity-70">
+                                                    {estadoArqueo === 'cuadrado' ? 'Caja Cuadrada' :
+                                                        estadoArqueo === 'sobrante' ? 'Saldo Sobrante' : 'Saldo Faltante'}
                                                 </p>
-                                                <p className="text-xl font-black">
-                                                    {comparacion.diferencia === 0 ? 'Perfecto' : `S/ ${Math.abs(comparacion.diferencia).toFixed(2)}`}
+                                                <p className="text-xl font-black tabular-nums">
+                                                    {diferencia === 0 ? 'Perfecto' : `S/ ${Math.abs(diferencia).toFixed(2)}`}
                                                 </p>
                                             </div>
                                         </div>
-                                    </div>
-                                )}
+                                    )}
 
-                                <div className="space-y-2">
-                                    <label className="text-[10px] font-black uppercase tracking-widest text-sky-300 ml-4">Observaciones del Cierre</label>
-                                    <textarea
-                                        className="w-full bg-sky-50 border border-sky-100 rounded-[1.5rem] p-5 text-sm text-sky-950 font-black focus:outline-none focus:border-sky-500 transition-all resize-none min-h-[80px] placeholder:text-sky-100"
-                                        placeholder="Notas opcionales..."
-                                        value={form.observaciones}
-                                        onChange={e => setForm({ ...form, observaciones: e.target.value })}
-                                    />
+                                    <div className="space-y-2">
+                                        <label className="block text-[10px] font-black uppercase tracking-widest text-emerald-600 ml-1">
+                                            Observaciones
+                                        </label>
+                                        <textarea
+                                            className="w-full bg-emerald-50 border border-emerald-100 rounded-2xl p-3 text-sm text-emerald-950 font-bold focus:outline-none focus:ring-4 focus:ring-emerald-600/20 focus:border-emerald-300 transition-all resize-none min-h-[56px] placeholder:text-emerald-300"
+                                            placeholder="Notas opcionales..."
+                                            value={observaciones}
+                                            onChange={e => setObservaciones(e.target.value)}
+                                        />
+                                    </div>
                                 </div>
-                            </>
+                            </div>
                         ) : (
-                            <div className="bg-rose-50 p-8 rounded-[2rem] border border-rose-100 animate-pulse text-center">
-                                <AlertCircle className="mx-auto text-rose-500 mb-3" size={40} />
-                                <h4 className="text-rose-950 font-black text-xl leading-snug">¿Confirmas el cierre definitivo?</h4>
-                                <p className="text-rose-500/60 text-xs font-bold uppercase tracking-widest mt-2">No se podrán registrar más ventas hoy</p>
-                                <div className="mt-6 flex flex-col gap-2">
-                                    <div className="flex justify-between text-xs font-black uppercase tracking-widest text-rose-900/40">
+                            <div className="bg-rose-50 p-6 rounded-2xl border border-rose-200 text-center">
+                                <AlertCircle className="mx-auto text-rose-600 mb-3" size={36} />
+                                <h4 className="text-rose-950 font-black text-lg leading-snug">¿Confirmas el cierre definitivo?</h4>
+                                <p className="text-rose-600 text-[10px] font-black uppercase tracking-widest mt-2">No se podrán registrar más ventas hoy</p>
+                                <div className="mt-5 flex flex-col gap-2 text-left">
+                                    <div className="flex justify-between text-xs font-black uppercase tracking-widest text-rose-900/60">
                                         <span>Sistema:</span>
-                                        <span>S/ {balance.toFixed(2)}</span>
+                                        <span className="font-mono">S/ {balance.toFixed(2)}</span>
                                     </div>
                                     <div className="flex justify-between text-xs font-black uppercase tracking-widest text-rose-950">
-                                        <span>Físico:</span>
-                                        <span>S/ {parseFloat(form.saldo_fisico).toFixed(2)}</span>
+                                        <span>Contado:</span>
+                                        <span className="font-mono">S/ {totalContado.toFixed(2)}</span>
                                     </div>
                                 </div>
                             </div>
                         )}
 
                         {error && (
-                            <div className="flex items-center gap-2 text-rose-500 text-[10px] font-black uppercase tracking-widest justify-center bg-rose-50 p-4 rounded-2xl border border-rose-100">
+                            <div className="flex items-center gap-2 text-rose-600 text-[10px] font-black uppercase tracking-widest justify-center bg-rose-50 p-4 rounded-2xl border border-rose-200">
                                 <AlertCircle size={14} /> {error}
                             </div>
                         )}
-
-                        <div className="flex flex-col gap-3">
-                            <button
-                                type="submit"
-                                disabled={loading || (pendingCount > 0 && !forceCloseLocal)}
-                                className={`w-full h-20 rounded-[2rem] font-black uppercase tracking-[0.2em] shadow-2xl transition-all flex items-center justify-center gap-3 active:scale-95 disabled:opacity-50 text-sm ${
-                                    isConfirming 
-                                    ? 'bg-rose-600 text-white hover:bg-rose-500 shadow-rose-500/20' 
-                                    : 'bg-sky-600 text-white hover:bg-sky-500 shadow-sky-500/20'
-                                }`}
-                            >
-                                {loading ? <Loader2 className="animate-spin" /> : isConfirming ? 'Sí, Cerrar Caja Definitivamente' : 'Finalizar Turno y Cerrar'}
-                            </button>
-
-                            {isConfirming && (
-                                <button 
-                                    type="button"
-                                    onClick={() => setIsConfirming(false)}
-                                    className="w-full h-14 bg-white border border-sky-100 text-sky-400 rounded-2xl font-black uppercase text-[10px] tracking-widest hover:bg-sky-50 transition-all"
-                                >
-                                    Volver / Corregir
-                                </button>
-                            )}
-                        </div>
                     </form>
                 </div>
-
-                {!isConfirming && (
-                    <button onClick={onClose} className="w-full py-4 text-sky-300 hover:text-sky-500 transition-all font-black text-[10px] uppercase tracking-widest">
-                        Cancelar Cierre
-                    </button>
-                )}
-            </div>
+            </Modal>
 
             {showReport && (
                 <ReporteTurno
@@ -279,11 +408,8 @@ const CierreCajaModal = ({ onClose, onSuccess }: CierreCajaModalProps) => {
                     }}
                 />
             )}
-        </div>
+        </>
     );
 };
 
 export default CierreCajaModal;
-
-
-

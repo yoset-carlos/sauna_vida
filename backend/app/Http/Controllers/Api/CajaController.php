@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Visita;
 use App\Services\CajaService;
 use Illuminate\Http\Request;
 use Exception;
@@ -31,6 +32,25 @@ class CajaController extends Controller
             'monto_inicial' => 'required|numeric|min:0',
         ]);
 
+        /*
+         * El negocio trabaja con UN solo turno abierto a la vez.
+         *
+         * Sin esta comprobación se podían tener dos cajas en estado 'abierta', y
+         * `CajaService::getCajaActiva()` resuelve el empate con `->latest()`: todos los
+         * cobros posteriores caían en la caja nueva, incluidos los de clientes que
+         * habían entrado en el turno anterior. El arqueo del primer turno quedaba
+         * incompleto y no saltaba ningún aviso.
+         */
+        $abierta = $this->cajaService->getCajaActiva();
+
+        if ($abierta) {
+            return response()->json([
+                'message' => "Ya hay una caja abierta (turno #{$abierta->id}, desde el "
+                    .$abierta->fecha_apertura.'). Ciérrala antes de abrir el siguiente turno.',
+                'caja' => $abierta,
+            ], 422);
+        }
+
         try {
             $caja = $this->cajaService->abrirCaja($request->user()->id, $request->monto_inicial);
             return response()->json([
@@ -46,8 +66,33 @@ class CajaController extends Controller
     {
         $request->validate([
             'saldo_fisico' => 'required|numeric|min:0',
-            'observaciones' => 'nullable|string'
+            'observaciones' => 'nullable|string',
+            'desglose_efectivo' => ['required', 'array', 'min:1'],
+            'desglose_efectivo.*' => ['integer', 'min:0', 'max:9999'],
+        ], [
+            'desglose_efectivo.required' => 'Falta el conteo de billetes y monedas.',
+            'desglose_efectivo.*.integer' => 'Las cantidades del conteo deben ser numeros enteros.',
+            'desglose_efectivo.*.min' => 'Las cantidades del conteo no pueden ser negativas.',
+            'desglose_efectivo.*.max' => 'Una cantidad del conteo es demasiado alta; revisa el numero tecleado.',
         ]);
+
+        /*
+         * `desglose_efectivo.*` valida los VALORES, no las claves, asi que las
+         * denominaciones se comprueban aparte: estricto con lo que no existe,
+         * tolerante con lo que falta. Una denominacion ausente vale cero, para que un
+         * cliente que solo mande lo que tiene en el cajon siga pudiendo cerrar aunque
+         * manana se desmonetice una moneda y desaparezca de la lista.
+         */
+        $desconocidas = array_diff(
+            array_map('intval', array_keys($request->input('desglose_efectivo'))),
+            CajaService::DENOMINACIONES_CENTIMOS
+        );
+
+        if ($desconocidas) {
+            return response()->json([
+                'message' => 'El conteo trae denominaciones que no existen: '.implode(', ', $desconocidas),
+            ], 422);
+        }
 
         $caja = $this->cajaService->getCajaActiva();
         
@@ -55,11 +100,39 @@ class CajaController extends Controller
             return response()->json(['message' => 'No hay una caja activa para cerrar'], 400);
         }
 
+        /*
+         * No se cierra el turno con gente todavía en sala.
+         *
+         * Una visita activa es una cuenta abierta: puede seguir acumulando consumos y
+         * su cobro caería en la caja del turno siguiente, aunque el servicio se prestó
+         * en este. El arqueo del turno queda descuadrado y el del siguiente hereda un
+         * ingreso que no le corresponde. Además las llaves de casillero quedan
+         * entregadas sin ningún turno responsable de ellas.
+         *
+         * Por eso no hay forma de forzarlo desde la UI: primero se cobra y finaliza
+         * cada visita (`POST /visitas/{id}/finalizar`) y después se cierra la caja.
+         */
+        $visitasActivas = Visita::with('cliente')
+            ->where('estado', 'activo')
+            ->get();
+
+        if ($visitasActivas->isNotEmpty()) {
+            return response()->json([
+                'message' => 'No se puede cerrar la caja: hay '.$visitasActivas->count()
+                    .' cuenta(s) abierta(s) en sala. Cobra y finaliza cada visita antes de cerrar el turno.',
+                'visitas_activas' => $visitasActivas->map(fn ($visita) => [
+                    'id' => $visita->id,
+                    'cliente' => $visita->cliente->nombre ?? 'Cliente sin registrar',
+                ])->values(),
+            ], 422);
+        }
+
         try {
             $cajaCerrada = $this->cajaService->cerrarCaja(
                 $caja,
                 $request->saldo_fisico,
-                $request->observaciones
+                $request->observaciones,
+                $request->input('desglose_efectivo')
             );
             return response()->json([
                 'message' => 'Caja cerrada correctamente',
@@ -70,15 +143,23 @@ class CajaController extends Controller
         }
     }
 
+    /**
+     * Siempre con la misma forma, haya turno o no.
+     *
+     * Antes, sin caja abierta, esto devolvia 200 con solo un `message`. El frontend
+     * cachea esta respuesta tal cual, asi que guardaba `{message: ...}` y despues lo
+     * leia como `balance || 0`: una cifra inventada a partir de una respuesta que no
+     * traia ninguna. El `caja_id` permite ademas descartar un balance cacheado que
+     * pertenece a otro turno.
+     */
     public function balance()
     {
         $caja = $this->cajaService->getCajaActiva();
-        if (!$caja) {
-            return response()->json(['message' => 'No hay caja abierta'], 200);
-        }
 
         return response()->json([
-            'balance' => $this->cajaService->calcularBalance($caja)
+            'balance' => $caja ? $this->cajaService->calcularBalance($caja) : 0,
+            'abierta' => (bool) $caja,
+            'caja_id' => $caja?->id,
         ]);
     }
 

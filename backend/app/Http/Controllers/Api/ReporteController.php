@@ -235,6 +235,8 @@ class ReporteController extends Controller
                 'estado' => $caja->estado,
                 'monto_final' => (float)$caja->monto_final,
                 'saldo_fisico' => $caja->saldo_fisico !== null ? (float)$caja->saldo_fisico : null,
+                // Null en los cierres anteriores al conteo por denominaciones.
+                'desglose_efectivo' => $caja->desglose_efectivo,
                 'diferencia' => (float)$caja->diferencia,
                 'observaciones' => $caja->observaciones,
             ],
@@ -341,9 +343,13 @@ class ReporteController extends Controller
             ->select('descripcion', 'monto', 'created_at')
             ->get();
 
+        // Se excluyen los movimientos con `compra_id`: la "DEVOLUCION POR ANULACION DE
+        // COMPRA" es un ingreso de caja, pero no es una venta — es la reversión de un
+        // egreso. Contarla inflaba las ventas del período.
         $ventasTotal = MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
             ->where('tipo', 'ingreso')
             ->where('descripcion', '!=', 'Apertura de caja')
+            ->whereNull('compra_id')
             ->sum('monto');
 
         $egresosTotal = MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
@@ -466,6 +472,8 @@ class ReporteController extends Controller
                 'productos.nombre',
                 DB::raw('SUM(consumos_visitas.cantidad) as vendidos'),
                 DB::raw('SUM(consumos_visitas.subtotal) as ingresos'),
+                DB::raw('SUM(consumos_visitas.cantidad * COALESCE(consumos_visitas.costo_unitario, 0)) as costo'),
+                DB::raw('SUM(CASE WHEN consumos_visitas.costo_unitario IS NULL THEN 1 ELSE 0 END) as lineas_sin_costo'),
                 DB::raw("'producto' as tipo")
             )
             ->groupBy('productos.id', 'productos.nombre');
@@ -477,30 +485,69 @@ class ReporteController extends Controller
                 'productos.nombre',
                 DB::raw('SUM(venta_detalles.cantidad) as vendidos'),
                 DB::raw('SUM(venta_detalles.subtotal) as ingresos'),
+                DB::raw('SUM(venta_detalles.cantidad * COALESCE(venta_detalles.costo_unitario, 0)) as costo'),
+                DB::raw('SUM(CASE WHEN venta_detalles.costo_unitario IS NULL THEN 1 ELSE 0 END) as lineas_sin_costo'),
                 DB::raw("'producto' as tipo")
             )
             ->groupBy('productos.id', 'productos.nombre');
 
+        // El margen sale del costo congelado en cada línea. Antes se calculaba como el 40%
+        // fijo de los ingresos: un número inventado que no dependía de ningún dato real.
         $topSellers = $consumosTop->union($ventasTop)
             ->get()
             ->groupBy('nombre')
             ->map(function($group) {
+                $ingresos = (float)$group->sum('ingresos');
+                $costo = (float)$group->sum('costo');
+                $sinCosto = (int)$group->sum('lineas_sin_costo') > 0;
+
                 return [
                     'producto' => $group->first()->nombre,
                     'vendidos' => (int)$group->sum('vendidos'),
-                    'ingresos' => (float)$group->sum('ingresos'),
-                    'margen' => 'S/ ' . number_format($group->sum('ingresos') * 0.4, 2)
+                    'ingresos' => $ingresos,
+                    'costo' => round($costo, 2),
+                    'utilidad' => round($ingresos - $costo, 2),
+                    'sin_costo' => $sinCosto,
+                    'margen' => ($sinCosto && $costo <= 0)
+                        ? 'Sin costo'
+                        : 'S/ ' . number_format($ingresos - $costo, 2)
                 ];
             })
             ->sortByDesc('vendidos')
             ->take(10)
             ->values();
 
-        // 2. Bajas (Mocked)
-        $bajas = [
-            ['fecha' => '10/03', 'producto' => 'Toalla', 'motivo' => 'Rotura', 'cant' => 2, 'costo' => 2.00, 'registro' => 'admin'],
-            ['fecha' => '11/03', 'producto' => 'Shampoo', 'motivo' => 'Pérdida', 'cant' => 3, 'costo' => 3.60, 'registro' => 'admin'],
-        ];
+        // 2. Bajas reales del kardex, valorizadas al costo con el que salieron.
+        $bajas = DB::table('movimientos_inventario')
+            ->leftJoin('productos', 'movimientos_inventario.producto_id', '=', 'productos.id')
+            ->leftJoin('users', 'movimientos_inventario.usuario_id', '=', 'users.id')
+            ->whereBetween('movimientos_inventario.created_at', [$desde, $hasta])
+            ->where('movimientos_inventario.cantidad', '<', 0)
+            ->whereIn('movimientos_inventario.tipo', ['merma', 'ajuste'])
+            ->orderByDesc('movimientos_inventario.created_at')
+            ->select(
+                'movimientos_inventario.created_at',
+                'movimientos_inventario.cantidad',
+                'movimientos_inventario.costo_unitario',
+                'movimientos_inventario.motivo',
+                'productos.nombre as producto',
+                'users.name as usuario'
+            )
+            ->get()
+            ->map(function($m) {
+                $cantidad = abs((int)$m->cantidad);
+
+                return [
+                    'fecha' => date('d/m', strtotime($m->created_at)),
+                    'producto' => $m->producto ?? 'Eliminado',
+                    'motivo' => $m->motivo ?? 'Ajuste',
+                    'cant' => $cantidad,
+                    'costo' => round($cantidad * (float)($m->costo_unitario ?? 0), 2),
+                    'registro' => $m->usuario ?? '-'
+                ];
+            })
+            ->values()
+            ->all();
 
         // 3. Stock Actual vs Mínimo
         $stockStatus = DB::table('productos')
