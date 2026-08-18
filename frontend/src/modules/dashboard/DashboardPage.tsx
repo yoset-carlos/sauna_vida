@@ -1,43 +1,31 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useCaja } from '../../context/CajaContext';
-import { Modal, Insignia, TONOS, cx, type Tono } from '../../ui';
+import { Modal, Insignia } from '../../ui';
 import {
     LogOut,
     User as UserIcon,
     LayoutDashboard,
     Users,
-    Box,
-    ClipboardList,
     Archive,
-    DollarSign,
-    Plus,
     ShoppingCart,
-    Wallet,
-    AlertTriangle,
-    CheckCircle2,
-    Activity,
     LineChart,
     Package,
-    GlassWater,
-    Check,
-    Clock,
-    Waves,
-    Calendar,
-    Flame,
-    TrendingUp,
-    Shield,
-    Droplets,
     Banknote,
     UserPlus,
     Receipt,
     Lock,
     Key,
     Settings,
-    HelpCircle,
-    X
+    HelpCircle
 } from 'lucide-react';
 import PanelDuchas from './panel/PanelDuchas';
+import PanelPedidosBarra from './panel/PanelPedidosBarra';
+import ResumenIndicadores from './panel/ResumenIndicadores';
+import TituloBanda from './panel/TituloBanda';
+import ColumnaServicios from './panel/ColumnaServicios';
+import ColumnaVentasBarra from './panel/ColumnaVentasBarra';
+import ColumnaInventario from './panel/ColumnaInventario';
 import NuevaDuchaModal from './NuevaDuchaModal';
 import DuchaAlertModal from './DuchaAlertModal';
 import api from '../../api/axios';
@@ -71,7 +59,10 @@ const CargandoModulo = () => (
 
 const DashboardPage = () => {
     const { user, logout } = useAuth();
-    const { abierta, loading: cajaLoading, balance, visitasActivasCount, cuentasActivasCount, refrescarEstado, caja } = useCaja();
+    const {
+        abierta, loading: cajaLoading, balance, visitasActivasCount, cuentasActivasCount,
+        refrescarEstado, caja, origenBalance, balanceActualizadoEn, efectivoPendienteSync,
+    } = useCaja();
 
     const [showNuevoIngreso, setShowNuevoIngreso] = useState(false);
     const [showRegistrarGasto, setShowRegistrarGasto] = useState(false);
@@ -291,24 +282,9 @@ const DashboardPage = () => {
         : (balance - (caja?.monto_inicial || 0));
         
     const ingresosAyer = stats?.grafico_ingresos?.[5]?.ingresos || 0;
-    
-    let porcentajeAyerText = '0% vs ayer';
-    let porcentajeAyerColor = 'text-white/40';
-    if (ingresosAyer > 0) {
-        const pct = ((ingresosHoy - ingresosAyer) / ingresosAyer) * 100;
-        if (pct > 0) {
-            porcentajeAyerText = `+${pct.toFixed(0)}% vs ayer`;
-            porcentajeAyerColor = 'text-[#4ade80]';
-        } else if (pct < 0) {
-            porcentajeAyerText = `${pct.toFixed(0)}% vs ayer`;
-            porcentajeAyerColor = 'text-rose-400';
-        } else {
-            porcentajeAyerText = 'Igual que ayer';
-        }
-    } else if (ingresosHoy > 0) {
-        porcentajeAyerText = '+100% vs ayer';
-        porcentajeAyerColor = 'text-[#4ade80]';
-    }
+
+    // Lo lee el contador de la banda "Ahora mismo"; el detalle lo arma PanelPedidosBarra.
+    const pendientesBarra = stats?.pedidos_pendientes?.length || 0;
 
     return (
         <div className="h-screen overflow-hidden text-emerald-950 font-sans selection:bg-emerald-500/20 flex flex-row relative">
@@ -423,7 +399,7 @@ const DashboardPage = () => {
             <main className={`flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden transition-all duration-300 ${(!abierta && activeTab === 'dashboard') ? 'blur-md pointer-events-none' : ''}`}>
 
                 {activeTab === 'dashboard' && (
-                    <div className="flex-1 overflow-y-auto min-h-0 custom-scrollbar relative z-10 flex flex-col p-8 pb-32 gap-8">
+                    <div className="flex-1 overflow-y-auto min-h-0 custom-scrollbar relative z-10 flex flex-col p-6 gap-5">
 
                         {/* Título del módulo. Las acciones rápidas ahora viven en la barra
                             superior, disponibles desde cualquier pantalla. */}
@@ -435,121 +411,34 @@ const DashboardPage = () => {
                         </div>
 
                         {/* ── Row 2: Resumen del Día — Premium Stats ── */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 shrink-0">
-                            <StatCard
-                                label="Personas en sala"
-                                value={visitasActivasCount}
-                                subtext={`${cuentasActivasCount} cuentas · ${duchasActivas.length} en jacuzzi/ducha`}
-                                icon={<Users size={20} />}
-                                tono="stock"
-                            />
-                            <StatCard
-                                label="Ingresos del día"
-                                value={`S/ ${ingresosHoy.toFixed(0)}`}
-                                subtext={porcentajeAyerText}
-                                subtextColor={porcentajeAyerColor}
-                                icon={<TrendingUp size={20} />}
-                                tono="crear"
-                            />
-                            <StatCard
-                                label="Caja actual"
-                                value={`S/ ${balance.toFixed(0)}`}
-                                subtext={`Apertura: S/ ${caja?.monto_inicial || 0}`}
-                                icon={<Wallet size={20} />}
-                                tono="historial"
-                            />
-                            <StatCard
-                                label="Llaves pendientes"
-                                value={stats?.llaves_pendientes || 0}
-                                subtext="por devolver al control"
-                                icon={<Key size={20} />}
-                                // Sin pendientes es un dato más; con pendientes es una tarea.
-                                tono={stats?.llaves_pendientes > 0 ? 'editar' : 'neutro'}
-                                highlight={stats?.llaves_pendientes > 0}
-                            />
-                        </div>
+                        <ResumenIndicadores
+                            visitasActivas={visitasActivasCount}
+                            cuentasActivas={cuentasActivasCount}
+                            duchasActivas={duchasActivas.length}
+                            ingresosHoy={ingresosHoy}
+                            ingresosAyer={ingresosAyer}
+                            balance={balance}
+                            montoApertura={caja?.monto_inicial || 0}
+                            llavesPendientes={stats?.llaves_pendientes || 0}
+                            origenBalance={origenBalance}
+                            balanceActualizadoEn={balanceActualizadoEn}
+                            efectivoPendienteSync={efectivoPendienteSync}
+                        />
 
-                        {/* ── UNIFIED COMMAND CENTER GRID ── */}
-                        <div className="flex flex-col gap-4 shrink-0 mb-8">
-                            <h3 className="text-[10px] font-black text-emerald-700 uppercase tracking-[0.4em] px-3">Monitor en Tiempo Real</h3>
-                            
-                            {/* Layout de 12 columnas */}
-                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 auto-rows-max">
-                                {/* 1. Servicios (Col-span 4) */}
-                                <div className="lg:col-span-4 lg:order-3 min-h-[250px] overflow-hidden group/card relative rounded-[2.5rem] p-8 flex flex-col gap-6 bg-white border border-sky-200 shadow-sm hover:shadow-md transition-shadow">
-                                    <div className="flex items-center justify-between relative z-10">
-                                        <h4 className="text-sm font-black uppercase tracking-widest leading-none text-sky-700">Servicios</h4>
-                                        <div className="w-10 h-10 rounded-xl flex items-center justify-center border bg-sky-50 border-sky-200 text-sky-600">
-                                            <Activity size={20} />
-                                        </div>
-                                    </div>
-                                    <div className="flex-1 flex flex-col justify-center gap-5 relative z-10">
-                                        {stats?.servicios_breakdown?.map((s: any, i: number) => {
-                                            const w = Math.min((s.cantidad / 20) * 100, 100);
-                                            return (
-                                                <div key={i} className="flex flex-col gap-2">
-                                                    <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-tighter text-gray-800">
-                                                        <span>{s.nombre}</span>
-                                                        <span className="text-sky-600">{s.cantidad}</span>
-                                                    </div>
-                                                    <div className="h-2 w-full rounded-full overflow-hidden bg-sky-100">
-                                                        <div className="h-full rounded-full bg-sky-500" style={{width: `${w}%`}}></div>
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                        {(!stats?.servicios_breakdown || stats.servicios_breakdown.length === 0) && (
-                                            <div className="text-[10px] font-black text-center uppercase tracking-widest italic py-4 text-gray-400">Sin registros</div>
-                                        )}
-                                    </div>
-                                </div>
+                        {/* ══ BANDA 1 — AHORA MISMO ══
+                            Lo que exige una acción del recepcionista: un temporizador corriendo
+                            y un pedido esperando en cocina. Va arriba y con las tarjetas más
+                            altas porque es lo único del panel donde hay que hacer algo. */}
+                        <section className="flex flex-col gap-3 shrink-0">
+                            <TituloBanda
+                                titulo="Ahora mismo"
+                                nota="pide acción"
+                                contador={duchasActivas.length + pendientesBarra}
+                            />
 
-
-
-                                {/* Card Ventas Barra */}
-                                <div className="lg:col-span-4 lg:order-4 min-h-[250px] overflow-hidden group/card relative rounded-[2.5rem] p-8 flex flex-col gap-6 bg-white border border-rose-200 shadow-sm hover:shadow-md transition-shadow">
-                                    <div className="flex items-center justify-between relative z-10">
-                                        <h4 className="text-sm font-black uppercase tracking-widest leading-none text-rose-600">Ventas Barra</h4>
-                                        <div className="w-10 h-10 rounded-xl flex items-center justify-center border bg-rose-50 border-rose-200 text-rose-600">
-                                            <ShoppingCart size={20} />
-                                        </div>
-                                    </div>
-                                    <div className="flex flex-col gap-3 justify-center flex-1 relative z-10">
-                                        {stats?.ventas_productos_top?.map((v: any, i: number) => (
-                                            <div key={i} className="flex items-center justify-between text-[11px] font-black uppercase tracking-tighter p-3 bg-rose-50/60 rounded-xl border border-rose-100">
-                                                <div className="flex flex-col gap-1 overflow-hidden pr-2">
-                                                    <span className="text-emerald-950 truncate">{v.nombre}</span>
-                                                    {v.clientes && v.clientes.length > 0 && (
-                                                        <span className="text-[10px] font-black text-gray-500 normal-case tracking-wide truncate">
-                                                            👤 {v.clientes.join(' • ')}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <span className="shrink-0 font-black italic text-sm text-rose-600">S/ {v.total.toFixed(0)}</span>
-                                            </div>
-                                        ))}
-                                        {(!stats?.ventas_productos_top || stats.ventas_productos_top.length === 0) && (
-                                            <div className="text-[10px] font-black text-center uppercase tracking-widest italic py-4 text-gray-400">Sin ventas</div>
-                                        )}
-                                    </div>
-                                    <div className="flex items-center justify-between pt-4 border-t border-emerald-100 mt-auto">
-                                        <div className="flex flex-col">
-                                            <span className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em]">Total Diario</span>
-                                            {stats?.ventas_productos_all?.length > 0 && (
-                                                <button 
-                                                    onClick={() => setShowVentasAll(true)}
-                                                    className="text-[9px] font-black text-emerald-600 uppercase underline mt-1 hover:text-emerald-700 transition-colors text-left"
-                                                >
-                                                    Ver más ({stats.ventas_productos_all.length})
-                                                </button>
-                                            )}
-                                        </div>
-                                        <span className="text-2xl font-black text-emerald-950 italic tracking-tighter">S/ {(stats?.ventas_productos_total || 0).toFixed(0)}</span>
-                                    </div>
-                                </div>
-                                
-                                {/* Card Duchas Activas */}
-                                <div className="lg:col-span-7 lg:order-1 h-[320px] overflow-hidden group/card relative rounded-[2.5rem] bg-white border border-emerald-200 shadow-sm hover:shadow-md transition-shadow">
+                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                                {/* Duchas y jacuzzi — el marco lo pone este contenedor, no PanelDuchas */}
+                                <div className="lg:col-span-7 h-[340px] overflow-hidden relative rounded-[2rem] bg-white border border-emerald-200 shadow-sm hover:shadow-md transition-shadow">
                                     <PanelDuchas
                                         duchas={duchasActivas}
                                         onFinalizar={handleFinalizarDucha}
@@ -559,118 +448,37 @@ const DashboardPage = () => {
                                     />
                                 </div>
 
-                                {/* 4. Pedidos de Barra (Col-span 5) */}
-                                {stats.pedidos_pendientes && stats.pedidos_pendientes.length > 0 ? (
-                                    <div className="lg:col-span-5 lg:order-2 h-[320px] overflow-hidden group/card relative rounded-[2.5rem] flex flex-col bg-white border border-amber-200 shadow-sm hover:shadow-md transition-shadow">
-                                        <div className="px-8 py-5 border-b border-emerald-100 flex items-center gap-4 shrink-0 relative z-10">
-                                            <div className="w-10 h-10 rounded-xl flex items-center justify-center border bg-amber-50 border-amber-200 text-amber-600">
-                                                <GlassWater size={20} />
-                                            </div>
-                                            <div className="flex-1">
-                                                <h3 className="text-sm font-black leading-none uppercase tracking-widest text-amber-600">Pedidos Barra</h3>
-                                                <p className="text-[8px] text-gray-400 uppercase tracking-[0.3em] font-black mt-1.5">En preparación</p>
-                                            </div>
-                                            <div className="px-3 py-1 rounded-lg bg-amber-100 flex items-center justify-center border border-amber-200">
-                                                <span className="text-[10px] font-black text-amber-700">#{stats.pedidos_pendientes.length}</span>
-                                            </div>
-                                        </div>
-                                        {/* Las filas van en ámbar como la tarjeta: antes eran grises y
-                                            la card parecía de otro módulo por dentro. */}
-                                        <div className="p-5 overflow-y-auto custom-scrollbar flex-1 space-y-2 relative z-10">
-                                            {stats.pedidos_pendientes.map((pedido: any) => (
-                                                <div key={pedido.id} className="p-3 rounded-2xl border border-amber-100 bg-amber-50/60 flex items-center justify-between gap-3 hover:bg-amber-50 transition-all group/pedido">
-                                                    <div className="flex items-center gap-3 overflow-hidden">
-                                                        <div className="w-10 h-10 rounded-xl bg-white border border-amber-200 flex items-center justify-center text-amber-700 font-black text-sm shrink-0 shadow-sm">
-                                                            {pedido.cantidad}
-                                                        </div>
-                                                        <div className="overflow-hidden">
-                                                            <p className="text-sm font-black text-emerald-950 truncate tracking-tighter">{pedido.producto?.nombre || pedido.servicio?.nombre || 'Producto'}</p>
-                                                            <p className="text-[10px] text-gray-500 font-black uppercase tracking-widest mt-1 truncate">
-                                                                {pedido.visita?.cliente?.nombre || 'Cliente'}
-                                                                {pedido.visita?.llaves?.length > 0 && <span className="text-gray-400 ml-2 italic">#{pedido.visita.llaves.map((llave: any) => llave.nro_llave).join(', ')}</span>}
-                                                            </p>
-                                                        </div>
-                                                    </div>
-                                                    <button
-                                                        onClick={() => handleEntregar(pedido.id)}
-                                                        className="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-600 border border-emerald-200 flex items-center justify-center hover:bg-emerald-500 hover:text-white transition-all shrink-0 active:scale-90"
-                                                    >
-                                                        <Check size={20} />
-                                                    </button>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div className="lg:col-span-5 lg:order-2 h-[320px] overflow-hidden group/card relative rounded-[2.5rem] flex flex-col bg-white border border-amber-200 shadow-sm hover:shadow-md transition-shadow">
-                                        <div className="px-8 py-5 border-b border-emerald-100 flex items-center gap-4 shrink-0 relative z-10">
-                                            <div className="w-10 h-10 rounded-xl flex items-center justify-center border bg-amber-50 border-amber-200 text-amber-600">
-                                                <GlassWater size={20} />
-                                            </div>
-                                            <div>
-                                                <h3 className="text-sm font-black text-amber-600 leading-none uppercase tracking-widest italic">Pedidos Barra</h3>
-                                                <p className="text-[8px] text-gray-400 uppercase tracking-[0.3em] font-black mt-1.5">En preparación</p>
-                                            </div>
-                                        </div>
-                                        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center relative z-10">
-                                            <div className="w-14 h-14 rounded-full flex items-center justify-center bg-gray-50 text-gray-300 border border-gray-100 mb-3">
-                                                <CheckCircle2 size={28} strokeWidth={1.5} />
-                                            </div>
-                                            <p className="text-[10px] font-black uppercase tracking-[0.4em] text-gray-400">Barra Libre</p>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* 5. Alertas de Inventario (Col-span 4) */}
-                                {(!stats.alertas_stock_detalle || stats.alertas_stock_detalle.length === 0) ? (
-                                    <div className="lg:col-span-4 lg:order-5 h-[280px] overflow-hidden group/card relative rounded-[2.5rem] flex flex-col bg-white border border-emerald-200 shadow-sm hover:shadow-md transition-shadow">
-                                        <div className="px-8 py-5 border-b border-emerald-100 flex items-center gap-4 shrink-0 relative z-10">
-                                            <div className="w-10 h-10 rounded-xl flex items-center justify-center border bg-emerald-50 border-emerald-200 text-emerald-600">
-                                                <AlertTriangle size={20} />
-                                            </div>
-                                            <div>
-                                                <h3 className="text-sm font-black text-emerald-700 leading-none uppercase tracking-widest italic">Inventario</h3>
-                                                <p className="text-[8px] text-gray-400 uppercase tracking-[0.3em] font-black mt-1.5">Stock Mínimo</p>
-                                            </div>
-                                        </div>
-                                        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center relative z-10">
-                                            <div className="w-14 h-14 rounded-full flex items-center justify-center bg-gray-50 text-gray-300 border border-gray-100 mb-3">
-                                                <CheckCircle2 size={28} strokeWidth={1.5} />
-                                            </div>
-                                            <p className="text-[10px] font-black uppercase tracking-[0.4em] text-gray-400">Todo en Orden</p>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div className="lg:col-span-4 lg:order-5 h-[280px] overflow-hidden group/card relative rounded-[2.5rem] flex flex-col bg-white border border-rose-300 shadow-sm hover:shadow-md transition-shadow">
-                                        <div className="px-8 py-5 border-b border-emerald-100 flex items-center gap-4 shrink-0 relative z-10">
-                                            <div className="w-10 h-10 rounded-xl flex items-center justify-center border bg-rose-50 border-rose-200 text-rose-500">
-                                                <AlertTriangle size={20} />
-                                            </div>
-                                            <div className="flex-1">
-                                                <h3 className="text-sm font-black text-rose-600 leading-none uppercase tracking-widest italic">Inventario</h3>
-                                                <p className="text-[8px] text-gray-500 uppercase tracking-[0.3em] font-black mt-1.5">Stock Crítico</p>
-                                            </div>
-                                            <div className="px-3 py-1 rounded-lg bg-rose-100 flex items-center justify-center border border-rose-200 text-rose-700 font-black text-[10px]">
-                                                #{stats.alertas_stock_detalle?.length || 0}
-                                            </div>
-                                        </div>
-                                        <div className="p-5 overflow-y-auto custom-scrollbar flex-1 grid grid-cols-2 gap-2 auto-rows-min relative z-10">
-                                            {stats.alertas_stock_detalle.map((item: any) => (
-                                                <div key={item.id} className="p-3 rounded-2xl border border-rose-100 flex items-center gap-3 bg-rose-50/60 hover:bg-rose-50 transition-all group/alert">
-                                                    <div className="w-9 h-9 rounded-xl bg-white flex items-center justify-center shrink-0 border border-rose-200 shadow-sm">
-                                                        <Package className="text-rose-500" size={16} />
-                                                    </div>
-                                                    <div className="overflow-hidden min-w-0">
-                                                        <p className="text-[11px] font-black text-emerald-950 truncate">{item.nombre}</p>
-                                                        <p className="text-[9px] font-black uppercase tracking-widest mt-1 text-rose-600">Stock: {item.stock_actual}</p>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
+                                {/* Pedidos de barra — el marco lo pone este contenedor, no PanelPedidosBarra */}
+                                <div className="lg:col-span-5 h-[340px] overflow-hidden relative rounded-[2rem] bg-white border border-amber-200 shadow-sm hover:shadow-md transition-shadow">
+                                    <PanelPedidosBarra
+                                        pedidos={stats?.pedidos_pendientes ?? []}
+                                        onEntregar={handleEntregar}
+                                    />
+                                </div>
                             </div>
-                        </div>
+                        </section>
+
+                        {/* ══ BANDA 2 — CÓMO VA EL DÍA ══
+                            Solo lectura. Es UNA tarjeta partida en tres, no tres tarjetas: así
+                            la fila se lee como una franja de resumen y no compite con la banda
+                            de acción. El color de cada columna vive en el punto y el ícono. */}
+                        <section className="flex flex-col gap-3 shrink-0">
+                            <TituloBanda titulo="Cómo va el día" nota="solo lectura" />
+
+                            <div className="rounded-[2rem] overflow-hidden bg-white border border-emerald-200 shadow-sm grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-emerald-100">
+
+                                <ColumnaServicios servicios={stats?.servicios_breakdown ?? []} />
+
+                                <ColumnaVentasBarra
+                                    top={stats?.ventas_productos_top ?? []}
+                                    total={Number(stats?.ventas_productos_total || 0)}
+                                    totalRegistros={stats?.ventas_productos_all?.length || 0}
+                                    onVerDetalle={() => setShowVentasAll(true)}
+                                />
+
+                                <ColumnaInventario alertas={stats?.alertas_stock_detalle ?? []} />
+                            </div>
+                        </section>
 
                     </div>
                 )}
@@ -736,7 +544,7 @@ const DashboardPage = () => {
                         <div className="flex-1 flex justify-between items-center">
                             <span className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em]">Recaudado en barra</span>
                             <span className="text-3xl font-black text-emerald-950 tracking-tighter">
-                                S/ {(stats?.ventas_productos_total || 0).toFixed(2)}
+                                S/ {Number(stats?.ventas_productos_total || 0).toFixed(2)}
                             </span>
                         </div>
                     }
@@ -757,7 +565,7 @@ const DashboardPage = () => {
                                     )}
                                 </div>
                                 <div className="flex flex-col items-end shrink-0 pl-4">
-                                    <span className="text-xl font-black text-amber-600 tracking-tighter">S/ {v.total.toFixed(2)}</span>
+                                    <span className="text-xl font-black text-amber-600 tracking-tighter">S/ {Number(v.total).toFixed(2)}</span>
                                 </div>
                             </div>
                         ))}
@@ -868,75 +676,6 @@ const MobileTabButton = ({ icon, label, active, onClick }: { icon: React.ReactNo
     </button>
 );
 
-/**
- * Tarjeta de indicador del panel.
- *
- * Cada una toma el color de LO QUE MIDE, no un color decorativo: aforo en azul,
- * dinero que entra en verde, saldo acumulado en violeta, pendientes en ámbar.
- * Así se distingue "gente" de "dinero" sin leer la etiqueta.
- *
- * El color va en la franja superior, el borde y el ícono; la cifra se queda en
- * verde oscuro para que siga siendo lo más legible de la tarjeta.
- */
-const StatCard = ({ label, value, subtext, subtextColor, icon, tono = 'crear', highlight }: {
-    label: string;
-    value: string | number;
-    subtext: string;
-    subtextColor?: string;
-    icon: React.ReactNode;
-    tono?: Tono;
-    highlight?: boolean;
-}) => {
-    const bordes: Record<Tono, string> = {
-        crear: 'border-emerald-200',
-        editar: 'border-amber-200',
-        stock: 'border-sky-200',
-        historial: 'border-violet-200',
-        eliminar: 'border-rose-200',
-        neutro: 'border-emerald-100',
-    };
-    // La franja va como borde superior grueso y no como un div absoluto: así
-    // sigue el redondeo de la tarjeta en vez de sobresalir por las esquinas.
-    const franjas: Record<Tono, string> = {
-        crear: 'border-t-emerald-500',
-        editar: 'border-t-amber-500',
-        stock: 'border-t-sky-500',
-        historial: 'border-t-violet-500',
-        eliminar: 'border-t-rose-500',
-        neutro: 'border-t-gray-300',
-    };
-
-    return (
-        <div className={cx(
-            'relative group overflow-hidden rounded-[2rem] bg-white border border-t-4 shadow-sm',
-            'hover:shadow-md transition-all duration-300 p-6',
-            bordes[tono],
-            franjas[tono],
-            highlight && 'ring-2 ring-amber-400',
-        )}>
-            <div className="flex items-center justify-between mb-4 relative z-10">
-                <div className={cx(
-                    'w-12 h-12 rounded-2xl flex items-center justify-center',
-                    'transition-transform duration-300 group-hover:scale-110',
-                    TONOS[tono].insignia,
-                )}>
-                    {icon}
-                </div>
-                {highlight && (
-                    <div className="animate-pulse bg-amber-500 w-2 h-2 rounded-full shadow-[0_0_8px_rgba(245,158,11,0.6)]" />
-                )}
-            </div>
-
-            <div className="space-y-1 relative z-10">
-                <p className={cx('text-[10px] font-black uppercase tracking-[0.2em] whitespace-nowrap', TONOS[tono].texto)}>{label}</p>
-                <p className="text-3xl font-black text-emerald-950 tracking-tighter leading-none">{value}</p>
-                <p className={cx('text-[10px] font-black mt-2 uppercase tracking-tight', subtextColor || 'text-gray-400')}>
-                    {subtext}
-                </p>
-            </div>
-        </div>
-    );
-};
 
 export default DashboardPage;
 

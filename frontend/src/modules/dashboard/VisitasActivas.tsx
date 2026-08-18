@@ -400,6 +400,9 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
                     onSuccess={() => {
                         setVisitaSeleccionada(null);
                         fetchVisitas();
+                        // Un cobro mueve el dinero de la caja: sin esto la tarjeta
+                        // "Caja actual" seguía mostrando el saldo de antes del cobro.
+                        refrescarEstado();
                     }}
                 />
             )}

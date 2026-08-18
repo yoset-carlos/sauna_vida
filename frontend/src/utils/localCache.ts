@@ -9,6 +9,26 @@ interface CacheWrapper<T> {
 }
 
 /**
+ * Versión del formato del caché.
+ *
+ * Se subió a 2 al descubrir que el balance cacheado podía quedar inflado: el ajuste
+ * optimista de los cobros offline sumaba también yape, que no entra al cajón. Ese
+ * valor no se puede reparar —no se sabe qué parte era efectivo— así que se descarta
+ * cambiando el prefijo: el primer refresco correcto rellena el caché limpio.
+ */
+const VERSION_CACHE = 2;
+const PREFIJO = `saunavida_cache_v${VERSION_CACHE}_`;
+/** Prefijo de las versiones anteriores, que `purgarCacheHeredado` borra. */
+const PREFIJO_HEREDADO = 'saunavida_cache_';
+
+export interface EntradaCache<T> {
+    dato: T;
+    guardadoEn: number;
+    edadMs: number;
+    caducado: boolean;
+}
+
+/**
  * Guarda un objeto de datos en el caché local con un timestamp
  */
 export function cacheData<T>(key: string, data: T): void {
@@ -17,22 +37,43 @@ export function cacheData<T>(key: string, data: T): void {
             data,
             timestamp: Date.now()
         };
-        localStorage.setItem(`saunavida_cache_${key}`, JSON.stringify(wrapper));
+        localStorage.setItem(`${PREFIJO}${key}`, JSON.stringify(wrapper));
     } catch (e) {
         console.error(`Error escribiendo en caché local para la clave: ${key}`, e);
     }
 }
 
 /**
- * Recupera datos del caché local si existen
+ * Recupera datos del caché local si existen, sin mirar su antigüedad.
+ *
+ * Para datos financieros usa `leerCache`: servir un balance de hace horas como si
+ * fuera de ahora fue exactamente el fallo que dejó S/74 clavado en el panel.
  */
 export function getCachedData<T>(key: string): T | null {
+    return leerCache<T>(key, Infinity)?.dato ?? null;
+}
+
+/**
+ * Lee del caché devolviendo el dato JUNTO A su edad.
+ *
+ * Van juntos a propósito: quien lee necesita los dos para decidir si lo muestra y
+ * cómo lo etiqueta. Sustituye a `isCacheValid`, que implementaba la caducidad pero
+ * no la llamaba nadie — una comprobación escrita y nunca usada.
+ */
+export function leerCache<T>(key: string, maxEdadMs: number): EntradaCache<T> | null {
     try {
-        const raw = localStorage.getItem(`saunavida_cache_${key}`);
+        const raw = localStorage.getItem(`${PREFIJO}${key}`);
         if (!raw) return null;
 
         const wrapper: CacheWrapper<T> = JSON.parse(raw);
-        return wrapper.data;
+        const edadMs = Date.now() - (wrapper.timestamp || 0);
+
+        return {
+            dato: wrapper.data,
+            guardadoEn: wrapper.timestamp || 0,
+            edadMs,
+            caducado: edadMs > maxEdadMs,
+        };
     } catch (e) {
         console.error(`Error leyendo del caché local para la clave: ${key}`, e);
         return null;
@@ -40,26 +81,27 @@ export function getCachedData<T>(key: string): T | null {
 }
 
 /**
- * Verifica si el caché existe y si es más reciente que el tiempo especificado (en milisegundos)
- */
-export function isCacheValid(key: string, maxAgeMs: number = 24 * 60 * 60 * 1000): boolean {
-    try {
-        const raw = localStorage.getItem(`saunavida_cache_${key}`);
-        if (!raw) return false;
-
-        const wrapper = JSON.parse(raw);
-        const age = Date.now() - wrapper.timestamp;
-        return age < maxAgeMs;
-    } catch (e) {
-        return false;
-    }
-}
-
-/**
  * Elimina un registro específico del caché
  */
 export function clearCachedData(key: string): void {
-    localStorage.removeItem(`saunavida_cache_${key}`);
+    localStorage.removeItem(`${PREFIJO}${key}`);
+}
+
+/**
+ * Borra el caché de versiones anteriores. Se llama una vez al arrancar.
+ *
+ * Solo toca claves del caché: el respaldo de emergencia
+ * (`saunavida_emergencia_backup`, que lee `public/emergencia.html` con la API caída)
+ * y la cola de cobros sin sincronizar (`pending_payments`) tienen que sobrevivir.
+ */
+export function purgarCacheHeredado(): void {
+    try {
+        Object.keys(localStorage)
+            .filter(clave => clave.startsWith(PREFIJO_HEREDADO) && !clave.startsWith(PREFIJO))
+            .forEach(clave => localStorage.removeItem(clave));
+    } catch (e) {
+        console.error('No se pudo purgar el caché de versiones anteriores', e);
+    }
 }
 
 /**

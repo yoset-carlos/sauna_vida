@@ -32,5 +32,19 @@ api.interceptors.response.use(
     }
 );
 
+/**
+ * No hubo respuesta del servidor: sin red, DNS, timeout o backend caído.
+ *
+ * Distinguirlo importa porque solo en este caso tiene sentido recurrir al caché de
+ * contingencia. Si el servidor SÍ contestó (un 500, un 422), el caché no es más
+ * fiable que el último valor bueno que ya se tenía en memoria.
+ */
+export const esFalloDeRed = (error: any): boolean =>
+    !error?.response || error?.code === 'ECONNABORTED' || error?.code === 'ERR_NETWORK';
+
+/** La petición la cancelamos nosotros con AbortController: no es un fallo. */
+export const esCancelado = (error: any): boolean =>
+    axios.isCancel(error) || error?.code === 'ERR_CANCELED';
+
 export default api;
 

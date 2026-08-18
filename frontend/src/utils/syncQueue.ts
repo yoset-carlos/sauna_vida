@@ -14,6 +14,10 @@ export interface PendingPayment {
 
 const QUEUE_KEY = 'pending_payments';
 
+const oyentes = new Set<() => void>();
+
+const notificar = () => oyentes.forEach(escucha => escucha());
+
 /**
  * Obtiene la lista de pagos pendientes de sincronizar
  */
@@ -41,11 +45,19 @@ export function queueOfflinePayment(payment: Omit<PendingPayment, 'id' | 'fecha'
     queue.push(newPayment);
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
 
-    // Ajustar el balance y las visitas locales en el caché para simular la operación
-    adjustLocalCashRegister(payment.monto_total);
+    /*
+     * El balance cacheado NO se toca.
+     *
+     * Antes se le sumaba el cobro aquí y no se restaba en ninguna parte, así que la
+     * cifra derivaba con cada cobro offline. Ahora el ajuste se deriva de la cola
+     * (`efectivoPendiente()`): cuando el pago se sincroniza sale de la cola y el
+     * sumando desaparece solo, sin código de reversión que pueda olvidarse.
+     */
     if (payment.visita_id) {
         removeVisitaFromLocalCache(payment.visita_id);
     }
+
+    notificar();
 }
 
 /**
@@ -55,6 +67,7 @@ export function removePendingPayment(id: string): void {
     const queue = getPendingPayments();
     const filtered = queue.filter(p => p.id !== id);
     localStorage.setItem(QUEUE_KEY, JSON.stringify(filtered));
+    notificar();
 }
 
 /**
@@ -62,6 +75,7 @@ export function removePendingPayment(id: string): void {
  */
 export function clearPendingPayments(): void {
     localStorage.removeItem(QUEUE_KEY);
+    notificar();
 }
 
 /**
@@ -97,22 +111,44 @@ export async function syncPendingPayments(apiClient: any): Promise<boolean> {
     
     if (remaining.length > 0) {
         localStorage.setItem(QUEUE_KEY, JSON.stringify(remaining));
+        notificar();
         return false;
-    } else {
-        localStorage.removeItem(QUEUE_KEY);
-        return true;
     }
+
+    localStorage.removeItem(QUEUE_KEY);
+    notificar();
+    return true;
 }
 
 /**
- * Ajusta localmente el saldo de la caja en el caché para reflejar el cobro offline
+ * Efectivo REAL que entra al cajón con un cobro.
+ *
+ * El backend (`CajaService::calcularBalance`) solo cuenta el efectivo y la parte en
+ * efectivo de los mixtos: un yape no toca el cajón. Ignorar esto es lo que infló el
+ * balance local hasta S/74 cuando el servidor decía 25.
  */
-function adjustLocalCashRegister(amount: number): void {
-    const cachedBalance = getCachedData<any>('caja_balance');
-    if (cachedBalance) {
-        cachedBalance.balance = (Number(cachedBalance.balance) || 0) + amount;
-        cacheData('caja_balance', cachedBalance);
-    }
+export function efectivoDe(
+    pago: Pick<PendingPayment, 'medio_pago' | 'monto_total' | 'monto_efectivo'>,
+): number {
+    if (pago.medio_pago === 'efectivo') return Number(pago.monto_total) || 0;
+    if (pago.medio_pago === 'mixto') return Number(pago.monto_efectivo) || 0;
+    return 0;   // yape / digital
+}
+
+/** Suma del efectivo de todos los cobros que aún no llegaron al servidor. */
+export function efectivoPendiente(): number {
+    return getPendingPayments().reduce((suma, pago) => suma + efectivoDe(pago), 0);
+}
+
+/**
+ * Avisa cuando la cola cambia. Devuelve la función para darse de baja.
+ *
+ * El balance mostrado es `servidor + efectivoPendiente()`, así que la UI necesita
+ * enterarse de cada alta y de cada sincronización.
+ */
+export function suscribirColaPagos(escucha: () => void): () => void {
+    oyentes.add(escucha);
+    return () => { oyentes.delete(escucha); };
 }
 
 /**
