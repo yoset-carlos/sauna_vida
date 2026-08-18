@@ -1,0 +1,90 @@
+name: Desplegar a produccion
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saunavida-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Compilar y desplegar
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar y compilar frontend
+        run: |
+          npm ci --prefix frontend
+          npm run build --prefix frontend
+
+      - name: Preparar PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+
+      - name: Instalar backend para produccion
+        run: |
+          composer install \
+            --working-dir=backend \
+            --no-dev \
+            --no-interaction \
+            --prefer-dist \
+            --optimize-autoloader
+
+      - name: Empaquetar release
+        run: |
+          mkdir -p release/frontend release/backend
+          cp -a frontend/dist/. release/frontend/
+          rsync -a backend/ release/backend/ \
+            --exclude='.env' \
+            --exclude='storage/' \
+            --exclude='node_modules/'
+          tar -czf "saunavida-${GITHUB_SHA}.tar.gz" -C release .
+
+      - name: Configurar SSH verificado
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.PRODUCTION_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      - name: Subir release
+        env:
+          SSH_HOST: ${{ secrets.PRODUCTION_SSH_HOST }}
+          SSH_USER: ${{ secrets.PRODUCTION_SSH_USER }}
+        run: |
+          ssh "$SSH_USER@$SSH_HOST" 'mkdir -p ~/deployments/incoming'
+          scp "saunavida-${GITHUB_SHA}.tar.gz" \
+            "$SSH_USER@$SSH_HOST:deployments/incoming/${GITHUB_SHA}.tar.gz"
+
+      - name: Activar release y verificar
+        env:
+          SSH_HOST: ${{ secrets.PRODUCTION_SSH_HOST }}
+          SSH_USER: ${{ secrets.PRODUCTION_SSH_USER }}
+        run: |
+          ssh "$SSH_USER@$SSH_HOST" \
+            "bash -s -- '${GITHUB_SHA}'" < .github/scripts/deploy-production.sh
+
