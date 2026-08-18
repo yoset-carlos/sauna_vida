@@ -29,12 +29,19 @@ return new class extends Migration
             return;
         }
 
-        $huerfanos = DB::table('movimientos_caja')
+        $consultaHuerfanos = DB::table('movimientos_caja')
             ->whereNull('pago_id')
             ->whereNull('venta_id')
-            ->whereNull('compra_id')
             ->where('tipo', 'ingreso')
-            ->where('descripcion', 'like', 'PAGO INICIAL:%')
+            ->where('descripcion', 'like', 'PAGO INICIAL:%');
+
+        // En instalaciones antiguas compra_id se agrega en una migracion posterior.
+        // No debe bloquear la reparacion historica ni las migraciones siguientes.
+        if (Schema::hasColumn('movimientos_caja', 'compra_id')) {
+            $consultaHuerfanos->whereNull('compra_id');
+        }
+
+        $huerfanos = $consultaHuerfanos
             ->get(['id', 'caja_id', 'monto', 'created_at']);
 
         $enlazados = 0;
