@@ -92,4 +92,3 @@ curl --fail --silent --show-error --retry 5 --retry-delay 3 \
 find "${backup_root}" -maxdepth 1 -type f -name '*.tar.gz' -mtime +30 -delete
 
 echo "Despliegue ${release_id} completado"
-
