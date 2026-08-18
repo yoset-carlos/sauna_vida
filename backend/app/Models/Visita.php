@@ -12,6 +12,9 @@ class Visita extends Model
     protected $fillable = [
         'cliente_id',
         'caja_id',
+        // Quién registró el ingreso. La columna la añade
+        // add_usuario_id_a_visitas; sin ella no había forma de atribuir una visita.
+        'usuario_id',
         'fecha_entrada',
         'fecha_salida',
         'estado',
@@ -22,7 +25,15 @@ class Visita extends Model
 
     protected $appends = ['total_personas'];
 
+    /**
+     * `fecha_entrada` y `fecha_salida` se castean para poder compararlas como fechas.
+     * CajaService distingue el pago inicial del pago de cuenta con
+     * `abs($pago->created_at - $visita->fecha_entrada) < 60`, y sin el cast eso
+     * comparaba una cadena contra un Carbon.
+     */
     protected $casts = [
+        'fecha_entrada' => 'datetime',
+        'fecha_salida' => 'datetime',
         'cantidad_adultos' => 'integer',
         'cantidad_ninos' => 'integer',
         'is_invitado' => 'boolean',
@@ -31,6 +42,12 @@ class Visita extends Model
     public function cliente()
     {
         return $this->belongsTo(Cliente::class);
+    }
+
+    /** El trabajador que registró el ingreso. */
+    public function usuario()
+    {
+        return $this->belongsTo(User::class, 'usuario_id');
     }
 
     public function llaves()

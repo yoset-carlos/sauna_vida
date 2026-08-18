@@ -11,7 +11,7 @@ const promoSlides = [
         title: 'Control total de tu negocio',
         subtitle: 'Ventas, caja e inventario conectados en un solo sistema.',
         icon: BarChart3,
-        accent: 'from-amber-500 to-orange-600',
+        accent: 'from-amber-500 to-amber-600',
     },
     {
         image: '/images/promo/sauna2.png',
@@ -19,7 +19,7 @@ const promoSlides = [
         title: 'Tu stock, siempre bajo control',
         subtitle: 'Consulta existencias, movimientos y alertas para tomar mejores decisiones.',
         icon: Boxes,
-        accent: 'from-cyan-500 to-blue-600',
+        accent: 'from-emerald-500 to-emerald-700',
     },
     {
         image: '/images/promo/sauna3.png',
@@ -27,7 +27,7 @@ const promoSlides = [
         title: 'Una plataforma para crecer',
         subtitle: 'Opera tu negocio desde cualquier dispositivo con información clara y oportuna.',
         icon: MonitorSmartphone,
-        accent: 'from-rose-500 to-pink-600',
+        accent: 'from-rose-500 to-rose-700',
     },
 ];
 
@@ -184,10 +184,10 @@ const LoginPage: React.FC = () => {
                         <img src="/images/logo.png" alt="Sauna Vida y Salud" className="mx-auto size-24 object-contain sm:size-32 lg:mx-0 lg:size-40 [@media(min-width:1024px)_and_(max-height:900px)]:size-32" />
                         {/* Título limpio — el protagonismo de marca queda en el carrusel */}
                         <div className="space-y-1">
-                            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 text-balance sm:text-3xl [@media(min-width:1024px)_and_(max-height:900px)]:text-2xl">
+                            <h1 className="text-2xl font-semibold tracking-tight text-gray-900 text-balance sm:text-3xl [@media(min-width:1024px)_and_(max-height:900px)]:text-2xl">
                                 Iniciar sesión
                             </h1>
-                            <p className="text-sm font-medium text-slate-400 text-pretty">
+                            <p className="text-sm font-medium text-gray-400 text-pretty">
                                 Ingresa tus credenciales para acceder al panel de control.
                             </p>
                         </div>
@@ -196,15 +196,15 @@ const LoginPage: React.FC = () => {
                     {/* Form */}
                     <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-5 [@media(min-width:1024px)_and_(max-height:900px)]:space-y-3">
                         <div className="space-y-1.5 sm:space-y-2">
-                            <label htmlFor="username" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Usuario</label>
+                            <label htmlFor="username" className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Usuario</label>
                             <div className="relative">
-                                <User className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
+                                <User className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
                                 <input
                                     type="text"
                                     id="username"
                                     name="username"
                                     placeholder="Ingrese su usuario"
-                                    className="w-full h-12 sm:h-16 bg-white border border-slate-200 rounded-2xl pl-14 pr-6 text-slate-800 font-bold focus:outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 transition-all placeholder:text-slate-400 [@media(min-width:1024px)_and_(max-height:900px)]:h-12"
+                                    className="w-full h-12 sm:h-16 bg-white border border-gray-200 rounded-2xl pl-14 pr-6 text-gray-800 font-bold focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 transition-all placeholder:text-gray-400 [@media(min-width:1024px)_and_(max-height:900px)]:h-12"
                                     value={username}
                                     onChange={(e) => setUsername(e.target.value)}
                                     required
@@ -213,15 +213,15 @@ const LoginPage: React.FC = () => {
                         </div>
 
                         <div className="space-y-1.5 sm:space-y-2">
-                            <label htmlFor="password" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Contraseña</label>
+                            <label htmlFor="password" className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Contraseña</label>
                             <div className="relative">
-                                <Lock className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
+                                <Lock className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
                                 <input
                                     type="password"
                                     id="password"
                                     name="password"
                                     placeholder="Ingrese su contraseña"
-                                    className="w-full h-12 sm:h-16 bg-white border border-slate-200 rounded-2xl pl-14 pr-6 text-slate-800 font-bold focus:outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 transition-all placeholder:text-slate-400 [@media(min-width:1024px)_and_(max-height:900px)]:h-12"
+                                    className="w-full h-12 sm:h-16 bg-white border border-gray-200 rounded-2xl pl-14 pr-6 text-gray-800 font-bold focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 transition-all placeholder:text-gray-400 [@media(min-width:1024px)_and_(max-height:900px)]:h-12"
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     required
@@ -239,7 +239,7 @@ const LoginPage: React.FC = () => {
                         <button
                             type="submit"
                             disabled={loading}
-                            className="w-full h-12 sm:h-16 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-black text-sm uppercase tracking-widest rounded-2xl shadow-lg shadow-amber-500/30 transition-all active:scale-[0.97] disabled:opacity-60 flex items-center justify-center gap-3 [@media(min-width:1024px)_and_(max-height:900px)]:h-12"
+                            className="w-full h-12 sm:h-16 bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 text-white font-black text-sm uppercase tracking-widest rounded-2xl shadow-lg shadow-emerald-600/30 transition-all active:scale-[0.97] disabled:opacity-60 flex items-center justify-center gap-3 [@media(min-width:1024px)_and_(max-height:900px)]:h-12"
                         >
                             {loading ? (
                                 <Loader2 className="w-6 h-6 animate-spin" />
@@ -251,7 +251,7 @@ const LoginPage: React.FC = () => {
                     </form>
 
                     {/* Footer */}
-                    <p className="mx-auto w-4/5 border-t border-slate-900/5 pt-3 text-center text-xs font-medium text-slate-500 sm:pt-6 [@media(min-width:1024px)_and_(max-height:900px)]:pt-3">
+                    <p className="mx-auto w-4/5 border-t border-gray-900/5 pt-3 text-center text-xs font-medium text-gray-500 sm:pt-6 [@media(min-width:1024px)_and_(max-height:900px)]:pt-3">
                         &copy; 2026 Sauna Vida y Salud. Todos los derechos reservados.
                     </p>
                 </div>

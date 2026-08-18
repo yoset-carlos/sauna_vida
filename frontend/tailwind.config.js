@@ -7,27 +7,38 @@ export default {
     theme: {
         extend: {
             colors: {
-                sauna: {
-                    50: '#fdf4ff',
-                    100: '#fae8ff',
-                    200: '#f5d0fe',
-                    300: '#f0abfc',
-                    400: '#e879f9',
-                    500: '#d946ef', // Pink/Fuchsia accents
-                    600: '#c026d3',
-                    700: '#a21caf',
-                    800: '#4c1d95', // Purple panels
-                    900: '#2e0f59', // Main Background
-                    950: '#210642', // Darkest Background
+                // Identidad del sistema. El tema es claro: fondo verde muy suave,
+                // superficies blancas y texto verde oscuro. La escala emerald de
+                // Tailwind es la marca (ya son ~870 usos en la app), y estos alias
+                // existen para nombrar los roles sin memorizar el número de tono.
+                superficie: {
+                    DEFAULT: '#ffffff',   // tarjetas, paneles de modal, tablas
+                    suave: '#f0fdf4',     // fondo de la app (emerald-50)
+                    tenue: '#ecfdf5',     // cabeceras de tabla, contenedores de tabs
                 },
-                accent: {
-                    gold: '#fbbf24',
-                    calm: '#6366f1',
-                }
+                borde: {
+                    DEFAULT: '#d1fae5',   // emerald-100
+                    fuerte: '#a7f3d0',    // emerald-200
+                },
+            },
+            fontFamily: {
+                // Inter se carga por <link> en index.html. Registrarla aquí evita
+                // el style={{fontFamily}} inline que traía DashboardPage.
+                sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
+            },
+            zIndex: {
+                // Escala con nombre: antes había 14 valores manuales sueltos
+                // (z-50, z-[120], z-[350], z-[2000], z-[9999]...) y el orden de
+                // apilamiento de los modales dependía de acertar el número.
+                panel: '100',      // paneles fijos dentro de una pantalla
+                modal: '200',      // modal normal
+                modalAlto: '300',  // modal abierto desde otro modal
+                alerta: '400',     // avisos que deben tapar cualquier modal
             },
             animation: {
                 'fade-in': 'fadeIn 0.5s ease-out',
                 'slide-up': 'slideUp 0.4s ease-out',
+                'zoom-in': 'zoomIn 0.2s ease-out',
             },
             keyframes: {
                 fadeIn: {
@@ -37,7 +48,11 @@ export default {
                 slideUp: {
                     '0%': { transform: 'translateY(10px)', opacity: '0' },
                     '100%': { transform: 'translateY(0)', opacity: '1' },
-                }
+                },
+                zoomIn: {
+                    '0%': { transform: 'scale(0.95)', opacity: '0' },
+                    '100%': { transform: 'scale(1)', opacity: '1' },
+                },
             }
         },
     },

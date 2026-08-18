@@ -14,6 +14,9 @@ class VentaDetalle extends Model
         'producto_id',
         'cantidad',
         'precio_unitario',
+        // Costo congelado al momento de vender: si se recalculara con el costo vigente,
+        // la utilidad de un periodo ya cerrado cambiaria al subir el proveedor.
+        'costo_unitario',
         'subtotal',
     ];
 

@@ -10,6 +10,18 @@ use Illuminate\Support\Facades\DB;
 
 class ServicioClienteController extends Controller
 {
+    /** Tarifas de entrada, iguales a las de ClienteIngresoController. */
+    private const PRECIO_ENTRADA_ADULTO = 10.00;
+
+    private const PRECIO_ENTRADA_NINO = 5.00;
+
+    protected $costoService;
+
+    public function __construct(\App\Services\InventarioCostoService $costoService)
+    {
+        $this->costoService = $costoService;
+    }
+
     /**
      * Finalizar una visita y liberar la llave.
      */
@@ -29,6 +41,22 @@ class ServicioClienteController extends Controller
             ], 422);
         }
 
+        // No se cerraba una cuenta con saldo pendiente: la visita desaparecía de las
+        // activas, las llaves se liberaban y el faltante no aparecía en ningún control
+        // (el arqueo cuadra porque ese dinero nunca entró).
+        //
+        // `forzar` deja salida para el caso real de una cortesía o una condonación, pero
+        // obliga a que sea un acto deliberado y no un descuido.
+        $saldo = $this->saldoPendiente($visita);
+
+        if ($saldo > 0.01 && ! $request->boolean('forzar')) {
+            return response()->json([
+                'message' => 'La cuenta tiene un saldo pendiente de S/ ' . number_format($saldo, 2)
+                    . '. Cóbralo antes de cerrar, o confirma que se condona.',
+                'saldo_pendiente' => round($saldo, 2),
+            ], 422);
+        }
+
         return DB::transaction(function () use ($visita) {
             // Actualizar estado de visita
             $visita->update([
@@ -36,12 +64,15 @@ class ServicioClienteController extends Controller
                 'fecha_salida' => now(),
             ]);
 
-            // Liberar todas las llaves (incluso si se reportaron como perdidas, ahora las restablecemos)
+            // Liberar las llaves, salvo las reportadas como perdidas: por esas ya se cobró
+            // una multa y físicamente no están. Devolverlas a 'disponible' hacía que
+            // recepción se las asignara al siguiente cliente y no las encontrara.
+            // La reposición se hace a mano desde Configuración → Llaves.
             $llaveIds = $visita->llaves()->pluck('llave_id');
             if ($llaveIds->isNotEmpty()) {
-                \App\Models\Llave::whereIn('id', $llaveIds)->update([
-                    'estado' => 'disponible'
-                ]);
+                \App\Models\Llave::whereIn('id', $llaveIds)
+                    ->where('estado', '!=', 'perdido')
+                    ->update(['estado' => 'disponible']);
             }
 
             return response()->json([
@@ -49,6 +80,19 @@ class ServicioClienteController extends Controller
                 'visita' => $visita
             ]);
         });
+    }
+
+    /**
+     * Consumido menos cobrado. No hay ninguna columna que lo guarde: `visitas` no tiene
+     * `monto_total` ni `monto_pagado` pese a lo que sugiere el código antiguo, así que se
+     * recalcula. Solo cuentan los pagos completados: un pago anulado no es dinero.
+     */
+    private function saldoPendiente(Visita $visita): float
+    {
+        $consumido = (float) $visita->consumos()->sum('subtotal');
+        $pagado = (float) $visita->pagos()->where('estado', 'completado')->sum('monto_total');
+
+        return round($consumido - $pagado, 2);
     }
 
     /**
@@ -147,7 +191,12 @@ class ServicioClienteController extends Controller
             $esAdulto = $request->tipo === 'adulto';
             $campo = $esAdulto ? 'cantidad_adultos' : 'cantidad_ninos';
             $nombreServicio = $esAdulto ? 'Entrada Adulto' : 'Entrada Niño';
-            $precio = $esAdulto ? 10.00 : 5.00;
+
+            // Se ignoraba `is_invitado`, así que añadir a alguien a una visita de cortesía
+            // —cuyas entradas se crearon a cero— le cobraba tarifa completa.
+            $precio = $visita->is_invitado
+                ? 0.00
+                : ($esAdulto ? self::PRECIO_ENTRADA_ADULTO : self::PRECIO_ENTRADA_NINO);
 
             // 1. Incrementar contador en visita
             $visita->increment($campo);
@@ -291,13 +340,28 @@ class ServicioClienteController extends Controller
             
             return DB::transaction(function () use ($visita) {
                 
-                // 1. Devolver Stock de Inventario
+                // 1. Devolver el stock POR EL KARDEX.
+                //
+                // Antes hacía increment('stock_actual') directo, saltándose
+                // InventarioCostoService. Tres problemas encadenados: no quedaba fila en
+                // movimientos_inventario (el saldo y el kardex se separaban para siempre),
+                // devolvía unidades de consumos que nunca se descontaron, y devolvía
+                // unidades de productos de preparación que no llevan existencias. Cada
+                // cancelación inflaba el inventario.
+                //
+                // Sin salida registrada no hay nada que devolver: esas unidades no salieron.
                 foreach ($visita->consumos as $consumo) {
-                    if ($consumo->producto_id) {
-                        $inv = \App\Models\Inventario::where('producto_id', $consumo->producto_id)->first();
-                        if ($inv) {
-                            $inv->increment('stock_actual', $consumo->cantidad);
-                        }
+                    if (! $consumo->producto_id) {
+                        continue;
+                    }
+
+                    $salida = $this->costoService->buscarSalida('consumo_visita', $consumo->id);
+
+                    if ($salida) {
+                        $this->costoService->revertirSalida(
+                            $salida,
+                            "Cancelación de la visita #{$visita->id}"
+                        );
                     }
                 }
 
@@ -311,29 +375,34 @@ class ServicioClienteController extends Controller
 
                 // 3. Eliminar todo físicamente en cascada
                 // Encontrar y eliminar los Movimientos de Caja asociados a los pagos de esta visita
-                $pagos = $visita->pagos()->get();
-                foreach ($pagos as $pago) {
-                    // Primero intentar por pago_id (nuevo sistema robusto)
-                    $deleted = \App\Models\MovimientoCaja::where('pago_id', $pago->id)->delete();
-                    
-                    // Fallback para registros antiguos sin pago_id
-                    if ($deleted === 0) {
-                        \App\Models\MovimientoCaja::where('caja_id', $pago->caja_id)
-                            ->where('tipo', 'ingreso')
-                            ->where('monto', $pago->monto_total)
-                            ->where(function($q) use ($pago) {
-                                $clienteNombre = $pago->visita->cliente->nombre ?? '';
-                                $q->where('descripcion', 'like', "%{$clienteNombre}%");
-                            })
-                            ->delete();
-                    }
+                // Los movimientos se localizan SOLO por `pago_id`.
+                //
+                // Había un fallback que buscaba por `descripcion LIKE '%nombre del
+                // cliente%'` + monto, sin filtrar por visita: con dos visitas del mismo
+                // cliente y el mismo importe borraba las dos, y con un nombre corto podía
+                // alcanzar a otros clientes. Los históricos sin `pago_id` se repararon con
+                // la migración enlazar_movimientos_de_pago_inicial.
+                $pagoIds = $visita->pagos()->pluck('id');
+
+                if ($pagoIds->isNotEmpty()) {
+                    \App\Models\MovimientoCaja::whereIn('pago_id', $pagoIds)->delete();
                 }
+
+                $cliente = $visita->cliente;
 
                 $visita->llaves()->detach();
                 $visita->alquileres()->delete();
                 $visita->consumos()->delete();
                 $visita->pagos()->delete();
                 $visita->delete();
+
+                // 4. Retirar la ficha del cliente si se queda sin nada.
+                //
+                // Un ingreso sin DNI crea SIEMPRE un cliente nuevo. Al cancelarlo, la
+                // visita se iba pero la ficha se quedaba: así se habían acumulado 215
+                // fichas sin ninguna visita, sin DNI y sin teléfono, que solo hacían
+                // ruido en las búsquedas.
+                $this->retirarClienteSiQuedoVacio($cliente);
 
                 return response()->json([
                     'message' => 'Cuenta eliminada por completo y stock devuelto con éxito'
@@ -343,6 +412,34 @@ class ServicioClienteController extends Controller
             return response()->json([
                 'message' => 'No se pudo eliminar: ' . $e->getMessage()
             ], 500);
+        }
+    }
+
+    /**
+     * Borra la ficha de un cliente solo si no le queda absolutamente nada.
+     *
+     * Las cuatro condiciones son deliberadamente estrictas: se trata de retirar la fila
+     * que acaba de quedar huérfana por una cancelación, no de limpiar el fichero.
+     *
+     *  - **Sin DNI**: con DNI la ficha se reutiliza sola en el próximo ingreso
+     *    (`Cliente::updateOrCreate(['dni' => …])`), así que borrarla solo haría que se
+     *    recreara. Y un cliente identificado es un dato que vale.
+     *  - **Sin otras visitas, sin pagos, sin ventas y sin alquileres**: cualquiera de
+     *    esas cosas es historial de dinero, y la clave foránea de `ventas` es RESTRICT.
+     */
+    private function retirarClienteSiQuedoVacio(?\App\Models\Cliente $cliente): void
+    {
+        if (! $cliente || ! empty($cliente->dni)) {
+            return;
+        }
+
+        $tieneRastro = Visita::where('cliente_id', $cliente->id)->exists()
+            || \App\Models\Pago::where('cliente_id', $cliente->id)->exists()
+            || \App\Models\Venta::where('cliente_id', $cliente->id)->exists()
+            || \App\Models\Alquiler::where('cliente_id', $cliente->id)->exists();
+
+        if (! $tieneRastro) {
+            $cliente->delete();
         }
     }
 }

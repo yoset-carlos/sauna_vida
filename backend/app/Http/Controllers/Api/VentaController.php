@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\MovimientoCaja;
 use App\Models\Venta;
 use App\Models\VentaDetalle;
-use App\Models\Inventario;
-use App\Models\MovimientoCaja;
 use App\Services\CajaService;
+use App\Services\InventarioCostoService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -15,9 +15,12 @@ class VentaController extends Controller
 {
     protected $cajaService;
 
-    public function __construct(CajaService $cajaService)
+    protected $costoService;
+
+    public function __construct(CajaService $cajaService, InventarioCostoService $costoService)
     {
         $this->cajaService = $cajaService;
+        $this->costoService = $costoService;
     }
 
     /**
@@ -37,7 +40,7 @@ class VentaController extends Controller
         ]);
 
         $caja = $this->cajaService->getCajaActiva();
-        if (!$caja) {
+        if (! $caja) {
             return response()->json(['message' => 'Debe abrir caja antes de realizar ventas.'], 422);
         }
 
@@ -48,9 +51,9 @@ class VentaController extends Controller
             }
 
             if ($request->medio_pago === 'mixto') {
-                $suma = (float)($request->monto_efectivo ?? 0) + (float)($request->monto_yape ?? 0);
+                $suma = (float) ($request->monto_efectivo ?? 0) + (float) ($request->monto_yape ?? 0);
                 if (abs($suma - $montoTotal) > 0.01) {
-                    throw new \Exception("La suma de efectivo y yape debe coincidir con el total de la venta (S/ " . number_format($montoTotal, 2) . ")");
+                    throw new \Exception('La suma de efectivo y yape debe coincidir con el total de la venta (S/ '.number_format($montoTotal, 2).')');
                 }
             }
 
@@ -68,46 +71,54 @@ class VentaController extends Controller
             // 2. Crear detalles y actualizar inventario
             foreach ($request->items as $item) {
                 $subtotal = $item['cantidad'] * $item['precio_unitario'];
-                VentaDetalle::create([
+                $producto = \App\Models\Producto::find($item['producto_id']);
+
+                $detalle = VentaDetalle::create([
                     'venta_id' => $venta->id,
                     'producto_id' => $item['producto_id'],
                     'cantidad' => $item['cantidad'],
                     'precio_unitario' => $item['precio_unitario'],
+                    // Costo congelado: el reporte de ganancias lee este valor y no el
+                    // vigente, para que la utilidad de un periodo cerrado no se mueva
+                    // cuando el proveedor suba de precio.
+                    'costo_unitario' => $producto?->costo_unitario,
                     'subtotal' => $subtotal,
                 ]);
 
-                // Descontar inventario si NO requiere preparación
-                $producto = \App\Models\Producto::find($item['producto_id']);
-                if ($producto && !$producto->requiere_preparacion) {
-                    $inv = Inventario::where('producto_id', $item['producto_id'])->first();
-                    if ($inv) {
-                        if ($inv->stock_actual < $item['cantidad']) {
-                            throw new \Exception("Stock insuficiente para el producto: " . $producto->nombre);
-                        }
-                        $inv->decrement('stock_actual', $item['cantidad']);
-                    }
+                // Los productos de preparación no llevan existencias (stock infinito),
+                // así que salen del kardex pero igual se les congela el costo arriba.
+                if ($producto && $this->costoService->llevaStock($producto)) {
+                    $this->costoService->registrarSalida(
+                        $producto,
+                        (int) $item['cantidad'],
+                        'venta',
+                        'venta_detalle',
+                        $detalle->id,
+                        "Venta directa POS - ID: {$venta->id}"
+                    );
                 }
             }
 
             // 3. Registrar Movimiento de Caja
             MovimientoCaja::create([
                 'caja_id' => $caja->id,
+                'usuario_id' => auth()->id(),
                 'venta_id' => $venta->id,
                 'monto' => $montoTotal,
                 'tipo' => 'ingreso',
                 'descripcion' => "VENTA DIRECTA POS - ID: {$venta->id}",
                 'medio_pago' => $request->medio_pago,
                 'monto_efectivo' => $request->medio_pago === 'mixto'
-                    ? (float)($request->monto_efectivo ?? 0)
+                    ? (float) ($request->monto_efectivo ?? 0)
                     : ($request->medio_pago === 'efectivo' ? $montoTotal : 0),
                 'monto_yape' => $request->medio_pago === 'mixto'
-                    ? (float)($request->monto_yape ?? 0)
+                    ? (float) ($request->monto_yape ?? 0)
                     : ($request->medio_pago === 'yape' ? $montoTotal : 0),
             ]);
 
             return response()->json([
                 'message' => 'Venta realizada con éxito',
-                'venta' => $venta->load('detalles.producto')
+                'venta' => $venta->load('detalles.producto'),
             ]);
         });
     }

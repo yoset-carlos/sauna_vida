@@ -200,7 +200,7 @@ const VisitasFinalizadas = ({ searchTerm = '', columnas = 4 }: VisitasFinalizada
 
             {/* Modal Detalle de Visita */}
             {visitaParaDetalle && ReactDOM.createPortal(
-                <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-emerald-950/80 animate-fade-in" onClick={() => setVisitaParaDetalle(null)}>
+                <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-emerald-950/40 animate-fade-in" onClick={() => setVisitaParaDetalle(null)}>
                     <div className="bg-white rounded-[2rem] w-full max-w-2xl max-h-[85vh] overflow-y-auto custom-scrollbar shadow-2xl animate-slide-up border border-emerald-100" onClick={(e) => e.stopPropagation()}>
                         <div className="bg-emerald-600 p-6 text-white relative rounded-t-[2rem]">
                             <button 
@@ -289,9 +289,9 @@ const VisitasFinalizadas = ({ searchTerm = '', columnas = 4 }: VisitasFinalizada
                 />
             )}
 
-            {/* Modal de ConfirmaciÃ³n de EliminaciÃ³n */}
+            {/* Modal de Confirmación de Eliminación */}
             {idParaEliminar && ReactDOM.createPortal(
-                <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-emerald-950/80 animate-fade-in">
+                <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-emerald-950/40 animate-fade-in">
                     <div className="bg-white rounded-[2.5rem] w-full max-w-md p-8 shadow-2xl animate-scale-in border border-rose-100 flex flex-col items-center text-center">
                         <div className="w-20 h-20 bg-rose-50 rounded-3xl flex items-center justify-center text-rose-500 mb-6 border border-rose-100 shadow-inner">
                             <Trash2 size={40} />

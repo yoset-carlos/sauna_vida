@@ -10,6 +10,7 @@ class Pago extends Model
     use HasFactory;
 
     protected $fillable = [
+        'uuid',
         'cliente_id',
         'caja_id',
         'visita_id',

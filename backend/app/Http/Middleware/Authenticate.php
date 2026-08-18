@@ -8,10 +8,13 @@ use Illuminate\Http\Request;
 class Authenticate extends Middleware
 {
     /**
-     * Get the path the user should be redirected to when they are not authenticated.
+     * Todo el proyecto es una API: no hay vistas Blade y routes/web.php no se usa, asi
+     * que no existe ninguna ruta llamada 'login' a la que redirigir. Devolver esa ruta
+     * para las peticiones sin `Accept: application/json` provocaba un 500
+     * (RouteNotFoundException) con la traza completa, en vez de un 401 limpio.
      */
     protected function redirectTo(Request $request): ?string
     {
-        return $request->expectsJson() ? null : route('login');
+        return null;
     }
 }

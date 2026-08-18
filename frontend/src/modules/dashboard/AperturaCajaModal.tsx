@@ -30,28 +30,28 @@ const AperturaCajaModal = () => {
     };
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#064e3b]/80 animate-fade-in">
-            <div className="bg-white max-w-md w-full p-8 rounded-[2.5rem] border border-sky-100 shadow-2xl animate-slide-up">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-emerald-950/40 animate-fade-in">
+            <div className="bg-white max-w-md w-full p-8 rounded-[2.5rem] border border-emerald-100 shadow-2xl animate-slide-up">
                 <div className="flex flex-col items-center text-center mb-8">
-                    <div className="w-20 h-20 bg-sky-500/20 rounded-3xl flex items-center justify-center text-sky-500 mb-6 border border-sky-500/20 shadow-lg shadow-sky-500/10">
+                    <div className="w-20 h-20 bg-emerald-600/20 rounded-3xl flex items-center justify-center text-emerald-600 mb-6 border border-emerald-600/20 shadow-lg shadow-emerald-600/10">
                         <Landmark size={40} />
                     </div>
-                    <h2 className="text-3xl font-black text-sky-950 mb-2">Apertura de Caja</h2>
-                    <p className="text-sky-400 text-sm leading-relaxed">
+                    <h2 className="text-3xl font-black text-emerald-950 mb-2">Apertura de Caja</h2>
+                    <p className="text-emerald-500 text-sm leading-relaxed">
                         Para comenzar las operaciones de hoy, por favor ingresa el monto inicial disponible en efectivo.
                     </p>
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-6">
                     <div className="relative group">
-                        <span className="absolute left-6 top-1/2 -translate-y-1/2 text-2xl font-bold text-sky-500">S/</span>
+                        <span className="absolute left-6 top-1/2 -translate-y-1/2 text-2xl font-bold text-emerald-600">S/</span>
                         <input
                             type="number"
                             step="0.01"
                             value={monto}
                             onChange={(e) => setMonto(e.target.value)}
                             placeholder="0.00"
-                            className="w-full bg-sky-50 border border-sky-100 rounded-3xl py-6 pl-16 pr-6 text-3xl font-black text-sky-950 placeholder-sky-100 focus:outline-none focus:ring-4 focus:ring-sky-500/20 transition-all"
+                            className="w-full bg-emerald-50 border border-emerald-100 rounded-3xl py-6 pl-16 pr-6 text-3xl font-black text-emerald-950 placeholder-emerald-100 focus:outline-none focus:ring-4 focus:ring-emerald-600/20 transition-all"
                             required
                             autoFocus
                         />
@@ -67,7 +67,7 @@ const AperturaCajaModal = () => {
                     <button
                         type="submit"
                         disabled={loading}
-                        className="w-full bg-sky-500 hover:bg-sky-600 disabled:opacity-50 disabled:hover:bg-sky-500 text-white font-bold py-5 rounded-3xl shadow-xl shadow-sky-500/20 transition-all flex items-center justify-center gap-3 active:scale-[0.98] group"
+                        className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:hover:bg-emerald-600 text-white font-bold py-5 rounded-3xl shadow-xl shadow-emerald-600/20 transition-all flex items-center justify-center gap-3 active:scale-[0.98] group"
                     >
                         {loading ? (
                             <Loader2 className="animate-spin" />
@@ -80,8 +80,8 @@ const AperturaCajaModal = () => {
                     </button>
                 </form>
 
-                <p className="text-center mt-8 text-xs text-sky-200 uppercase tracking-widest font-black">
-                    Sauna Vida y Salud â€¢ Sistema de GestiÃ³n
+                <p className="text-center mt-8 text-xs text-emerald-200 uppercase tracking-widest font-black">
+                    Sauna Vida y Salud • Sistema de Gestión
                 </p>
             </div>
         </div>

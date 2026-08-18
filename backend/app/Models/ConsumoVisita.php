@@ -17,6 +17,8 @@ class ConsumoVisita extends Model
         'servicio_id',
         'cantidad',
         'precio_unitario',
+        // Costo congelado al cargarlo a la cuenta, igual que en VentaDetalle.
+        'costo_unitario',
         'subtotal',
         'descripcion',
         'estado',

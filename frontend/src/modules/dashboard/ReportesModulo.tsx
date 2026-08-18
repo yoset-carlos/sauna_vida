@@ -11,6 +11,8 @@ import {
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import InventoryDetailedReport from './InventoryDetailedReport';
+import GananciasPanel from './reportes/GananciasPanel';
+import { useAuth } from '../../context/AuthContext';
 
 interface ReportData {
     caja_info: { 
@@ -91,7 +93,13 @@ const ReportesModulo = () => {
     const [loading, setLoading] = useState(true);
     const [periodo, setPeriodo] = useState<'SESIÓN' | 'HOY' | 'AYER' | 'ESTA SEMANA' | 'MES' | 'PERSONALIZADO'>('SESIÓN');
     const [showDetailedReport, setShowDetailedReport] = useState(false);
-    
+
+    // Ganancias: solo el administrador, y el backend responde 403 al resto.
+    const { user } = useAuth();
+    const esAdmin = (user as any)?.rol === 'Administrador' || (user as any)?.rol === 'Admin';
+    const [verGanancias, setVerGanancias] = useState(false);
+    const [rangoActivo, setRangoActivo] = useState<{ desde: string; hasta: string } | null>(null);
+
     // Audit modals state
     const [showAuditModal, setShowAuditModal] = useState(false);
     const [showExpensesModal, setShowExpensesModal] = useState(false);
@@ -151,6 +159,10 @@ const ReportesModulo = () => {
                 startDate = formatDateLocal(start);
                 endDate = formatDateLocal(end);
             }
+
+            // El rango se guarda para que el panel de ganancias consulte exactamente el
+            // mismo periodo que el resto de la pantalla, sin recalcularlo por su cuenta.
+            setRangoActivo({ desde: startDate, hasta: endDate });
 
             const boxUrl = periodo === 'SESIÓN' ? '/reportes/sesion' : `/reporte/rango?desde=${startDate}&hasta=${endDate}`;
             const boxRes = await api.get(boxUrl);
@@ -550,8 +562,81 @@ const ReportesModulo = () => {
         doc.save(`Reporte_${label.replace(/\s/g,'_')}.pdf`);
     };
 
+    /**
+     * Export del detalle de almacen. El boton existia desde el principio pero recibia una
+     * funcion vacia, asi que no hacia nada al pulsarlo.
+     */
+    const exportarAlmacenPDF = () => {
+        if (!inventoryData) return;
+
+        const doc = new jsPDF({ unit: 'mm', format: 'a4' }) as any;
+        const M = 14;
+        const fmt = (n: number) => `S/ ${Number(n || 0).toFixed(2)}`;
+
+        doc.setFillColor(6, 78, 59);
+        doc.rect(0, 0, 210, 26, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(15); doc.setFont('helvetica', 'bold');
+        doc.text('REPORTE DE ALMACEN', M, 12);
+        doc.setFontSize(8); doc.setFont('helvetica', 'normal');
+        doc.text(`Periodo: ${getPeriodoLabel()}`, M, 19);
+
+        doc.setTextColor(40, 40, 40);
+        let y = 34;
+
+        autoTable(doc, {
+            startY: y,
+            head: [['Producto', 'Vendidos', 'Ingresos', 'Costo', 'Ganancia']],
+            body: (inventoryData.top_sellers || []).map((p: any) => [
+                p.producto,
+                `${p.vendidos} ud.`,
+                fmt(p.ingresos),
+                p.sin_costo && !p.costo ? 'Sin costo' : fmt(p.costo),
+                p.margen,
+            ]),
+            theme: 'striped',
+            headStyles: { fillColor: [16, 185, 129] as [number, number, number] },
+            columnStyles: { 1: { halign: 'center' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } },
+            styles: { fontSize: 8 },
+        });
+        y = doc.lastAutoTable.finalY + 8;
+
+        if ((inventoryData.bajas || []).length > 0) {
+            autoTable(doc, {
+                startY: y,
+                head: [['Fecha', 'Producto', 'Motivo', 'Cant.', 'Costo', 'Registro']],
+                body: inventoryData.bajas.map((b: any) => [
+                    b.fecha, b.producto, b.motivo, b.cant, fmt(b.costo), b.registro,
+                ]),
+                foot: [['', '', '', 'TOTAL', fmt(inventoryData.total_perdida || 0), '']],
+                theme: 'striped',
+                headStyles: { fillColor: [200, 50, 50] as [number, number, number] },
+                footStyles: { fontStyle: 'bold', textColor: [180, 50, 50] as [number, number, number] },
+                columnStyles: { 3: { halign: 'center' }, 4: { halign: 'right' } },
+                styles: { fontSize: 8 },
+            });
+            y = doc.lastAutoTable.finalY + 8;
+        }
+
+        if (y > 230) { doc.addPage(); y = 20; }
+
+        autoTable(doc, {
+            startY: y,
+            head: [['Producto', 'Stock actual', 'Minimo', 'Estado']],
+            body: (inventoryData.stock_status || []).map((s: any) => [s.producto, s.actual, s.minimo, s.status]),
+            theme: 'striped',
+            headStyles: { fillColor: [14, 165, 233] as [number, number, number] },
+            columnStyles: { 1: { halign: 'center' }, 2: { halign: 'center' }, 3: { halign: 'center' } },
+            styles: { fontSize: 8 },
+        });
+
+        doc.setFontSize(7); doc.setTextColor(150, 150, 150);
+        doc.text(`Generado: ${new Date().toLocaleString('es-PE')}`, M, doc.lastAutoTable.finalY + 6);
+        doc.save('Reporte_Almacen.pdf');
+    };
+
     if (showDetailedReport && inventoryData) {
-        return <InventoryDetailedReport data={inventoryData} onBack={() => setShowDetailedReport(false)} exportToPDF={() => {}} />;
+        return <InventoryDetailedReport data={inventoryData} onBack={() => setShowDetailedReport(false)} exportToPDF={exportarAlmacenPDF} />;
     }
 
     if (loading) {
@@ -598,16 +683,16 @@ const ReportesModulo = () => {
 
             {/* Print Options Modal */}
             {showPrintOptions && (
-                <div className="fixed inset-0 z-[600] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className="fixed inset-0 z-[600] bg-emerald-950/40 flex items-center justify-center p-4">
                     <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-sm overflow-hidden">
-                        <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-slate-50/50">
+                        <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
                             <div className="flex items-center gap-3">
                                 <div className="w-9 h-9 rounded-xl bg-sky-50 flex items-center justify-center border border-sky-100">
                                     {printAction === 'print80' ? <Printer size={16} className="text-sky-600" /> : <FileText size={16} className="text-sky-600" />}
                                 </div>
                                 <div>
-                                    <p className="text-sm font-black text-slate-800">{printAction === 'print80' ? 'Imprimir 80mm' : 'Exportar PDF A4'}</p>
-                                    <p className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">Selecciona las secciones a incluir</p>
+                                    <p className="text-sm font-black text-gray-800">{printAction === 'print80' ? 'Imprimir 80mm' : 'Exportar PDF A4'}</p>
+                                    <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">Selecciona las secciones a incluir</p>
                                 </div>
                             </div>
                             <button onClick={() => setShowPrintOptions(false)} className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center transition-all">
@@ -658,8 +743,8 @@ const ReportesModulo = () => {
             <div className="flex flex-col gap-4 bg-white p-6 rounded-[2rem] border border-gray-100 shadow-sm">
                 <div className="flex flex-col lg:flex-row items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl font-black text-slate-800 tracking-tight">Dashboard Estadístico</h1>
-                        <p className="text-sm font-medium text-slate-500">Métricas y rendimiento financiero en tiempo real</p>
+                        <h1 className="text-2xl font-black text-gray-800 tracking-tight">Dashboard Estadístico</h1>
+                        <p className="text-sm font-medium text-gray-500">Métricas y rendimiento financiero en tiempo real</p>
                     </div>
                     
                     <div className="flex flex-wrap items-center gap-2">
@@ -676,7 +761,7 @@ const ReportesModulo = () => {
                         <div className="w-px h-8 bg-gray-200 mx-2"></div>
                         <button
                             onClick={() => openPrintOptions('print80')}
-                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white transition-all active:scale-95 text-[10px] font-black uppercase tracking-wide shadow-sm"
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gray-800 hover:bg-gray-900 text-white transition-all active:scale-95 text-[10px] font-black uppercase tracking-wide shadow-sm"
                             title="Imprimir 80mm"
                         >
                             <Printer size={14} /> 80mm
@@ -691,6 +776,19 @@ const ReportesModulo = () => {
                         <button onClick={() => setShowDetailedReport(true)} className="p-2.5 rounded-xl bg-amber-50 text-amber-600 hover:bg-amber-100 transition-colors border border-amber-100" title="Detalle Inventario">
                             <ShoppingBag size={18} />
                         </button>
+                        {esAdmin && (
+                            <button
+                                onClick={() => setVerGanancias(!verGanancias)}
+                                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl transition-all active:scale-95 text-[10px] font-black uppercase tracking-wide shadow-sm border ${
+                                    verGanancias
+                                        ? 'bg-emerald-600 text-white border-emerald-600'
+                                        : 'bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-100'
+                                }`}
+                                title="Ver cuánto se está ganando de verdad"
+                            >
+                                <TrendingUp size={14} /> Ganancias
+                            </button>
+                        )}
                     </div>
                 </div>
 
@@ -753,6 +851,12 @@ const ReportesModulo = () => {
                 )}
             </div>
 
+            {/* Ganancias del periodo. Va arriba de todo cuando se activa: es la pregunta
+                que el dueno abre a responder, y el resto del reporte queda debajo. */}
+            {verGanancias && esAdmin && rangoActivo && (
+                <GananciasPanel desde={rangoActivo.desde} hasta={rangoActivo.hasta} />
+            )}
+
             {/* KPIs Principales */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
                 <div className="bg-white p-6 rounded-[2rem] border border-gray-100 shadow-sm">
@@ -760,7 +864,7 @@ const ReportesModulo = () => {
                         <div className="w-12 h-12 bg-sky-50 text-sky-500 rounded-2xl flex items-center justify-center border border-sky-100"><TrendingUp size={24} /></div>
                         <div>
                             <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Ingresos Totales</p>
-                            <p className="text-2xl font-black text-slate-800 tracking-tighter">S/ {(data.ventas_total || 0).toFixed(2)}</p>
+                            <p className="text-2xl font-black text-gray-800 tracking-tighter">S/ {(data.ventas_total || 0).toFixed(2)}</p>
                         </div>
                     </div>
                 </div>
@@ -769,7 +873,7 @@ const ReportesModulo = () => {
                         <div className="w-12 h-12 bg-rose-50 text-rose-500 rounded-2xl flex items-center justify-center border border-rose-100"><TrendingDown size={24} /></div>
                         <div>
                             <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Egresos / Gastos</p>
-                            <p className="text-2xl font-black text-slate-800 tracking-tighter">S/ {(data.egresos_total || 0).toFixed(2)}</p>
+                            <p className="text-2xl font-black text-gray-800 tracking-tighter">S/ {(data.egresos_total || 0).toFixed(2)}</p>
                         </div>
                     </div>
                 </div>
@@ -778,16 +882,16 @@ const ReportesModulo = () => {
                         <div className="w-12 h-12 bg-emerald-50 text-emerald-500 rounded-2xl flex items-center justify-center border border-emerald-100"><DollarSign size={24} /></div>
                         <div>
                             <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Balance Neto</p>
-                            <p className="text-2xl font-black text-slate-800 tracking-tighter">S/ {(data.balance_actual || 0).toFixed(2)}</p>
+                            <p className="text-2xl font-black text-gray-800 tracking-tighter">S/ {(data.balance_actual || 0).toFixed(2)}</p>
                         </div>
                     </div>
                 </div>
                 <div className="bg-white p-6 rounded-[2rem] border border-gray-100 shadow-sm">
                     <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 bg-indigo-50 text-indigo-500 rounded-2xl flex items-center justify-center border border-indigo-100"><Users size={24} /></div>
+                        <div className="w-12 h-12 bg-violet-50 text-violet-500 rounded-2xl flex items-center justify-center border border-violet-100"><Users size={24} /></div>
                         <div>
                             <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Visitas Totales</p>
-                            <p className="text-2xl font-black text-slate-800 tracking-tighter">{data.visitas_resumen?.total_visitas || 0}</p>
+                            <p className="text-2xl font-black text-gray-800 tracking-tighter">{data.visitas_resumen?.total_visitas || 0}</p>
                         </div>
                     </div>
                 </div>
@@ -799,7 +903,7 @@ const ReportesModulo = () => {
                 {/* Gráfico de Líneas: Tops */}
                 {/* Gráfico de Evolución de Ganancias */}
                 <div className="lg:col-span-2 bg-white p-6 rounded-[2.5rem] border border-gray-100 shadow-sm">
-                    <h3 className="text-sm font-black text-slate-700 mb-6 flex items-center gap-2 uppercase tracking-wide">
+                    <h3 className="text-sm font-black text-gray-700 mb-6 flex items-center gap-2 uppercase tracking-wide">
                         <TrendingUp size={18} className="text-emerald-500" />
                         Evolución de Ganancias (Rendimiento Neto)
                     </h3>
@@ -826,7 +930,7 @@ const ReportesModulo = () => {
 
                 {/* Gráfico Circular: Medios de Pago */}
                 <div className="bg-white p-6 rounded-[2.5rem] border border-gray-100 shadow-sm flex flex-col">
-                    <h3 className="text-sm font-black text-slate-700 mb-2 flex items-center gap-2 uppercase tracking-wide">
+                    <h3 className="text-sm font-black text-gray-700 mb-2 flex items-center gap-2 uppercase tracking-wide">
                         <PieChartIcon size={18} className="text-emerald-500" />
                         Distribución de Pagos
                     </h3>
@@ -856,7 +960,7 @@ const ReportesModulo = () => {
 
             {/* Ranking de Productos Más Vendidos */}
             <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm">
-                <h3 className="text-sm font-black text-slate-700 mb-6 flex items-center gap-2 uppercase tracking-wide">
+                <h3 className="text-sm font-black text-gray-700 mb-6 flex items-center gap-2 uppercase tracking-wide">
                     <ShoppingBag size={18} className="text-sky-500" />
                     Top de Productos Más Demandados (Estilo Sauna Tropical)
                 </h3>
@@ -867,7 +971,7 @@ const ReportesModulo = () => {
                             return (
                                 <div key={idx} className="space-y-2">
                                     <div className="flex justify-between items-center text-xs font-black">
-                                        <span className="text-slate-700 uppercase tracking-tight">{c.name}</span>
+                                        <span className="text-gray-700 uppercase tracking-tight">{c.name}</span>
                                         <span className="text-emerald-600 font-mono">{c.Cantidad} unidades</span>
                                     </div>
                                     <div className="w-full h-3 bg-emerald-50 rounded-full overflow-hidden border border-emerald-100/30">
@@ -895,12 +999,12 @@ const ReportesModulo = () => {
 
             {/* Cuadro Diario de Caja / Turnos (Boceto PDF) */}
             <div className="bg-white rounded-[2.5rem] border border-gray-100 shadow-sm overflow-hidden flex flex-col">
-                <div className="p-6 border-b border-gray-100 bg-slate-50/50 flex items-center justify-between">
-                    <h3 className="text-sm font-black text-slate-700 flex items-center gap-2 uppercase tracking-wide">
+                <div className="p-6 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between">
+                    <h3 className="text-sm font-black text-gray-700 flex items-center gap-2 uppercase tracking-wide">
                         <Activity size={16} className="text-sky-500" />
                         {data.desglose_auditoria?.tipo === 'turnos' ? 'Auditoría de Turnos de Caja' : 'Cuadro Diario de Caja'}
                     </h3>
-                    <span className="text-xs font-black uppercase tracking-wider text-slate-400">Periodo actual: {periodo}</span>
+                    <span className="text-xs font-black uppercase tracking-wider text-gray-400">Periodo actual: {periodo}</span>
                 </div>
                 <div className="p-6 overflow-x-auto">
                     {data.desglose_auditoria?.datos && data.desglose_auditoria.datos.length > 0 ? (
@@ -920,9 +1024,9 @@ const ReportesModulo = () => {
                                             <th className="pb-4 text-center">Estado</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-gray-50 text-sm font-bold text-slate-700">
+                                    <tbody className="divide-y divide-gray-50 text-sm font-bold text-gray-700">
                                         {data.desglose_auditoria.datos.map((t: any) => (
-                                            <tr key={t.id} className="hover:bg-slate-50/50">
+                                            <tr key={t.id} className="hover:bg-gray-50/50">
                                                 <td className="py-4 text-sky-600 font-mono">#{t.id}</td>
                                                 <td className="py-4">{t.cajero}</td>
                                                 <td className="py-4 text-xs font-semibold text-gray-500">
@@ -961,14 +1065,14 @@ const ReportesModulo = () => {
                                             <th className="pb-4 text-center">Acciones</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-gray-50 text-sm font-bold text-slate-700">
+                                    <tbody className="divide-y divide-gray-50 text-sm font-bold text-gray-700">
                                         {completeDatos.map((d: any) => (
-                                            <tr key={d.fecha} className="hover:bg-slate-50/50">
-                                                <td className="py-4 text-slate-800">{new Date(d.fecha + 'T00:00:00').toLocaleDateString([], {weekday: 'short', day: '2-digit', month: 'short'})}</td>
+                                            <tr key={d.fecha} className="hover:bg-gray-50/50">
+                                                <td className="py-4 text-gray-800">{new Date(d.fecha + 'T00:00:00').toLocaleDateString([], {weekday: 'short', day: '2-digit', month: 'short'})}</td>
                                                 <td className="py-4 text-right text-emerald-600 font-mono">+S/ {d.efectivo.toFixed(2)}</td>
                                                 <td className="py-4 text-right text-violet-600 font-mono">+S/ {d.yape.toFixed(2)}</td>
                                                 <td className="py-4 text-right text-rose-500 font-mono">-S/ {d.gastos.toFixed(2)}</td>
-                                                <td className="py-4 text-right text-slate-900 font-black font-mono">S/ {d.neto.toFixed(2)}</td>
+                                                <td className="py-4 text-right text-gray-900 font-black font-mono">S/ {d.neto.toFixed(2)}</td>
                                                 <td className="py-4 text-center">
                                                     <button
                                                         onClick={() => {
@@ -1006,7 +1110,7 @@ const ReportesModulo = () => {
                 {/* Ingresos Recientes */}
                 <div className="bg-white rounded-[2rem] border border-gray-100 shadow-sm overflow-hidden flex flex-col">
                     <div className="p-6 border-b border-gray-100 bg-gray-50/50">
-                        <h3 className="text-sm font-black text-slate-700 flex items-center gap-2 uppercase tracking-wide">
+                        <h3 className="text-sm font-black text-gray-700 flex items-center gap-2 uppercase tracking-wide">
                             <TrendingUp size={16} className="text-emerald-500" />
                             Últimos Ingresos Registrados
                         </h3>
@@ -1021,7 +1125,7 @@ const ReportesModulo = () => {
                                     data.pagos_dia.map((p, i) => (
                                         <tr key={i} className="hover:bg-gray-50 transition-colors">
                                             <td className="px-5 py-3.5 text-xs font-bold text-gray-400 tabular-nums">{p.hora}</td>
-                                            <td className="px-5 py-3.5 text-sm font-bold text-slate-700">{p.cliente || 'Ticket Libre'}</td>
+                                            <td className="px-5 py-3.5 text-sm font-bold text-gray-700">{p.cliente || 'Ticket Libre'}</td>
                                             <td className="px-5 py-3.5"><span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg ${p.metodo === 'efectivo' ? 'bg-emerald-50 text-emerald-600' : p.metodo === 'yape' ? 'bg-violet-50 text-violet-600' : 'bg-amber-50 text-amber-600'}`}>{p.metodo}</span></td>
                                             <td className="px-5 py-3.5 font-black text-emerald-600 text-right tabular-nums">+S/ {p.monto.toFixed(2)}</td>
                                         </tr>
@@ -1037,7 +1141,7 @@ const ReportesModulo = () => {
                 {/* Egresos Recientes */}
                 <div className="bg-white rounded-[2rem] border border-gray-100 shadow-sm overflow-hidden flex flex-col">
                     <div className="p-6 border-b border-gray-100 bg-gray-50/50">
-                        <h3 className="text-sm font-black text-slate-700 flex items-center gap-2 uppercase tracking-wide">
+                        <h3 className="text-sm font-black text-gray-700 flex items-center gap-2 uppercase tracking-wide">
                             <TrendingDown size={16} className="text-rose-500" />
                             Últimos Flujos de Salida
                         </h3>
@@ -1052,7 +1156,7 @@ const ReportesModulo = () => {
                                     data.egresos_detalle.slice(0, 10).map((e, i) => (
                                         <tr key={i} className="hover:bg-gray-50 transition-colors">
                                             <td className="px-6 py-4 text-xs font-bold text-gray-400">{new Date(e.created_at).toLocaleDateString([], {day:'2-digit', month:'2-digit'})}</td>
-                                            <td className="px-6 py-4 text-sm font-bold text-slate-700">{e.descripcion}</td>
+                                            <td className="px-6 py-4 text-sm font-bold text-gray-700">{e.descripcion}</td>
                                             <td className="px-6 py-4 font-black text-rose-500 text-right">S/ {parseFloat(e.monto.toString()).toFixed(2)}</td>
                                         </tr>
                                     ))
@@ -1068,15 +1172,15 @@ const ReportesModulo = () => {
 
             {/* Modal de Auditoría */}
             {showAuditModal && (
-                <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+                <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-emerald-950/40 animate-fade-in">
                     <div className="bg-white rounded-[2.5rem] border border-gray-100 shadow-2xl w-full max-w-5xl max-h-[85vh] overflow-hidden flex flex-col">
-                        <div className="px-8 py-6 border-b border-gray-100 flex items-center justify-between bg-slate-50/50">
+                        <div className="px-8 py-6 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
                             <div className="flex items-center gap-3">
                                 <div className="w-10 h-10 rounded-xl bg-sky-50 flex items-center justify-center text-sky-500 border border-sky-100">
                                     <Activity size={20} />
                                 </div>
                                 <div>
-                                    <h3 className="text-lg font-black text-slate-800 tracking-tight">
+                                    <h3 className="text-lg font-black text-gray-800 tracking-tight">
                                         {data.desglose_auditoria?.tipo === 'turnos' ? 'Auditoría de Turnos de Caja' : 'Cuadro Diario de Caja'}
                                     </h3>
                                     <p className="text-xs text-gray-500 font-medium">Periodo: {periodo} ({data.desglose_auditoria?.tipo === 'turnos' ? data.desglose_auditoria?.datos.length : completeDatos.length} registros)</p>
@@ -1108,9 +1212,9 @@ const ReportesModulo = () => {
                                                     <th className="pb-4 text-center">Estado</th>
                                                 </tr>
                                             </thead>
-                                            <tbody className="divide-y divide-gray-50 text-sm font-bold text-slate-700">
+                                            <tbody className="divide-y divide-gray-50 text-sm font-bold text-gray-700">
                                                 {data.desglose_auditoria.datos.map((t: any) => (
-                                                    <tr key={t.id} className="hover:bg-slate-50/50">
+                                                    <tr key={t.id} className="hover:bg-gray-50/50">
                                                         <td className="py-4 text-sky-600 font-mono">#{t.id}</td>
                                                         <td className="py-4">{t.cajero}</td>
                                                         <td className="py-4 text-xs font-semibold text-gray-500">
@@ -1149,14 +1253,14 @@ const ReportesModulo = () => {
                                                     <th className="pb-4 text-center">Acciones</th>
                                                 </tr>
                                             </thead>
-                                            <tbody className="divide-y divide-gray-50 text-sm font-bold text-slate-700">
+                                            <tbody className="divide-y divide-gray-50 text-sm font-bold text-gray-700">
                                                 {completeDatos.map((d: any) => (
-                                                    <tr key={d.fecha} className="hover:bg-slate-50/50">
-                                                        <td className="py-4 text-slate-800">{new Date(d.fecha + 'T00:00:00').toLocaleDateString([], {weekday: 'short', day: '2-digit', month: 'short'})}</td>
+                                                    <tr key={d.fecha} className="hover:bg-gray-50/50">
+                                                        <td className="py-4 text-gray-800">{new Date(d.fecha + 'T00:00:00').toLocaleDateString([], {weekday: 'short', day: '2-digit', month: 'short'})}</td>
                                                         <td className="py-4 text-right text-emerald-600 font-mono">+S/ {d.efectivo.toFixed(2)}</td>
                                                         <td className="py-4 text-right text-violet-600 font-mono">+S/ {d.yape.toFixed(2)}</td>
                                                         <td className="py-4 text-right text-rose-500 font-mono">-S/ {d.gastos.toFixed(2)}</td>
-                                                        <td className="py-4 text-right text-slate-900 font-black font-mono">S/ {d.neto.toFixed(2)}</td>
+                                                        <td className="py-4 text-right text-gray-900 font-black font-mono">S/ {d.neto.toFixed(2)}</td>
                                                         <td className="py-4 text-center">
                                                             <button
                                                                 onClick={() => {
@@ -1192,7 +1296,7 @@ const ReportesModulo = () => {
 
             {/* Modal Secundario: Detalle de Gastos por Día */}
             {showExpensesModal && (
-                <div className="fixed inset-0 z-[500] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+                <div className="fixed inset-0 z-[500] flex items-center justify-center p-4 bg-emerald-950/40 animate-fade-in">
                     <div className="bg-white rounded-[2rem] border border-gray-100 shadow-2xl w-full max-w-lg overflow-hidden flex flex-col">
                         <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-rose-50/50">
                             <h4 className="text-base font-black text-rose-950 uppercase tracking-wider flex items-center gap-2">
@@ -1212,8 +1316,8 @@ const ReportesModulo = () => {
                                     {selectedDayExpenses.map((e, idx) => (
                                         <div key={idx} className="p-4 rounded-2xl bg-rose-50/30 border border-rose-100/50 flex justify-between items-center">
                                             <div>
-                                                <p className="text-sm font-bold text-slate-800">{e.descripcion}</p>
-                                                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                                <p className="text-sm font-bold text-gray-800">{e.descripcion}</p>
+                                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
                                                     Hora: {new Date(e.created_at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
                                                 </span>
                                             </div>

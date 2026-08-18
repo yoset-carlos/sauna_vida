@@ -29,7 +29,7 @@ const BuscadorLlaveModal = ({ onClose }: BuscadorLlaveModalProps) => {
     };
 
     return (
-        <div className="fixed inset-0 z-[250] flex items-center justify-center p-4 bg-[#064e3b]/80 animate-fade-in overflow-y-auto">
+        <div className="fixed inset-0 z-[250] flex items-center justify-center p-4 bg-emerald-950/40 animate-fade-in overflow-y-auto">
             <div className="bg-white max-w-xl w-full rounded-[2.5rem] shadow-2xl relative my-auto border border-emerald-100 overflow-hidden">
                 {/* Header */}
                 <div className="p-8 border-b border-emerald-100 flex justify-between items-center bg-emerald-50">

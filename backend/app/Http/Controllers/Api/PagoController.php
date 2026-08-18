@@ -31,7 +31,23 @@ class PagoController extends Controller
             'monto_efectivo' => 'required_if:medio_pago,mixto|nullable|numeric|min:0',
             'monto_yape' => 'required_if:medio_pago,mixto|nullable|numeric|min:0',
             'visita_id' => 'nullable|exists:visitas,id',
+            'uuid' => 'nullable|uuid',
         ]);
+
+        // Idempotencia: la cola offline reenvia el pago con el mismo uuid hasta recibir
+        // respuesta. Si la peticion anterior si llego (y solo se perdio la respuesta), el
+        // pago ya existe: devolverlo en vez de crear otro. Sin esto, cada reintento suma
+        // un MovimientoCaja mas y el arqueo cierra con sobrante.
+        if ($request->filled('uuid')) {
+            $existente = Pago::where('uuid', $request->uuid)->first();
+            if ($existente) {
+                return response()->json([
+                    'message' => 'El pago ya estaba registrado',
+                    'pago' => $existente,
+                    'duplicado' => true,
+                ]);
+            }
+        }
 
         if ($request->medio_pago === 'mixto') {
             $suma = (float)$request->monto_efectivo + (float)$request->monto_yape;
@@ -45,8 +61,36 @@ class PagoController extends Controller
             return response()->json(['message' => 'Debe abrir caja para procesar pagos'], 400);
         }
 
+        try {
+            return $this->registrarPago($request, $caja);
+        } catch (\Illuminate\Database\QueryException $e) {
+            // Dos terminales reenviando la misma cola a la vez pueden pasar juntas el
+            // chequeo de arriba; el indice unico es el que decide. El perdedor devuelve
+            // el pago que gano, no un 500.
+            $existente = $request->filled('uuid')
+                ? Pago::where('uuid', $request->uuid)->first()
+                : null;
+
+            if (! $existente) {
+                throw $e;
+            }
+
+            return response()->json([
+                'message' => 'El pago ya estaba registrado',
+                'pago' => $existente,
+                'duplicado' => true,
+            ]);
+        }
+    }
+
+    /**
+     * Crea el pago y sus movimientos de caja dentro de una transaccion.
+     */
+    private function registrarPago(Request $request, $caja)
+    {
         return DB::transaction(function () use ($request, $caja) {
             $pago = Pago::create([
+                'uuid' => $request->uuid,
                 'cliente_id' => $request->cliente_id,
                 'caja_id' => $caja->id,
                 'visita_id' => $request->visita_id,
@@ -94,6 +138,9 @@ class PagoController extends Controller
     {
         MovimientoCaja::create([
             'caja_id' => $cajaId,
+            // Quien cobró. Sin esto el feed de caja atribuía el movimiento al dueño del
+            // turno, que no tiene por qué ser quien atendió.
+            'usuario_id' => auth()->id(),
             'pago_id' => $pagoId,
             'monto' => $monto,
             'tipo' => 'ingreso',

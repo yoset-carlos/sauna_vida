@@ -19,8 +19,9 @@ class HistorialPrecio extends Model
         'user_id',
     ];
 
+    /** withTrashed: conserva el nombre de quien cambió el precio aunque se le dé de baja. */
     public function user()
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class)->withTrashed();
     }
 }

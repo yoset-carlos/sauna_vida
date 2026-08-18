@@ -150,7 +150,7 @@ const ComandaTicket = ({ items, itemNombre, cantidad, clienteNombre, llaves, tot
     };
 
     return ReactDOM.createPortal(
-        <div id="comanda-overlay" className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-[#064e3b]/80 animate-fade-in">
+        <div id="comanda-overlay" className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-emerald-950/40 animate-fade-in">
             <div className="max-w-sm w-full flex flex-col gap-5 animate-slide-up">
 
                 {/* Botones - Solo visibles en pantalla */}
@@ -158,47 +158,47 @@ const ComandaTicket = ({ items, itemNombre, cantidad, clienteNombre, llaves, tot
                     <button onClick={onClose} className="p-3 bg-white/10 hover:bg-white/30 rounded-2xl text-white transition-all active:scale-90">
                         <X size={22} />
                     </button>
-                    <button onClick={handlePrint} className="flex items-center gap-3 px-8 py-4 bg-[#00C49A] hover:bg-[#00A880] text-white rounded-2xl font-black text-sm uppercase tracking-widest shadow-xl shadow-[#00C49A]/30 transition-all active:scale-95">
+                    <button onClick={handlePrint} className="flex items-center gap-3 px-8 py-4 bg-[#059669] hover:bg-[#047857] text-white rounded-2xl font-black text-sm uppercase tracking-widest shadow-xl shadow-[#059669]/30 transition-all active:scale-95">
                         <Printer size={20} />
                         Imprimir Comanda
                     </button>
                 </div>
 
                 {/* Vista Previa del Ticket de Comanda en Pantalla */}
-                <div className="bg-white text-slate-900 p-6 rounded-sm shadow-2xl relative overflow-hidden font-mono border-t-4 border-[#00C49A] mx-auto w-full max-w-[300px]">
+                <div className="bg-white text-gray-900 p-6 rounded-sm shadow-2xl relative overflow-hidden font-mono border-t-4 border-[#059669] mx-auto w-full max-w-[300px]">
 
-                    <div className="absolute top-0 right-0 bg-yellow-400 text-yellow-900 text-[8px] font-black uppercase tracking-widest px-2 py-1 rounded-bl-lg">
+                    <div className="absolute top-0 right-0 bg-amber-400 text-amber-900 text-[8px] font-black uppercase tracking-widest px-2 py-1 rounded-bl-lg">
                         Vista Previa
                     </div>
 
                     {/* Encabezado */}
-                    <div className="text-center border-b-[2px] border-dashed border-slate-400 pb-5 mb-5">
-                        <p className="text-3xl font-black tracking-tighter uppercase leading-none mb-1 text-slate-900">⭐ COMANDA ⭐</p>
-                        <p className="text-sm font-black text-slate-500 uppercase tracking-widest">Preparación de Barra</p>
+                    <div className="text-center border-b-[2px] border-dashed border-gray-400 pb-5 mb-5">
+                        <p className="text-3xl font-black tracking-tighter uppercase leading-none mb-1 text-gray-900">⭐ COMANDA ⭐</p>
+                        <p className="text-sm font-black text-gray-500 uppercase tracking-widest">Preparación de Barra</p>
                     </div>
 
                     {/* Info del Cliente */}
-                    <div className="border-b-[2px] border-dashed border-slate-300 pb-5 mb-5 space-y-3">
-                        <div className="flex justify-between items-center text-slate-900">
-                            <span className="text-sm font-black text-slate-500 uppercase">Llave:</span>
-                            <span className="text-3xl font-black">{llaves} <span className="text-base font-bold text-slate-500">({totalPersonas} pers.)</span></span>
+                    <div className="border-b-[2px] border-dashed border-gray-300 pb-5 mb-5 space-y-3">
+                        <div className="flex justify-between items-center text-gray-900">
+                            <span className="text-sm font-black text-gray-500 uppercase">Llave:</span>
+                            <span className="text-3xl font-black">{llaves} <span className="text-base font-bold text-gray-500">({totalPersonas} pers.)</span></span>
                         </div>
-                        <div className="flex justify-between items-center text-slate-900">
-                            <span className="text-sm font-black text-slate-500 uppercase">Cliente:</span>
+                        <div className="flex justify-between items-center text-gray-900">
+                            <span className="text-sm font-black text-gray-500 uppercase">Cliente:</span>
                             <span className="text-lg font-black uppercase">{clienteNombre}</span>
                         </div>
-                        <div className="flex justify-between items-center text-slate-900">
-                            <span className="text-sm font-black text-slate-500 uppercase">Hora:</span>
+                        <div className="flex justify-between items-center text-gray-900">
+                            <span className="text-sm font-black text-gray-500 uppercase">Hora:</span>
                             <span className="text-base font-black">{hora}</span>
                         </div>
                     </div>
 
                     {/* El Pedido - GRANDE Y CLARO */}
-                    <div className="bg-slate-50 rounded-lg p-5 text-left border-2 border-slate-200 mb-4 text-slate-900">
+                    <div className="bg-gray-50 rounded-lg p-5 text-left border-2 border-gray-200 mb-4 text-gray-900">
                         {items && items.length > 0 ? (
                             <div className="flex flex-col gap-3">
                                 {items.map((item, idx) => (
-                                    <div key={idx} className="flex items-start border-b-[2px] border-dashed border-slate-300 pb-4 last:border-0 last:pb-0">
+                                    <div key={idx} className="flex items-start border-b-[2px] border-dashed border-gray-300 pb-4 last:border-0 last:pb-0">
                                         <span className="text-4xl font-black mr-5 uppercase tracking-tighter min-w-[55px] text-left leading-none">{item.cantidad}</span>
                                         <span className="text-2xl font-black uppercase leading-tight pt-1">{item.nombre}</span>
                                     </div>
@@ -219,12 +219,12 @@ const ComandaTicket = ({ items, itemNombre, cantidad, clienteNombre, llaves, tot
                     </div>
 
                     {/* Footer */}
-                    <div className="text-center pt-3 border-t-[2px] border-dashed border-slate-300">
-                        <p className="text-sm font-black text-slate-500 uppercase tracking-[0.3em]">Sauna Vida y Salud</p>
+                    <div className="text-center pt-3 border-t-[2px] border-dashed border-gray-300">
+                        <p className="text-sm font-black text-gray-500 uppercase tracking-[0.3em]">Sauna Vida y Salud</p>
                     </div>
 
                     {/* Efecto decorativo zigzag */}
-                    <div className="absolute bottom-0 left-0 right-0 h-2 bg-slate-50" style={{ clipPath: 'polygon(0% 0%, 2% 100%, 4% 0%, 6% 100%, 8% 0%, 10% 100%, 12% 0%, 14% 100%, 16% 0%, 18% 100%, 20% 0%, 22% 100%, 24% 0%, 26% 100%, 28% 0%, 30% 100%, 32% 0%, 34% 100%, 36% 0%, 38% 100%, 40% 0%, 42% 100%, 44% 0%, 46% 100%, 48% 0%, 50% 100%, 52% 0%, 54% 100%, 56% 0%, 58% 100%, 60% 0%, 62% 100%, 64% 0%, 66% 100%, 68% 0%, 70% 100%, 72% 0%, 74% 100%, 76% 0%, 78% 100%, 80% 0%, 82% 100%, 84% 0%, 86% 100%, 88% 0%, 90% 100%, 92% 0%, 94% 100%, 96% 0%, 98% 100%, 100% 0%)' }}></div>
+                    <div className="absolute bottom-0 left-0 right-0 h-2 bg-gray-50" style={{ clipPath: 'polygon(0% 0%, 2% 100%, 4% 0%, 6% 100%, 8% 0%, 10% 100%, 12% 0%, 14% 100%, 16% 0%, 18% 100%, 20% 0%, 22% 100%, 24% 0%, 26% 100%, 28% 0%, 30% 100%, 32% 0%, 34% 100%, 36% 0%, 38% 100%, 40% 0%, 42% 100%, 44% 0%, 46% 100%, 48% 0%, 50% 100%, 52% 0%, 54% 100%, 56% 0%, 58% 100%, 60% 0%, 62% 100%, 64% 0%, 66% 100%, 68% 0%, 70% 100%, 72% 0%, 74% 100%, 76% 0%, 78% 100%, 80% 0%, 82% 100%, 84% 0%, 86% 100%, 88% 0%, 90% 100%, 92% 0%, 94% 100%, 96% 0%, 98% 100%, 100% 0%)' }}></div>
                 </div>
             </div>
         </div>,

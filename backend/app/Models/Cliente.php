@@ -16,6 +16,16 @@ class Cliente extends Model
         'estado',
     ];
 
+    /**
+     * ClienteController la usa en withCount('visitas'), with(['visitas.pagos']) y
+     * whereHas('visitas'). Faltaba desde el primer commit, asi que GET /clientes y
+     * GET /clientes/{id} respondian 500 con "Call to undefined method visitas()".
+     */
+    public function visitas()
+    {
+        return $this->hasMany(Visita::class);
+    }
+
     public function pagos()
     {
         return $this->hasMany(Pago::class);
@@ -25,5 +35,4 @@ class Cliente extends Model
     {
         return $this->hasMany(Alquiler::class);
     }
-
 }

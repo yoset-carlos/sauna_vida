@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Key, PackageOpen, Plus, Loader2, Save, Trash2, Edit2, RotateCcw, AlertTriangle } from 'lucide-react';
 import api from '../../api/axios';
+import { APP_VERSION, APP_VERSION_FECHA } from '../../version';
 
 interface Llave {
     id: number;
@@ -273,7 +274,7 @@ const ConfiguracionModulo = () => {
                                                 {!isEnUso && (
                                                     <button 
                                                         onClick={() => handleEliminarLlave(llave.id)}
-                                                        className="w-full text-center py-1 bg-red-500 hover:bg-red-600 text-white rounded font-bold text-[8px] uppercase tracking-widest"
+                                                        className="w-full text-center py-1 bg-rose-500 hover:bg-rose-600 text-white rounded font-bold text-[8px] uppercase tracking-widest"
                                                     >
                                                         Eliminar
                                                     </button>
@@ -443,31 +444,31 @@ const ConfiguracionModulo = () => {
 
             {/* Servicio Modal Form */}
             {isServicioModalOpen && (
-                <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#064e3b]/80  animate-fade-in">
+                <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-emerald-950/40  animate-fade-in">
                     <div className="bg-white rounded-[2rem] p-8 max-w-sm w-full shadow-2xl animate-slide-up">
-                        <h4 className="text-lg font-black text-slate-800 mb-6">
+                        <h4 className="text-lg font-black text-gray-800 mb-6">
                             {editingServicio ? 'Editar Servicio' : 'Nuevo Servicio'}
                         </h4>
                         <form onSubmit={handleSaveServicio} className="space-y-4">
                             <div>
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Nombre del Servicio</label>
+                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Nombre del Servicio</label>
                                 <input 
                                     type="text" 
                                     required
-                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-800 font-bold focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-gray-800 font-bold focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 transition-all"
                                     placeholder="Ej: Toalla extra"
                                     value={servicioForm.nombre}
                                     onChange={e => setServicioForm({...servicioForm, nombre: e.target.value})}
                                 />
                             </div>
                             <div>
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Precio Fijo (S/)</label>
+                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Precio Fijo (S/)</label>
                                 <input 
                                     type="number" 
                                     required
                                     min="0"
                                     step="0.10"
-                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-800 font-bold focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-gray-800 font-bold focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 transition-all"
                                     placeholder="0.00"
                                     value={servicioForm.precio}
                                     onChange={e => setServicioForm({...servicioForm, precio: e.target.value})}
@@ -488,14 +489,14 @@ const ConfiguracionModulo = () => {
                                     />
                                 </div>
                                 <div className="flex flex-col justify-end">
-                                    <label className="flex items-center gap-2 p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-100 transition-all">
+                                    <label className="flex items-center gap-2 p-3 bg-gray-50 border border-gray-200 rounded-xl cursor-pointer hover:bg-gray-100 transition-all">
                                         <input 
                                             type="checkbox"
-                                            className="w-4 h-4 rounded text-indigo-500 focus:ring-indigo-500"
+                                            className="w-4 h-4 rounded text-violet-500 focus:ring-violet-500"
                                             checked={servicioForm.control_tiempo}
                                             onChange={e => setServicioForm({...servicioForm, control_tiempo: e.target.checked})}
                                         />
-                                        <span className="text-[9px] font-black text-slate-600 uppercase tracking-widest">Control Tiempo</span>
+                                        <span className="text-[9px] font-black text-gray-600 uppercase tracking-widest">Control Tiempo</span>
                                     </label>
                                 </div>
                             </div>
@@ -503,7 +504,7 @@ const ConfiguracionModulo = () => {
                                 <button
                                     type="button"
                                     onClick={() => setIsServicioModalOpen(false)}
-                                    className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all"
+                                    className="flex-1 py-3 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all"
                                 >
                                     Cancelar
                                 </button>
@@ -520,6 +521,12 @@ const ConfiguracionModulo = () => {
                     </div>
                 </div>
             )}
+
+            {/* Saber qué versión está instalada es lo primero que hace falta cuando alguien
+                reporta que "el sistema no tiene tal cosa". */}
+            <p className="text-center text-[10px] font-black uppercase tracking-widest text-gray-300 pt-6">
+                Sauna Vida y Salud · versión {APP_VERSION} · {APP_VERSION_FECHA}
+            </p>
         </div>
     );
 };

@@ -8,8 +8,8 @@ function App() {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-sauna-900 flex items-center justify-center">
-                <div className="w-12 h-12 border-4 border-sauna-500 border-t-transparent rounded-full animate-spin"></div>
+            <div className="min-h-screen bg-superficie-suave flex items-center justify-center">
+                <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
             </div>
         );
     }
@@ -25,7 +25,7 @@ function App() {
     }
 
     return (
-        <div className="min-h-screen bg-sauna-900 text-white selection:bg-sauna-500/30">
+        <div className="min-h-screen bg-superficie-suave text-emerald-950 font-sans selection:bg-emerald-500/20">
             <OfflineBanner />
             <Outlet />
         </div>

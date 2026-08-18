@@ -37,8 +37,8 @@ const RegistrarGastoModal = ({ onClose, onSuccess }: RegistrarGastoModalProps) =
 
     return (
         <div className="fixed inset-0 z-[3000] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-slate-900/30  animate-in fade-in" onClick={onClose} />
-            <div className="relative w-full max-w-md bg-white border border-slate-200 rounded-[3.5rem] p-12 overflow-hidden shadow-2xl animate-in zoom-in-95">
+            <div className="absolute inset-0 bg-emerald-950/40  animate-in fade-in" onClick={onClose} />
+            <div className="relative w-full max-w-md bg-white border border-gray-200 rounded-[3.5rem] p-12 overflow-hidden shadow-2xl animate-in zoom-in-95">
                 {/* Background Accent */}
                 <div className="absolute top-0 right-0 w-48 h-48 bg-rose-500/10 blur-[80px] -mr-12 -mt-12 pointer-events-none"></div>
                 
@@ -48,11 +48,11 @@ const RegistrarGastoModal = ({ onClose, onSuccess }: RegistrarGastoModalProps) =
                             <TrendingDown size={32} />
                         </div>
                         <div>
-                            <h2 className="text-3xl font-black text-slate-900 tracking-tighter italic">Nuevo <span className="text-rose-600">Egreso.</span></h2>
-                            <p className="text-slate-400 font-black uppercase tracking-[0.2em] text-[9px] mt-2">DÃ‰BITO DE CAJA CHICA</p>
+                            <h2 className="text-3xl font-black text-gray-900 tracking-tighter italic">Nuevo <span className="text-rose-600">Egreso.</span></h2>
+                            <p className="text-gray-400 font-black uppercase tracking-[0.2em] text-[9px] mt-2">DÉBITO DE CAJA CHICA</p>
                         </div>
                     </div>
-                    <button onClick={onClose} className="w-12 h-12 rounded-2xl bg-slate-50 flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-all border border-slate-200">
+                    <button onClick={onClose} className="w-12 h-12 rounded-2xl bg-gray-50 flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-all border border-gray-200">
                         <X size={24} />
                     </button>
                 </div>
@@ -66,12 +66,12 @@ const RegistrarGastoModal = ({ onClose, onSuccess }: RegistrarGastoModalProps) =
 
                 <form onSubmit={handleSubmit} className="space-y-8 relative z-10">
                     <div className="space-y-3">
-                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ml-2">Monto Autorizado (S/)</label>
+                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 ml-2">Monto Autorizado (S/)</label>
                         <div className="relative group">
-                            <span className="absolute left-6 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-rose-600 font-black transition-colors text-xl italic pointer-events-none">S/</span>
+                            <span className="absolute left-6 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-rose-600 font-black transition-colors text-xl italic pointer-events-none">S/</span>
                             <input
                                 required type="number" step="0.5" autoFocus
-                                className="w-full bg-slate-50 border border-slate-200 rounded-2xl h-20 pl-16 pr-6 text-4xl font-black text-slate-800 focus:border-rose-500 focus:bg-white focus:ring-4 focus:ring-rose-500/10 outline-none transition-all placeholder:text-slate-300 shadow-inner"
+                                className="w-full bg-gray-50 border border-gray-200 rounded-2xl h-20 pl-16 pr-6 text-4xl font-black text-gray-800 focus:border-rose-500 focus:bg-white focus:ring-4 focus:ring-rose-500/10 outline-none transition-all placeholder:text-gray-300 shadow-inner"
                                 placeholder="0.00"
                                 value={form.monto}
                                 onChange={e => setForm({ ...form, monto: e.target.value })}
@@ -80,10 +80,10 @@ const RegistrarGastoModal = ({ onClose, onSuccess }: RegistrarGastoModalProps) =
                     </div>
 
                     <div className="space-y-3">
-                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ml-2">Concepto / Destinatario</label>
+                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 ml-2">Concepto / Destinatario</label>
                         <textarea
                             required
-                            className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-6 text-slate-800 font-bold placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:ring-4 focus:ring-rose-500/10 outline-none transition-all min-h-[120px] resize-none uppercase text-sm shadow-inner custom-scrollbar"
+                            className="w-full bg-gray-50 border border-gray-200 rounded-2xl p-6 text-gray-800 font-bold placeholder:text-gray-400 focus:border-rose-500 focus:bg-white focus:ring-4 focus:ring-rose-500/10 outline-none transition-all min-h-[120px] resize-none uppercase text-sm shadow-inner custom-scrollbar"
                             placeholder="Ej: Pago de Luz, Proveedor, etc."
                             value={form.descripcion}
                             onChange={e => setForm({ ...form, descripcion: e.target.value })}
@@ -91,7 +91,7 @@ const RegistrarGastoModal = ({ onClose, onSuccess }: RegistrarGastoModalProps) =
                     </div>
 
                     <div className="space-y-3">
-                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ml-2">VÃ­a de Salida</label>
+                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 ml-2">Vía de Salida</label>
                         <div className="grid grid-cols-2 gap-4">
                             {[
                                 { id: 'efectivo', label: 'Efectivo' },
@@ -103,7 +103,7 @@ const RegistrarGastoModal = ({ onClose, onSuccess }: RegistrarGastoModalProps) =
                                     className={`h-14 rounded-2xl border font-black text-[10px] uppercase tracking-widest transition-all ${
                                         form.medio_pago === m.id
                                             ? 'bg-rose-600 text-white border-rose-500 shadow-xl shadow-rose-600/20'
-                                            : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50 shadow-sm'
+                                            : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50 shadow-sm'
                                     }`}
                                 >
                                     {m.label}

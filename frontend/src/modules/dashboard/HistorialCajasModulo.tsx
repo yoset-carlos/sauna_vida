@@ -162,7 +162,7 @@ const HistorialCajasModulo = () => {
 
                                         {/* TICKETS */}
                                         <td className="px-6 py-4 text-center">
-                                            <span className="inline-flex items-center justify-center min-w-[32px] h-7 px-2 bg-indigo-50 text-indigo-600 rounded-lg text-sm font-black border border-indigo-100">
+                                            <span className="inline-flex items-center justify-center min-w-[32px] h-7 px-2 bg-violet-50 text-violet-600 rounded-lg text-sm font-black border border-violet-100">
                                                 {caja.num_tickets || 0}
                                             </span>
                                         </td>
@@ -229,7 +229,7 @@ const HistorialCajasModulo = () => {
 
             {selectedCajaId && (
                 <Suspense fallback={
-                    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
+                    <div className="fixed inset-0 z-50 bg-emerald-950/40 flex items-center justify-center">
                         <Loader2 className="w-10 h-10 animate-spin text-white" />
                     </div>
                 }>

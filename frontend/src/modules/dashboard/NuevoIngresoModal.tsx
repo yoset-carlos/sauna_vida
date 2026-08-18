@@ -319,7 +319,7 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
 
     return ReactDOM.createPortal(
         <div
-            className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-emerald-950/80 animate-fade-in"
+            className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-emerald-950/40 animate-fade-in"
             onClick={onClose}
         >
             <form

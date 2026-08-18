@@ -77,7 +77,7 @@ const NuevaDuchaModal = ({ onClose, onSuccess }: NuevaDuchaModalProps) => {
     };
 
     return (
-        <div className="fixed inset-0 z-[150] flex items-center justify-center p-6 bg-emerald-950/80 animate-fade-in">
+        <div className="fixed inset-0 z-[150] flex items-center justify-center p-6 bg-emerald-950/40 animate-fade-in">
             <div className="bg-white max-w-lg w-full rounded-[2.5rem] shadow-2xl border border-emerald-100 overflow-hidden animate-slide-up">
                 <div className="p-8 border-b border-emerald-50 flex justify-between items-center bg-emerald-50/50">
                     <div className="flex gap-4 items-center">

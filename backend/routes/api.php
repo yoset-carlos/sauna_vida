@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Route;
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CajaController;
+use App\Http\Controllers\Api\CompraController;
+use App\Http\Controllers\Api\CorreccionCajaController;
 use App\Http\Controllers\Api\MovimientoCajaController;
 use App\Http\Controllers\Api\PagoController;
 use App\Http\Controllers\Api\ServicioClienteController;
@@ -28,7 +30,11 @@ use App\Http\Controllers\Api\VentaController;
 use App\Http\Controllers\Api\ReporteController;
 use App\Http\Controllers\Api\UserController;
 
-Route::post('/login', [AuthController::class, 'login']);
+// El freno a la fuerza bruta vive dentro de AuthController::login, que cuenta solo los
+// intentos FALLIDOS y por usuario + IP. Un `throttle` de ruta contaría también los
+// accesos correctos, y en producción todas las terminales salen por la misma IP.
+// El throttle de aquí queda como tope de seguridad, holgado a propósito.
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:30,1');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/reporte/session', [ReporteController::class, 'sessionReport']);
@@ -54,6 +60,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/movimientos/{id}', [MovimientoCajaController::class, 'update']);
     Route::delete('/movimientos/{id}', [MovimientoCajaController::class, 'destroy']);
 
+    // Correcciones de cobros ya registrados. Sustituyen al "reajuste" que se hacía
+    // creando un movimiento suelto por POST /movimientos con items_reajuste.
+    Route::get('/correcciones', [CorreccionCajaController::class, 'index']);
+    Route::post('/correcciones', [CorreccionCajaController::class, 'store']);
+
     // Pagos
     Route::post('/pagos', [PagoController::class, 'store']);
 
@@ -71,9 +82,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/inventario/stats', [InventarioController::class, 'getStats']);
     Route::post('/inventario', [InventarioController::class, 'store']);
     Route::post('/inventario/{id}/stock', [InventarioController::class, 'updateStock']);
+    Route::get('/inventario/{id}/impacto', [InventarioController::class, 'impactoConversion']);
+    Route::post('/inventario/{id}/convertir', [InventarioController::class, 'convertir']);
     Route::put('/inventario/{id}', [InventarioController::class, 'update']);
     Route::delete('/inventario/{id}', [InventarioController::class, 'destroy']);
     Route::get('/inventario/historial/{id?}', [InventarioController::class, 'getHistorial']);
+    Route::get('/inventario/kardex/{id?}', [InventarioController::class, 'getKardex']);
     Route::get('/visitas/{visitaId}/consumos', [ConsumoController::class, 'index']);
     Route::get('/consumos/pendientes', [ConsumoController::class, 'pendientes']);
     Route::post('/consumos', [ConsumoController::class, 'store']);
@@ -90,6 +104,28 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/dashboard/stats', [\App\Http\Controllers\Api\DashboardController::class, 'stats']);
     Route::get('/reporte/rango', [ReporteController::class, 'rangeReport']);
     Route::get('/reporte/inventario', [ReporteController::class, 'inventoryReport']);
+
+    /*
+     * Compras y ganancias: lo que costó la mercadería y cuánto gana el negocio.
+     *
+     * Único bloque del proyecto con control de rol en el servidor. En el resto de la API
+     * la comprobación vive solo en React, así que ocultar la pestaña no impide llamar al
+     * endpoint; para estos datos eso no alcanza.
+     */
+    Route::middleware('rol:Administrador')->group(function () {
+        Route::get('/compras', [CompraController::class, 'index']);
+        Route::post('/compras', [CompraController::class, 'store']);
+        Route::get('/compras/{id}', [CompraController::class, 'show']);
+        Route::delete('/compras/{id}', [CompraController::class, 'destroy']);
+
+        Route::get('/proveedores', [CompraController::class, 'proveedores']);
+        Route::post('/proveedores', [CompraController::class, 'guardarProveedor']);
+
+        Route::get('/inventario/costos-pendientes', [CompraController::class, 'costosPendientes']);
+        Route::post('/inventario/costos-pendientes', [CompraController::class, 'guardarCostosPendientes']);
+
+        Route::get('/reportes/ganancias', [\App\Http\Controllers\Api\GananciaController::class, 'reporte']);
+    });
 
     // Catálogo de Servicios
     Route::get('/servicios', [ServicioController::class, 'index']);
@@ -123,62 +159,26 @@ Route::middleware('auth:sanctum')->group(function () {
     // Ventas Directas (POS)
     Route::post('/ventas/directa', [VentaController::class, 'ventaDirecta']);
 
-    // Gestión de Usuarios
+    // Gestión de Usuarios (solo Administrador; el control está en UserController)
     Route::get('/users', [UserController::class, 'index']);
     Route::post('/users', [UserController::class, 'store']);
     Route::put('/users/{id}', [UserController::class, 'update']);
     Route::delete('/users/{id}', [UserController::class, 'destroy']);
+    Route::post('/users/{id}/restaurar', [UserController::class, 'restaurar']);
 });
 
-// Ruta temporal para solucionar el descuadre de caja en producción
-Route::get('/fix-caja', function () {
-    // 1. Eliminar huérfanos
-    $deleted = \Illuminate\Support\Facades\DB::delete("
-        DELETE FROM movimientos_caja
-        WHERE (descripcion LIKE 'Pago de %' OR descripcion LIKE 'PAGO INICIAL:%')
-          AND tipo = 'ingreso'
-          AND NOT EXISTS (
-              SELECT 1 FROM pagos
-              WHERE pagos.caja_id = movimientos_caja.caja_id
-                AND ABS(TIMESTAMPDIFF(SECOND, pagos.created_at, movimientos_caja.created_at)) < 120
-          )
-    ");
-    
-    // 2. Diagnóstico de la caja actual
-    $caja = \App\Models\Caja::where('estado', 'abierta')->latest()->first();
-    $detalle_efectivo = [];
-    $total_efectivo_calculado = 0;
-    
-    if ($caja) {
-        $movs_efectivo_puros = \App\Models\MovimientoCaja::where('caja_id', $caja->id)
-            ->where('tipo', 'ingreso')
-            ->where('descripcion', '!=', 'Apertura de caja')
-            ->where('medio_pago', 'efectivo')
-            ->get();
-            
-        $movs_mixtos = \App\Models\MovimientoCaja::where('caja_id', $caja->id)
-            ->where('tipo', 'ingreso')
-            ->where('descripcion', '!=', 'Apertura de caja')
-            ->where('medio_pago', 'mixto')
-            ->get();
-            
-        foreach ($movs_efectivo_puros as $m) {
-            $detalle_efectivo[] = "[EFECTIVO] S/ {$m->monto} - {$m->descripcion} (ID: {$m->id})";
-            $total_efectivo_calculado += (float)$m->monto;
-        }
-        foreach ($movs_mixtos as $m) {
-            $detalle_efectivo[] = "[MIXTO] S/ {$m->monto_efectivo} (de S/ {$m->monto}) - {$m->descripcion} (ID: {$m->id})";
-            $total_efectivo_calculado += (float)$m->monto_efectivo;
-        }
-    }
-
-    return response()->json([
-        'status' => 'success',
-        'message' => 'Descuadre solucionado.',
-        'movimientos_fantasma_eliminados' => $deleted,
-        'caja_activa_id' => $caja ? $caja->id : null,
-        'total_efectivo_calculado' => $total_efectivo_calculado,
-        'detalle_ingresos_efectivo' => $detalle_efectivo
-    ]);
-});
+/*
+ * Aquí vivía GET /fix-caja: una ruta SIN autenticación que ejecutaba un DELETE sobre
+ * movimientos_caja y devolvía el arqueo del turno en curso. Estaba fuera del grupo
+ * auth:sanctum, así que cualquiera con la URL podía borrar datos financieros de
+ * producción desde el navegador.
+ *
+ * Existía para limpiar los movimientos huérfanos que dejaba el pago inicial al no
+ * guardar su `pago_id`. Esa causa está corregida en ClienteIngresoController::store(),
+ * y los registros históricos se repararon con la migración
+ * 2026_08_16_000001_enlazar_movimientos_de_pago_inicial.
+ *
+ * El diagnóstico que ofrecía se conserva como comando de consola, fuera del alcance de
+ * HTTP: `php artisan caja:diagnosticar`.
+ */
 

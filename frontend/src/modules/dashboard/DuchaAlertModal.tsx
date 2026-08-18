@@ -17,7 +17,7 @@ const DuchaAlertModal = ({ ducha, onClose }: DuchaAlertModalProps) => {
     return (
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 animate-fade-in">
             {/* Ambient Animated Background - Very subtle */}
-            <div className={`absolute inset-0 transition-colors duration-1000 bg-black/60`} onClick={onClose} />
+            <div className={`absolute inset-0 transition-colors duration-1000 bg-emerald-950/40`} onClick={onClose} />
 
             {/* Content Container - Compact Small Size */}
             <div className={`relative z-[210] max-w-[340px] w-full animate-slide-up`}>

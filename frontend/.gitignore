@@ -1,0 +1,15 @@
+# Este archivo no existía y por eso `frontend/node_modules/` acabó versionado:
+# hay ~17.500 archivos generados dentro del repositorio, con diffs enormes en cada
+# `npm install`. Añadirlo ahora NO deja de rastrear lo que ya está dentro (para eso hace
+# falta `git rm -r --cached frontend/node_modules`, que es una decisión aparte), pero sí
+# evita que sigan entrando archivos nuevos.
+
+node_modules/
+dist/
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/e2e/.auth/

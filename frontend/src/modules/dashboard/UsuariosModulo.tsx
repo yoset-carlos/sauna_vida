@@ -1,16 +1,34 @@
 ﻿import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import api from '../../api/axios';
-import { UserPlus, Trash2, Shield, User as UserIcon, Key, Loader2, AlertCircle, CheckCircle2, X, Edit2, Search, Settings2, MoreHorizontal } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { UserPlus, Trash2, Shield, User as UserIcon, Key, Loader2, AlertCircle, CheckCircle2, X, Edit2, Search, Settings2, MoreHorizontal, RotateCcw } from 'lucide-react';
 
 interface UserData {
     id: number;
     name: string;
     username: string;
     rol: string;
+    /** Con fecha = dado de baja. El backend usa borrado suave para conservar el historial. */
+    deleted_at?: string | null;
 }
 
+/**
+ * Extrae el mensaje de un error de la API. Laravel devuelve `message` y, en los 422,
+ * un objeto `errors` con el detalle por campo; sin leerlo, fallos como un usuario
+ * repetido o un rol inválido quedaban invisibles.
+ */
+const mensajeDeError = (err: any, porDefecto: string): string => {
+    const errores = err?.response?.data?.errors;
+    if (errores && typeof errores === 'object') {
+        const primero = Object.values(errores)[0];
+        if (Array.isArray(primero) && primero.length) return String(primero[0]);
+    }
+    return err?.response?.data?.message || porDefecto;
+};
+
 const UsuariosModulo = () => {
+    const { user: usuarioActual } = useAuth();
     const [users, setUsers] = useState<UserData[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
@@ -62,13 +80,13 @@ const UsuariosModulo = () => {
         setError(''); setSuccess(''); setSubmitting(true);
         try {
             await api.post('/users', formData);
-            setSuccess('Usuario registrado con Ã©xito');
+            setSuccess('Usuario registrado con éxito');
             setFormData({ name: '', username: '', password: '', password_confirmation: '', rol: 'Recepcionista' });
             setShowCreateModal(false);
-            fetchUsers();
+            await fetchUsers();
             setTimeout(() => setSuccess(''), 3000);
         } catch (err: any) {
-            setError(err.response?.data?.message || 'Error al crear el perfil');
+            setError(mensajeDeError(err, 'Error al crear el perfil'));
         } finally {
             setSubmitting(false);
         }
@@ -82,10 +100,10 @@ const UsuariosModulo = () => {
             await api.put(`/users/${showEditModal.id}`, editData);
             setSuccess('Datos actualizados correctamente');
             setShowEditModal(null);
-            fetchUsers();
+            await fetchUsers();
             setTimeout(() => setSuccess(''), 3000);
         } catch (err: any) {
-            setError(err.response?.data?.message || 'Error en la actualizaciÃ³n');
+            setError(mensajeDeError(err, 'Error en la actualización'));
         } finally {
             setSubmitting(false);
         }
@@ -98,13 +116,13 @@ const UsuariosModulo = () => {
         try {
             await api.put(`/users/${showPasswordModal.id}`, passwordData);
             setPasswordData({ password: '', password_confirmation: '' });
-            setSuccess('âœ… ContraseÃ±a actualizada correctamente. Ya puede ingresar con la nueva clave.');
+            setSuccess('✅ Contraseña actualizada correctamente. Ya puede ingresar con la nueva clave.');
             setTimeout(() => {
                 setShowPasswordModal(null);
                 setTimeout(() => setSuccess(''), 3000);
             }, 2500);
         } catch (err: any) {
-            setError(err.response?.data?.message || 'No se pudo cambiar la clave');
+            setError(mensajeDeError(err, 'No se pudo cambiar la clave'));
         } finally {
             setSubmitting(false);
         }
@@ -112,15 +130,29 @@ const UsuariosModulo = () => {
 
     const handleDeleteUser = async () => {
         if (!showDeleteConfirm) return;
-        setSubmitting(true);
+        setError(''); setSubmitting(true);
         try {
             await api.delete(`/users/${showDeleteConfirm.id}`);
             setShowDeleteConfirm(null);
-            fetchUsers();
-            setSuccess('Acceso eliminado permanentemente');
+            await fetchUsers();
+            setSuccess('Usuario desactivado. Su historial se conserva.');
             setTimeout(() => setSuccess(''), 3000);
-        } catch (err) {
-            setError('Fallo al eliminar el registro');
+        } catch (err: any) {
+            setError(mensajeDeError(err, 'No se pudo desactivar el usuario'));
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const handleRestoreUser = async (user: UserData) => {
+        setError(''); setSubmitting(true);
+        try {
+            await api.post(`/users/${user.id}/restaurar`);
+            await fetchUsers();
+            setSuccess(`${user.name} vuelve a tener acceso`);
+            setTimeout(() => setSuccess(''), 3000);
+        } catch (err: any) {
+            setError(mensajeDeError(err, 'No se pudo reactivar el usuario'));
         } finally {
             setSubmitting(false);
         }
@@ -128,6 +160,7 @@ const UsuariosModulo = () => {
 
     const openEditModal = (user: UserData) => {
         setEditData({ name: user.name, username: user.username, rol: user.rol });
+        setError('');
         setShowEditModal(user);
     };
 
@@ -162,7 +195,7 @@ const UsuariosModulo = () => {
                     </div>
                     <div>
                         <h1 className="text-4xl lg:text-5xl font-black text-white tracking-tight leading-none">
-                            GestiÃ³n de <span className="text-amber-500 italic">Personal.</span>
+                            Gestión de <span className="text-amber-500 italic">Personal.</span>
                         </h1>
                         <p className="mt-4 text-white/40 text-sm max-w-xl leading-relaxed">
                             Control centralizado de identidades, permisos de acceso y llaves de seguridad del ecosistema Sauna Vida.
@@ -172,13 +205,13 @@ const UsuariosModulo = () => {
 
                 <div className="flex flex-col sm:flex-row gap-4">
                     <div className="relative group">
-                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-amber-600 transition-all drop-shadow-sm" size={18} />
+                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-amber-600 transition-all drop-shadow-sm" size={18} />
                         <input 
                             type="text" 
                             placeholder="Buscar en el sistema..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full sm:w-80 h-14 bg-white/80  border border-white/20 rounded-2xl pl-12 pr-6 text-slate-900 text-sm font-bold focus:outline-none focus:bg-white focus:border-amber-500/50 transition-all placeholder:text-slate-400 shadow-xl"
+                            className="w-full sm:w-80 h-14 bg-white/80  border border-white/20 rounded-2xl pl-12 pr-6 text-gray-900 text-sm font-bold focus:outline-none focus:bg-white focus:border-amber-500/50 transition-all placeholder:text-gray-400 shadow-xl"
                         />
                     </div>
                     <button
@@ -211,11 +244,18 @@ const UsuariosModulo = () => {
                 {filteredUsers.map((u) => (
                     <div key={u.id} className="group relative">
                         {/* Light Chromatic Card */}
-                        <div className={`h-full border shadow-2xl rounded-[2.5rem] p-8 transition-all duration-500 hover:-translate-y-2 flex flex-col justify-between overflow-hidden relative  ${
-                            u.rol === 'Administrador' 
-                                ? 'bg-amber-50/90 border-amber-200 shadow-amber-500/10' 
-                                : 'bg-sky-50/90 border-sky-200 shadow-sky-500/10'
+                        <div className={`h-full border shadow-2xl rounded-[2.5rem] p-8 transition-all duration-500 hover:-translate-y-2 flex flex-col justify-between overflow-hidden relative ${
+                            u.deleted_at
+                                ? 'bg-gray-100 border-gray-300 shadow-gray-500/10 grayscale'
+                                : u.rol === 'Administrador'
+                                    ? 'bg-amber-50/90 border-amber-200 shadow-amber-500/10'
+                                    : 'bg-sky-50/90 border-sky-200 shadow-sky-500/10'
                         }`}>
+                            {u.deleted_at && (
+                                <div className="absolute top-5 left-5 px-3 py-1 rounded-full bg-gray-700 text-white text-[9px] font-black uppercase tracking-widest z-10">
+                                    Sin acceso
+                                </div>
+                            )}
                             {/* Accent Background */}
                             <div className={`absolute top-0 right-0 w-32 h-32 blur-3xl rounded-full translate-x-16 -translate-y-16 opacity-20 transition-opacity ${
                                 u.rol === 'Administrador' ? 'bg-amber-500' : 'bg-sky-500'
@@ -241,18 +281,18 @@ const UsuariosModulo = () => {
                                 </div>
 
                                 <div className="space-y-4">
-                                    <h3 className="text-2xl font-black text-slate-900 tracking-tight leading-tight group-hover:text-amber-600 transition-colors duration-500">{u.name}</h3>
+                                    <h3 className="text-2xl font-black text-gray-900 tracking-tight leading-tight group-hover:text-amber-600 transition-colors duration-500">{u.name}</h3>
                                     <div className="flex items-center gap-3">
-                                        <div className="px-2.5 py-1.5 bg-slate-100 border border-slate-200 rounded-xl">
-                                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">USR</span>
-                                            <span className="text-xs font-bold text-slate-600 tracking-tight">@{u.username}</span>
+                                        <div className="px-2.5 py-1.5 bg-gray-100 border border-gray-200 rounded-xl">
+                                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">USR</span>
+                                            <span className="text-xs font-bold text-gray-600 tracking-tight">@{u.username}</span>
                                         </div>
                                     </div>
                                 </div>
                             </div>
 
                             {/* Integrated Actions Row (Highly Visible) */}
-                            <div className="mt-10 pt-8 border-t border-slate-200/50 flex items-center justify-end gap-3 transition-all duration-500">
+                            <div className="mt-10 pt-8 border-t border-gray-200/50 flex items-center justify-end gap-3 transition-all duration-500">
                                 <button
                                     onClick={() => openEditModal(u)}
                                     className="w-12 h-12 rounded-2xl bg-sky-500 text-white shadow-lg shadow-sky-500/20 flex items-center justify-center hover:bg-sky-600 transition-all active:scale-95"
@@ -267,13 +307,28 @@ const UsuariosModulo = () => {
                                 >
                                     <Key size={18} />
                                 </button>
-                                <button
-                                    onClick={() => setShowDeleteConfirm(u)}
-                                    className="w-12 h-12 rounded-2xl bg-rose-500 text-white shadow-lg shadow-rose-500/20 flex items-center justify-center hover:bg-rose-600 transition-all active:scale-95"
-                                    title="Eliminar"
-                                >
-                                    <Trash2 size={18} />
-                                </button>
+                                {u.deleted_at ? (
+                                    <button
+                                        onClick={() => handleRestoreUser(u)}
+                                        disabled={submitting}
+                                        className="h-12 px-5 rounded-2xl bg-emerald-500 text-white shadow-lg shadow-emerald-500/20 flex items-center gap-2 hover:bg-emerald-600 transition-all active:scale-95 disabled:opacity-50"
+                                        title="Reactivar acceso"
+                                    >
+                                        <RotateCcw size={18} />
+                                        <span className="text-[10px] font-black uppercase tracking-widest">Reactivar</span>
+                                    </button>
+                                ) : (
+                                    /* No se ofrece darse de baja a uno mismo: el backend también lo rechaza */
+                                    u.id !== (usuarioActual as any)?.id && (
+                                        <button
+                                            onClick={() => { setError(''); setShowDeleteConfirm(u); }}
+                                            className="w-12 h-12 rounded-2xl bg-rose-500 text-white shadow-lg shadow-rose-500/20 flex items-center justify-center hover:bg-rose-600 transition-all active:scale-95"
+                                            title="Desactivar"
+                                        >
+                                            <Trash2 size={18} />
+                                        </button>
+                                    )
+                                )}
                             </div>
                         </div>
                     </div>
@@ -294,62 +349,62 @@ const UsuariosModulo = () => {
             {/* Modal Crear Usuario */}
             {showCreateModal && ReactDOM.createPortal(
                 <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4 lg:p-10">
-                    <div className="absolute inset-0 bg-slate-900/60  animate-in fade-in" onClick={() => setShowCreateModal(false)} />
+                    <div className="absolute inset-0 bg-emerald-950/40  animate-in fade-in" onClick={() => setShowCreateModal(false)} />
                     <div className="relative w-full max-w-2xl bg-white/95 border border-white rounded-[3.5rem] p-12 lg:p-16 overflow-hidden animate-in zoom-in-95 shadow-[0_0_100px_rgba(0,0,0,0.1)]">
                         <div className="relative z-10">
                             <div className="flex items-center justify-between mb-12">
                                 <div className="space-y-2">
-                                    <h2 className="text-4xl font-black text-slate-900 tracking-tighter italic">Nueva <span className="text-amber-600">Identidad.</span></h2>
-                                    <p className="text-slate-400 text-[10px] font-black uppercase tracking-[0.4em]">Protocolo de Alta en el Sistema</p>
+                                    <h2 className="text-4xl font-black text-gray-900 tracking-tighter italic">Nueva <span className="text-amber-600">Identidad.</span></h2>
+                                    <p className="text-gray-400 text-[10px] font-black uppercase tracking-[0.4em]">Protocolo de Alta en el Sistema</p>
                                 </div>
-                                <button onClick={() => setShowCreateModal(false)} className="w-14 h-14 rounded-3xl bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-900 transition-all hover:rotate-90">
+                                <button onClick={() => setShowCreateModal(false)} className="w-14 h-14 rounded-3xl bg-gray-100 flex items-center justify-center text-gray-400 hover:text-gray-900 transition-all hover:rotate-90">
                                     <X size={28} />
                                 </button>
                             </div>
 
                             <form onSubmit={handleCreateUser} className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-8">
                                 <div className="space-y-3">
-                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Nombre Completo</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Nombre Completo</label>
                                     <input
                                         type="text" required autoFocus
                                         value={formData.name}
                                         onChange={(e) => setFormData({...formData, name: e.target.value})}
-                                        className="w-full h-16 bg-slate-50 border border-slate-200 rounded-2xl px-6 text-slate-900 text-base font-bold focus:outline-none focus:border-amber-500 transition-all placeholder:text-slate-300 shadow-inner"
-                                        placeholder="Juan PÃ©rez"
+                                        className="w-full h-16 bg-gray-50 border border-gray-200 rounded-2xl px-6 text-gray-900 text-base font-bold focus:outline-none focus:border-amber-500 transition-all placeholder:text-gray-300 shadow-inner"
+                                        placeholder="Juan Pérez"
                                     />
                                 </div>
                                 <div className="space-y-3">
-                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Nickname (ID)</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Nickname (ID)</label>
                                     <input
                                         type="text" required
                                         value={formData.username}
                                         onChange={(e) => setFormData({...formData, username: e.target.value})}
-                                        className="w-full h-16 bg-slate-50 border border-slate-200 rounded-2xl px-6 text-slate-900 text-base font-bold focus:outline-none focus:border-amber-500 transition-all placeholder:text-slate-300 shadow-inner"
+                                        className="w-full h-16 bg-gray-50 border border-gray-200 rounded-2xl px-6 text-gray-900 text-base font-bold focus:outline-none focus:border-amber-500 transition-all placeholder:text-gray-300 shadow-inner"
                                         placeholder="juan.sauna"
                                     />
                                 </div>
                                 <div className="space-y-3">
-                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">ContraseÃ±a</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Contraseña</label>
                                     <input
                                         type="password" required
                                         value={formData.password}
                                         onChange={(e) => setFormData({...formData, password: e.target.value})}
-                                        className="w-full h-16 bg-slate-50 border border-slate-200 rounded-2xl px-6 text-slate-900 text-base font-bold focus:outline-none focus:border-amber-500 transition-all placeholder:text-slate-300 shadow-inner"
-                                        placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+                                        className="w-full h-16 bg-gray-50 border border-gray-200 rounded-2xl px-6 text-gray-900 text-base font-bold focus:outline-none focus:border-amber-500 transition-all placeholder:text-gray-300 shadow-inner"
+                                        placeholder="••••••••"
                                     />
                                 </div>
                                 <div className="space-y-3">
-                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">VerificaciÃ³n</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Verificación</label>
                                     <input
                                         type="password" required
                                         value={formData.password_confirmation}
                                         onChange={(e) => setFormData({...formData, password_confirmation: e.target.value})}
-                                        className="w-full h-16 bg-slate-50 border border-slate-200 rounded-2xl px-6 text-slate-900 text-base font-bold focus:outline-none focus:border-amber-500 transition-all placeholder:text-slate-300 shadow-inner"
-                                        placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+                                        className="w-full h-16 bg-gray-50 border border-gray-200 rounded-2xl px-6 text-gray-900 text-base font-bold focus:outline-none focus:border-amber-500 transition-all placeholder:text-gray-300 shadow-inner"
+                                        placeholder="••••••••"
                                     />
                                 </div>
                                 <div className="col-span-full space-y-4 pt-4">
-                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Privilegios de Acceso</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Privilegios de Acceso</label>
                                     <div className="flex gap-4">
                                         {['Recepcionista', 'Administrador'].map(r => (
                                             <button 
@@ -358,7 +413,7 @@ const UsuariosModulo = () => {
                                                 className={`flex-1 h-16 rounded-2xl border font-black text-[11px] uppercase tracking-widest transition-all ${
                                                     formData.rol === r 
                                                     ? 'bg-amber-500 border-amber-400 text-white shadow-lg shadow-amber-500/20' 
-                                                    : 'bg-slate-50 border-slate-200 text-slate-400 hover:border-slate-300'
+                                                    : 'bg-gray-50 border-gray-200 text-gray-400 hover:border-gray-300'
                                                 }`}
                                             >
                                                 {r}
@@ -376,7 +431,7 @@ const UsuariosModulo = () => {
 
                                 <button
                                     type="submit" disabled={submitting}
-                                    className="col-span-full md:col-start-2 h-20 bg-slate-900 text-white font-black text-[11px] uppercase tracking-[0.34em] rounded-[2rem] hover:bg-amber-600 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-4 mt-4 shadow-2xl"
+                                    className="col-span-full md:col-start-2 h-20 bg-gray-900 text-white font-black text-[11px] uppercase tracking-[0.34em] rounded-[2rem] hover:bg-amber-600 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-4 mt-4 shadow-2xl"
                                 >
                                     {submitting ? <Loader2 className="animate-spin" /> : <>Validar e Ingresar <UserPlus size={20} /></>}
                                 </button>
@@ -390,32 +445,60 @@ const UsuariosModulo = () => {
             {/* Modal Editar Usuario */}
             {showEditModal && ReactDOM.createPortal(
                 <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4">
-                    <div className="absolute inset-0 bg-white/60  animate-in fade-in" onClick={() => setShowEditModal(null)} />
-                    <div className="relative w-full max-w-md bg-white border border-slate-200/80 rounded-[3rem] p-12 overflow-hidden animate-in zoom-in-95 shadow-2xl shadow-slate-300/40">
+                    <div className="absolute inset-0 bg-emerald-950/40 animate-fade-in" onClick={() => setShowEditModal(null)} />
+                    <div className="relative w-full max-w-md bg-white border border-gray-200/80 rounded-[3rem] p-12 overflow-hidden animate-in zoom-in-95 shadow-2xl shadow-gray-300/40">
                         <div className="mb-10 text-center">
-                            <h3 className="text-3xl font-black text-slate-800 tracking-tighter italic mb-2">Refinar <span className="text-amber-600">Perfil.</span></h3>
-                            <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest">Ajuste de Credenciales Existentes</p>
+                            <h3 className="text-3xl font-black text-gray-800 tracking-tighter italic mb-2">Refinar <span className="text-amber-600">Perfil.</span></h3>
+                            <p className="text-gray-400 text-[10px] font-black uppercase tracking-widest">Ajuste de Credenciales Existentes</p>
                         </div>
 
                         <form onSubmit={handleUpdateUser} className="space-y-6">
                             <div className="space-y-2 text-center">
-                                <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Nombre Completo</label>
+                                <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Nombre Completo</label>
                                 <input
                                     type="text" required value={editData.name}
                                     onChange={(e) => setEditData({...editData, name: e.target.value})}
-                                    className="w-full h-16 bg-slate-50 border border-slate-200 rounded-2xl focus:border-amber-500 text-center text-xl font-bold text-slate-800 transition-all focus:outline-none"
+                                    className="w-full h-16 bg-gray-50 border border-gray-200 rounded-2xl focus:border-amber-500 text-center text-xl font-bold text-gray-800 transition-all focus:outline-none"
                                 />
                             </div>
                             <div className="space-y-2 text-center">
-                                <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Identificador</label>
+                                <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Identificador</label>
                                 <input
                                     type="text" required value={editData.username}
                                     onChange={(e) => setEditData({...editData, username: e.target.value})}
-                                    className="w-full h-16 bg-slate-50 border border-slate-200 rounded-2xl focus:border-amber-500 text-center text-xl font-bold text-slate-800 transition-all focus:outline-none"
+                                    className="w-full h-16 bg-gray-50 border border-gray-200 rounded-2xl focus:border-amber-500 text-center text-xl font-bold text-gray-800 transition-all focus:outline-none"
                                 />
                             </div>
+                            {/* El rol se enviaba pero no se podía cambiar: faltaba este control */}
+                            <div className="space-y-2 text-center">
+                                <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Rol</label>
+                                <div className="grid grid-cols-2 gap-3">
+                                    {['Administrador', 'Recepcionista'].map((rol) => (
+                                        <button
+                                            key={rol}
+                                            type="button"
+                                            onClick={() => setEditData({ ...editData, rol })}
+                                            className={`h-16 rounded-2xl border text-[10px] font-black uppercase tracking-widest transition-all active:scale-95 ${
+                                                editData.rol === rol
+                                                    ? 'bg-amber-500 border-amber-500 text-white shadow-lg shadow-amber-500/30'
+                                                    : 'bg-gray-50 border-gray-200 text-gray-500 hover:border-amber-300'
+                                            }`}
+                                        >
+                                            {rol}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {error && (
+                                <div className="p-5 bg-rose-500/10 border border-rose-500/20 rounded-2xl flex items-center gap-3 text-rose-500">
+                                    <AlertCircle size={18} className="shrink-0" />
+                                    <p className="text-[10px] font-black uppercase tracking-widest text-left">{error}</p>
+                                </div>
+                            )}
+
                             <div className="pt-6">
-                                <button type="submit" disabled={submitting} className="w-full h-16 bg-gradient-to-r from-amber-500 to-amber-600 text-white font-black text-[10px] uppercase tracking-[0.4em] rounded-2xl hover:from-amber-600 hover:to-amber-700 active:scale-95 transition-all shadow-lg shadow-amber-500/30">
+                                <button type="submit" disabled={submitting} className="w-full h-16 bg-gradient-to-r from-amber-500 to-amber-600 text-white font-black text-[10px] uppercase tracking-[0.4em] rounded-2xl hover:from-amber-600 hover:to-amber-700 active:scale-95 transition-all shadow-lg shadow-amber-500/30 disabled:opacity-50">
                                     {submitting ? 'Sincronizando...' : 'Guardar Identidad'}
                                 </button>
                             </div>
@@ -425,17 +508,17 @@ const UsuariosModulo = () => {
                 document.body
             )}
 
-            {/* Modal Seguridad / ContraseÃ±a */}
+            {/* Modal Seguridad / Contraseña */}
             {showPasswordModal && ReactDOM.createPortal(
                 <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4">
-                    <div className="absolute inset-0 bg-white/60  animate-in fade-in" onClick={() => setShowPasswordModal(null)} />
-                    <div className="relative w-full max-w-sm bg-white border border-slate-200/80 rounded-[3rem] p-12 space-y-10 animate-in slide-in-from-top-10 shadow-2xl shadow-slate-300/40">
+                    <div className="absolute inset-0 bg-emerald-950/40 animate-fade-in" onClick={() => setShowPasswordModal(null)} />
+                    <div className="relative w-full max-w-sm bg-white border border-gray-200/80 rounded-[3rem] p-12 space-y-10 animate-in slide-in-from-top-10 shadow-2xl shadow-gray-300/40">
                         <div className="text-center">
                             <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center mx-auto mb-6 border border-amber-100">
                                 <Key className="text-amber-600" size={36} />
                             </div>
-                            <h3 className="text-2xl font-black text-slate-800 tracking-tighter italic">Nueva <span className="text-amber-600">Clave.</span></h3>
-                            <p className="text-slate-400 text-[9px] font-black uppercase tracking-[0.3em] mt-2">Protocolo de seguridad dinÃ¡mica</p>
+                            <h3 className="text-2xl font-black text-gray-800 tracking-tighter italic">Nueva <span className="text-amber-600">Clave.</span></h3>
+                            <p className="text-gray-400 text-[9px] font-black uppercase tracking-[0.3em] mt-2">Protocolo de seguridad dinámica</p>
                         </div>
 
                         <form onSubmit={handleUpdatePassword} className="space-y-4">
@@ -443,14 +526,14 @@ const UsuariosModulo = () => {
                                 type="password" required autoFocus
                                 value={passwordData.password}
                                 onChange={(e) => setPasswordData({...passwordData, password: e.target.value})}
-                                className="w-full h-16 bg-slate-50 border border-slate-200 rounded-2xl px-6 text-center text-slate-800 font-bold focus:border-amber-500 outline-none transition-all"
+                                className="w-full h-16 bg-gray-50 border border-gray-200 rounded-2xl px-6 text-center text-gray-800 font-bold focus:border-amber-500 outline-none transition-all"
                                 placeholder="Escriba Nueva Clave"
                             />
                             <input
                                 type="password" required
                                 value={passwordData.password_confirmation}
                                 onChange={(e) => setPasswordData({...passwordData, password_confirmation: e.target.value})}
-                                className="w-full h-16 bg-slate-50 border border-slate-200 rounded-2xl px-6 text-center text-slate-800 font-bold focus:border-amber-500 outline-none transition-all"
+                                className="w-full h-16 bg-gray-50 border border-gray-200 rounded-2xl px-6 text-center text-gray-800 font-bold focus:border-amber-500 outline-none transition-all"
                                 placeholder="Confirme la Clave"
                             />
                             <button type="submit" disabled={submitting || !!success} className="w-full h-16 bg-gradient-to-r from-amber-500 to-amber-600 text-white font-black text-[9px] uppercase tracking-[0.4em] rounded-2xl mt-4 hover:from-amber-600 hover:to-amber-700 transition-all shadow-lg shadow-amber-500/30">
@@ -475,28 +558,36 @@ const UsuariosModulo = () => {
                 document.body
             )}
 
-            {/* Modal EliminaciÃ³n CrÃ­tica */}
+            {/* Modal Eliminación Crítica */}
             {showDeleteConfirm && ReactDOM.createPortal(
                 <div className="fixed inset-0 z-[3000] flex items-center justify-center p-4 lg:p-10">
-                    <div className="absolute inset-0 bg-white/60 backdrop-blur-[50px] animate-in fade-in" onClick={() => setShowDeleteConfirm(null)} />
+                    <div className="absolute inset-0 bg-emerald-950/40 animate-fade-in" onClick={() => setShowDeleteConfirm(null)} />
                     <div className="relative w-full max-w-md bg-white border border-rose-200/80 rounded-[3.5rem] p-12 text-center animate-in zoom-in-95 duration-500 shadow-2xl shadow-rose-200/30">
                         <div className="w-24 h-24 bg-rose-50 rounded-full flex items-center justify-center text-rose-500 border border-rose-100 mx-auto mb-10">
                             <Trash2 size={40} />
                         </div>
-                        <h3 className="text-3xl font-black text-slate-800 tracking-tighter italic mb-4">Â¿Revocar <span className="text-rose-600">Acceso?</span></h3>
-                        <p className="text-slate-400 text-sm leading-relaxed mb-12">
-                            EstÃ¡ a punto de desvincular a <span className="text-rose-600 font-bold">@{showDeleteConfirm.username}</span> de los servicios operativos. Esta acciÃ³n es terminal.
+                        <h3 className="text-3xl font-black text-gray-800 tracking-tighter italic mb-4">¿Quitar el <span className="text-rose-600">acceso?</span></h3>
+                        <p className="text-gray-400 text-sm leading-relaxed mb-8">
+                            <span className="text-rose-600 font-bold">@{showDeleteConfirm.username}</span> dejará de poder entrar al sistema.
+                            Su historial de cajas y ventas se conserva, y puedes volver a darle acceso cuando quieras.
                         </p>
+
+                        {error && (
+                            <div className="p-5 mb-8 bg-rose-500/10 border border-rose-500/20 rounded-2xl flex items-center gap-3 text-rose-500 text-left">
+                                <AlertCircle size={18} className="shrink-0" />
+                                <p className="text-[10px] font-black uppercase tracking-widest">{error}</p>
+                            </div>
+                        )}
 
                         <div className="grid gap-4">
                             <button
                                 onClick={handleDeleteUser} disabled={submitting}
-                                className="h-20 bg-gradient-to-r from-rose-500 to-rose-600 text-white font-black text-[11px] uppercase tracking-[0.3em] rounded-[2rem] hover:from-rose-600 hover:to-rose-700 transition-all active:scale-95 shadow-lg shadow-rose-500/30"
+                                className="h-20 bg-gradient-to-r from-rose-500 to-rose-600 text-white font-black text-[11px] uppercase tracking-[0.3em] rounded-[2rem] hover:from-rose-600 hover:to-rose-700 transition-all active:scale-95 shadow-lg shadow-rose-500/30 disabled:opacity-50"
                             >
-                                {submitting ? 'Purgando...' : 'Confirmar Purgado'}
+                                {submitting ? 'Desactivando...' : 'Sí, quitar acceso'}
                             </button>
-                            <button onClick={() => setShowDeleteConfirm(null)} className="h-14 text-slate-400 font-black text-[9px] uppercase tracking-widest hover:text-rose-500 transition-all">
-                                Abortar OperaciÃ³n
+                            <button onClick={() => { setError(''); setShowDeleteConfirm(null); }} className="h-14 text-gray-400 font-black text-[9px] uppercase tracking-widest hover:text-rose-500 transition-all">
+                                Cancelar
                             </button>
                         </div>
                     </div>

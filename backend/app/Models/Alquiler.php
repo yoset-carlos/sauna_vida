@@ -17,6 +17,9 @@ class Alquiler extends Model
         'producto_id',
         'cantidad',
         'precio_unitario',
+        // Lo que se cobra si el artículo se pierde. Va aparte de `precio_unitario` para
+        // no borrar lo que se cobró por el alquiler.
+        'multa',
         'estado',
     ];
 

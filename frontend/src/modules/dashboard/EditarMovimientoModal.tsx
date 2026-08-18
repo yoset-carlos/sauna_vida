@@ -232,8 +232,8 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
 
         return ReactDOM.createPortal(
             <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
-                <div className="absolute inset-0 bg-slate-900/70 animate-in fade-in" onClick={onClose} />
-                <div className="relative w-full max-w-lg bg-white border border-slate-200 rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200">
+                <div className="absolute inset-0 bg-emerald-950/40 animate-in fade-in" onClick={onClose} />
+                <div className="relative w-full max-w-lg bg-white border border-gray-200 rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200">
                     {/* Header */}
                     <div className="p-6 border-b border-gray-100 flex items-center justify-between shrink-0">
                         <div className="flex items-center gap-4">
@@ -241,21 +241,21 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                                 <RefreshCcw size={24} />
                             </div>
                             <div>
-                                <h2 className="text-xl font-black text-slate-900 tracking-tighter">Reajuste</h2>
-                                <p className="text-slate-400 font-black uppercase tracking-[0.2em] text-[9px] mt-0.5">COMPENSAR MOVIMIENTO</p>
+                                <h2 className="text-xl font-black text-gray-900 tracking-tighter">Reajuste</h2>
+                                <p className="text-gray-400 font-black uppercase tracking-[0.2em] text-[9px] mt-0.5">COMPENSAR MOVIMIENTO</p>
                             </div>
                         </div>
-                        <button onClick={onClose} className="w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center text-slate-400 hover:bg-slate-100 transition-all border border-slate-200">
+                        <button onClick={onClose} className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center text-gray-400 hover:bg-gray-100 transition-all border border-gray-200">
                             <X size={20} />
                         </button>
                     </div>
 
                     <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-5">
                         {/* Movimiento Original */}
-                        <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2">Movimiento Original</p>
+                        <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                            <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-2">Movimiento Original</p>
                             <div className="flex items-center justify-between">
-                                <p className="text-sm font-bold text-slate-700">{movimiento.descripcion}</p>
+                                <p className="text-sm font-bold text-gray-700">{movimiento.descripcion}</p>
                                 <p className={`text-lg font-black ${movimiento.tipo === 'ingreso' ? 'text-emerald-600' : 'text-rose-500'}`}>
                                     {movimiento.tipo === 'ingreso' ? '+' : '-'} S/ {parseFloat(movimiento.monto).toFixed(2)}
                                 </p>
@@ -270,20 +270,20 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                         )}
 
                         {/* Mode Selector */}
-                        <div className="flex bg-slate-100 rounded-2xl p-1 mb-4 h-12 relative overflow-hidden ring-1 ring-slate-200">
+                        <div className="flex bg-gray-100 rounded-2xl p-1 mb-4 h-12 relative overflow-hidden ring-1 ring-gray-200">
                             <div 
                                 className="absolute left-1 top-1 bottom-1 w-[calc(50%-4px)] bg-white rounded-xl shadow-sm transition-transform duration-300 ease-out"
                                 style={{ transform: reajusteMode === 'cambiar_pago' ? 'translateX(calc(100% + 4px))' : 'translateX(0)' }}
                             />
                             <button
                                 onClick={() => setReajusteMode('items')}
-                                className={`flex-1 relative z-10 flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest transition-colors ${reajusteMode === 'items' ? 'text-amber-600' : 'text-slate-400 hover:text-slate-600'}`}
+                                className={`flex-1 relative z-10 flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest transition-colors ${reajusteMode === 'items' ? 'text-amber-600' : 'text-gray-400 hover:text-gray-600'}`}
                             >
                                 <RefreshCcw size={14} /> Reajuste de Items
                             </button>
                             <button
                                 onClick={() => setReajusteMode('cambiar_pago')}
-                                className={`flex-1 relative z-10 flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest transition-colors ${reajusteMode === 'cambiar_pago' ? 'text-sky-600' : 'text-slate-400 hover:text-slate-600'}`}
+                                className={`flex-1 relative z-10 flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest transition-colors ${reajusteMode === 'cambiar_pago' ? 'text-sky-600' : 'text-gray-400 hover:text-gray-600'}`}
                             >
                                 <Edit2 size={14} /> Cambiar Método Pago
                             </button>
@@ -293,17 +293,17 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                             <>
                                 {/* Tipo de reajuste */}
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ml-1">Tipo de Reajuste</label>
+                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 ml-1">Tipo de Reajuste</label>
                                     <div className="grid grid-cols-2 gap-3">
                                         <button type="button" onClick={() => setReajusteForm({...reajusteForm, tipo: 'ingreso'})}
                                             className={`h-11 rounded-xl border font-black text-[10px] uppercase tracking-widest transition-all flex items-center justify-center gap-2 ${
-                                                reajusteForm.tipo === 'ingreso' ? 'bg-emerald-600 text-white border-emerald-500 shadow-lg' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                                                reajusteForm.tipo === 'ingreso' ? 'bg-emerald-600 text-white border-emerald-500 shadow-lg' : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'
                                             }`}>
                                             <TrendingUp size={14} /> Agregar
                                         </button>
                                         <button type="button" onClick={() => setReajusteForm({...reajusteForm, tipo: 'egreso'})}
                                             className={`h-11 rounded-xl border font-black text-[10px] uppercase tracking-widest transition-all flex items-center justify-center gap-2 ${
-                                                reajusteForm.tipo === 'egreso' ? 'bg-rose-600 text-white border-rose-500 shadow-lg' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                                                reajusteForm.tipo === 'egreso' ? 'bg-rose-600 text-white border-rose-500 shadow-lg' : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'
                                             }`}>
                                             <TrendingDown size={14} /> Descontar
                                         </button>
@@ -335,8 +335,8 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                                                                 <Package size={14} />
                                                             </div>
                                                             <div className="text-left">
-                                                                <p className="text-[11px] font-black text-slate-700 leading-none">{item.nombre}</p>
-                                                                <p className="text-[9px] font-bold text-slate-400 uppercase mt-1">{item.cantidad} unidades originales</p>
+                                                                <p className="text-[11px] font-black text-gray-700 leading-none">{item.nombre}</p>
+                                                                <p className="text-[9px] font-bold text-gray-400 uppercase mt-1">{item.cantidad} unidades originales</p>
                                                             </div>
                                                         </div>
                                                         <div className="flex items-center gap-2">
@@ -350,18 +350,18 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                                             </div>
                                         </div>
                                     ) : (
-                                        <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl">
-                                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest text-center">
+                                        <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl">
+                                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest text-center">
                                                 {movimiento.origen_id ? 'No se encontraron ítems detallados.' : 'Origen de transacción no identificado (Venta antigua).'}
                                             </p>
-                                            <p className="text-[9px] font-bold text-slate-400 text-center mt-1">Usa el monto manual abajo para aplicar el descuento.</p>
+                                            <p className="text-[9px] font-bold text-gray-400 text-center mt-1">Usa el monto manual abajo para aplicar el descuento.</p>
                                         </div>
                                     )
                                 )}
 
                                 {/* Olvidó Cliente */}
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ml-1">¿Olvidó agregar un cliente?</label>
+                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 ml-1">¿Olvidó agregar un cliente?</label>
                                     <div className="grid grid-cols-2 gap-3">
                                         <button type="button" 
                                             onClick={() => {
@@ -394,21 +394,21 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
 
                                 {/* Selector de Consumos */}
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ml-1">Seleccionar Consumos Faltantes</label>
+                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 ml-1">Seleccionar Consumos Faltantes</label>
                                     <div className="relative">
-                                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" size={16} />
+                                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-300" size={16} />
                                         <input
                                             type="text" placeholder="Buscar producto o servicio..."
-                                            className="w-full bg-slate-50 border border-slate-200 rounded-xl h-10 pl-10 pr-4 text-sm font-bold text-slate-700 focus:border-amber-400 focus:bg-white outline-none transition-all"
+                                            className="w-full bg-gray-50 border border-gray-200 rounded-xl h-10 pl-10 pr-4 text-sm font-bold text-gray-700 focus:border-amber-400 focus:bg-white outline-none transition-all"
                                             value={consumoSearch}
                                             onChange={e => setConsumoSearch(e.target.value)}
                                         />
                                     </div>
-                                    <div className="max-h-40 overflow-y-auto custom-scrollbar bg-slate-50 rounded-2xl border border-slate-100 divide-y divide-slate-100">
+                                    <div className="max-h-40 overflow-y-auto custom-scrollbar bg-gray-50 rounded-2xl border border-gray-100 divide-y divide-gray-100">
                                         {consumoLoading ? (
                                             <div className="p-6 flex justify-center"><Loader2 className="animate-spin text-amber-500" size={24} /></div>
                                         ) : filteredConsumos.length === 0 ? (
-                                            <div className="p-4 text-center text-slate-400 text-xs font-bold">Sin resultados</div>
+                                            <div className="p-4 text-center text-gray-400 text-xs font-bold">Sin resultados</div>
                                         ) : (
                                             filteredConsumos.map(item => {
                                                 const sel = selectedConsumos.find(c => c.item.id === item.id && c.item.tipo === item.tipo);
@@ -421,12 +421,12 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                                                                 {item.tipo === 'servicio' ? <Zap size={14} /> : <Package size={14} />}
                                                             </div>
                                                             <div>
-                                                                <p className="text-xs font-black text-slate-700">{item.nombre}</p>
-                                                                <p className="text-[9px] font-bold text-slate-400 uppercase">{item.tipo}</p>
+                                                                <p className="text-xs font-black text-gray-700">{item.nombre}</p>
+                                                                <p className="text-[9px] font-bold text-gray-400 uppercase">{item.tipo}</p>
                                                             </div>
                                                         </div>
                                                         <div className="flex items-center gap-2">
-                                                            <span className="text-sm font-black text-slate-700">S/ {parseFloat(item.precio).toFixed(2)}</span>
+                                                            <span className="text-sm font-black text-gray-700">S/ {parseFloat(item.precio).toFixed(2)}</span>
                                                             {sel && (
                                                                 <span className="bg-amber-500 text-white text-[10px] font-black w-6 h-6 rounded-lg flex items-center justify-center">{sel.cantidad}</span>
                                                             )}
@@ -441,12 +441,12 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                                 {/* Consumos seleccionados */}
                                 {selectedConsumos.length > 0 && (
                                     <div className="space-y-2">
-                                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ml-1">Consumos Añadidos</label>
+                                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 ml-1">Consumos Añadidos</label>
                                         <div className="space-y-1.5">
                                             {selectedConsumos.map(c => (
                                                 <div key={`${c.item.tipo}-${c.item.id}`} className="flex items-center justify-between p-3 bg-amber-50 rounded-xl border border-amber-100">
                                                     <div className="flex items-center gap-2">
-                                                        <span className="text-sm font-black text-slate-700">{c.cantidad} {c.item.nombre}</span>
+                                                        <span className="text-sm font-black text-gray-700">{c.cantidad} {c.item.nombre}</span>
                                                     </div>
                                                     <div className="flex items-center gap-2">
                                                         <span className="text-sm font-black text-amber-600">S/ {(parseFloat(c.item.precio) * c.cantidad).toFixed(2)}</span>
@@ -458,7 +458,7 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                                                 </div>
                                             ))}
                                             <div className="flex items-center justify-between pt-2 border-t border-amber-100">
-                                                <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Total Reajuste</span>
+                                                <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Total Reajuste</span>
                                                 <span className="text-lg font-black text-amber-600">S/ {totalConsumos.toFixed(2)}</span>
                                             </div>
                                         </div>
@@ -468,12 +468,12 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                                 {/* Monto Manual (si no se seleccionan consumos) */}
                                 {selectedConsumos.length === 0 && (
                                     <div className="space-y-2">
-                                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ml-1">O ingresa un monto manual (S/)</label>
+                                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 ml-1">O ingresa un monto manual (S/)</label>
                                         <div className="relative">
-                                            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-black text-lg pointer-events-none">S/</span>
+                                            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-black text-lg pointer-events-none">S/</span>
                                             <input
                                                 type="number" step="0.01"
-                                                className="w-full bg-slate-50 border border-slate-200 rounded-xl h-14 pl-12 pr-4 text-2xl font-black text-slate-800 focus:border-amber-500 focus:bg-white outline-none transition-all"
+                                                className="w-full bg-gray-50 border border-gray-200 rounded-xl h-14 pl-12 pr-4 text-2xl font-black text-gray-800 focus:border-amber-500 focus:bg-white outline-none transition-all"
                                                 placeholder="0.00"
                                                 value={reajusteForm.monto}
                                                 onChange={e => setReajusteForm({...reajusteForm, monto: e.target.value})}
@@ -484,9 +484,9 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
 
                                 {/* Descripción */}
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ml-1">Motivo del Reajuste</label>
+                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 ml-1">Motivo del Reajuste</label>
                                     <textarea
-                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-800 font-bold focus:border-amber-500 focus:bg-white outline-none transition-all min-h-[60px] resize-none"
+                                        className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-sm text-gray-800 font-bold focus:border-amber-500 focus:bg-white outline-none transition-all min-h-[60px] resize-none"
                                         placeholder="Ej: Faltó cobrar limonada..."
                                         value={reajusteForm.descripcion}
                                         onChange={e => setReajusteForm({...reajusteForm, descripcion: e.target.value})}
@@ -495,12 +495,12 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
 
                                 {/* Medio de Pago */}
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ml-1">Medio de Pago</label>
+                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 ml-1">Medio de Pago</label>
                                     <div className="grid grid-cols-3 gap-2">
                                         {['efectivo', 'yape', 'mixto'].map(m => (
                                             <button key={m} type="button" onClick={() => setReajusteForm({...reajusteForm, medio_pago: m})}
                                                 className={`h-10 rounded-xl border font-black text-[9px] uppercase tracking-widest transition-all ${
-                                                    reajusteForm.medio_pago === m ? 'bg-amber-500 text-white border-amber-400 shadow-md' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                                                    reajusteForm.medio_pago === m ? 'bg-amber-500 text-white border-amber-400 shadow-md' : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'
                                                 }`}>
                                                 {m}
                                             </button>
@@ -510,13 +510,13 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                                     {reajusteForm.medio_pago === 'mixto' && (
                                         <div className="grid grid-cols-2 gap-3 mt-3 animate-in fade-in slide-in-from-top-2">
                                             <div className="space-y-1">
-                                                <label className="text-[8px] font-black text-slate-400 uppercase ml-1">Efectivo (S/)</label>
-                                                <input type="number" step="0.01" className="w-full bg-white border border-slate-200 rounded-xl h-10 px-3 text-sm font-black text-slate-700 outline-none focus:border-amber-500 transition-all"
+                                                <label className="text-[8px] font-black text-gray-400 uppercase ml-1">Efectivo (S/)</label>
+                                                <input type="number" step="0.01" className="w-full bg-white border border-gray-200 rounded-xl h-10 px-3 text-sm font-black text-gray-700 outline-none focus:border-amber-500 transition-all"
                                                     placeholder="0.00" value={reajusteForm.monto_efectivo} onChange={e => setReajusteForm({...reajusteForm, monto_efectivo: e.target.value})} />
                                             </div>
                                             <div className="space-y-1">
-                                                <label className="text-[8px] font-black text-slate-400 uppercase ml-1">Yape (S/)</label>
-                                                <input type="number" step="0.01" className="w-full bg-white border border-slate-200 rounded-xl h-10 px-3 text-sm font-black text-slate-700 outline-none focus:border-amber-500 transition-all"
+                                                <label className="text-[8px] font-black text-gray-400 uppercase ml-1">Yape (S/)</label>
+                                                <input type="number" step="0.01" className="w-full bg-white border border-gray-200 rounded-xl h-10 px-3 text-sm font-black text-gray-700 outline-none focus:border-amber-500 transition-all"
                                                     placeholder="0.00" value={reajusteForm.monto_yape} onChange={e => setReajusteForm({...reajusteForm, monto_yape: e.target.value})} />
                                             </div>
                                         </div>
@@ -535,12 +535,12 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                                     </div>
                                 </div>
                                 <div className="space-y-3">
-                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ml-1">Elegir Nuevo Medio de Pago</label>
+                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 ml-1">Elegir Nuevo Medio de Pago</label>
                                     <div className="grid grid-cols-3 gap-2">
                                         {['efectivo', 'yape', 'mixto'].map(m => (
                                             <button key={m} type="button" onClick={() => setCambioPagoForm({...cambioPagoForm, medio_pago: m})}
                                                 className={`h-14 rounded-xl border-2 font-black text-[10px] uppercase tracking-widest transition-all ${
-                                                    cambioPagoForm.medio_pago === m ? 'bg-sky-500 text-white border-sky-400 shadow-xl shadow-sky-500/20 scale-[1.02]' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                                                    cambioPagoForm.medio_pago === m ? 'bg-sky-500 text-white border-sky-400 shadow-xl shadow-sky-500/20 scale-[1.02]' : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'
                                                 }`}>
                                                 {m}
                                             </button>
@@ -548,15 +548,15 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                                     </div>
 
                                     {cambioPagoForm.medio_pago === 'mixto' && (
-                                        <div className="grid grid-cols-2 gap-3 mt-4 animate-in fade-in slide-in-from-top-2 p-4 bg-slate-50 border border-slate-200 rounded-2xl">
+                                        <div className="grid grid-cols-2 gap-3 mt-4 animate-in fade-in slide-in-from-top-2 p-4 bg-gray-50 border border-gray-200 rounded-2xl">
                                             <div className="space-y-1.5">
-                                                <label className="text-[9px] font-black text-slate-400 uppercase ml-1">Efectivo (S/)</label>
-                                                <input type="number" step="0.01" className="w-full bg-white border border-slate-200 rounded-xl h-12 px-3 text-base font-black text-slate-700 outline-none focus:border-sky-500 transition-all shadow-sm"
+                                                <label className="text-[9px] font-black text-gray-400 uppercase ml-1">Efectivo (S/)</label>
+                                                <input type="number" step="0.01" className="w-full bg-white border border-gray-200 rounded-xl h-12 px-3 text-base font-black text-gray-700 outline-none focus:border-sky-500 transition-all shadow-sm"
                                                     placeholder="0.00" value={cambioPagoForm.monto_efectivo} onChange={e => setCambioPagoForm({...cambioPagoForm, monto_efectivo: e.target.value})} />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label className="text-[9px] font-black text-slate-400 uppercase ml-1">Yape (S/)</label>
-                                                <input type="number" step="0.01" className="w-full bg-white border border-slate-200 rounded-xl h-12 px-3 text-base font-black text-slate-700 outline-none focus:border-sky-500 transition-all shadow-sm"
+                                                <label className="text-[9px] font-black text-gray-400 uppercase ml-1">Yape (S/)</label>
+                                                <input type="number" step="0.01" className="w-full bg-white border border-gray-200 rounded-xl h-12 px-3 text-base font-black text-gray-700 outline-none focus:border-sky-500 transition-all shadow-sm"
                                                     placeholder="0.00" value={cambioPagoForm.monto_yape} onChange={e => setCambioPagoForm({...cambioPagoForm, monto_yape: e.target.value})} />
                                             </div>
                                         </div>
@@ -593,8 +593,8 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
 
     return ReactDOM.createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-slate-900/70 animate-in fade-in" onClick={onClose} />
-            <div className={`relative w-full max-w-md bg-white border border-slate-200 rounded-[3rem] p-10 overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200`}>
+            <div className="absolute inset-0 bg-emerald-950/40 animate-in fade-in" onClick={onClose} />
+            <div className={`relative w-full max-w-md bg-white border border-gray-200 rounded-[3rem] p-10 overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200`}>
                 <div className={`absolute top-0 right-0 w-48 h-48 bg-${accentColor}-500/10 blur-[80px] -mr-12 -mt-12 pointer-events-none`}></div>
                 
                 <div className="mb-8 flex items-center justify-between relative z-10">
@@ -603,11 +603,11 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                             <Icon size={28} />
                         </div>
                         <div>
-                            <h2 className="text-2xl font-black text-slate-900 tracking-tighter">Editar <span className={`text-${accentColor}-600`}>{isIngreso ? 'Ingreso' : 'Egreso'}</span></h2>
-                            <p className="text-slate-400 font-black uppercase tracking-[0.2em] text-[9px] mt-1">MODIFICAR REGISTRO DE CAJA</p>
+                            <h2 className="text-2xl font-black text-gray-900 tracking-tighter">Editar <span className={`text-${accentColor}-600`}>{isIngreso ? 'Ingreso' : 'Egreso'}</span></h2>
+                            <p className="text-gray-400 font-black uppercase tracking-[0.2em] text-[9px] mt-1">MODIFICAR REGISTRO DE CAJA</p>
                         </div>
                     </div>
-                    <button onClick={onClose} className="w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center text-slate-400 hover:bg-slate-100 transition-all border border-slate-200">
+                    <button onClick={onClose} className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center text-gray-400 hover:bg-gray-100 transition-all border border-gray-200">
                         <X size={20} />
                     </button>
                 </div>
@@ -621,12 +621,12 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
 
                 <form onSubmit={handleSubmit} className="space-y-6 relative z-10">
                     <div className="space-y-2">
-                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ml-1">Monto (S/)</label>
+                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 ml-1">Monto (S/)</label>
                         <div className="relative">
-                            <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400 font-black text-lg pointer-events-none">S/</span>
+                            <span className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400 font-black text-lg pointer-events-none">S/</span>
                             <input
                                 required type="number" step="0.01" autoFocus
-                                className={`w-full bg-slate-50 border border-slate-200 rounded-2xl h-16 pl-14 pr-6 text-3xl font-black text-slate-800 focus:border-${accentColor}-500 focus:bg-white focus:ring-4 focus:ring-${accentColor}-500/10 outline-none transition-all`}
+                                className={`w-full bg-gray-50 border border-gray-200 rounded-2xl h-16 pl-14 pr-6 text-3xl font-black text-gray-800 focus:border-${accentColor}-500 focus:bg-white focus:ring-4 focus:ring-${accentColor}-500/10 outline-none transition-all`}
                                 placeholder="0.00"
                                 value={form.monto}
                                 onChange={e => setForm({ ...form, monto: e.target.value })}
@@ -635,10 +635,10 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                     </div>
 
                     <div className="space-y-2">
-                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ml-1">Concepto / Descripción</label>
+                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 ml-1">Concepto / Descripción</label>
                         <textarea
                             required
-                            className={`w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 font-bold focus:border-${accentColor}-500 focus:bg-white focus:ring-4 focus:ring-${accentColor}-500/10 outline-none transition-all min-h-[80px] resize-none uppercase`}
+                            className={`w-full bg-gray-50 border border-gray-200 rounded-2xl p-4 text-sm text-gray-800 font-bold focus:border-${accentColor}-500 focus:bg-white focus:ring-4 focus:ring-${accentColor}-500/10 outline-none transition-all min-h-[80px] resize-none uppercase`}
                             placeholder="Ej: Pago de Luz, Proveedor, etc."
                             value={form.descripcion}
                             onChange={e => setForm({ ...form, descripcion: e.target.value })}
@@ -646,14 +646,14 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                     </div>
 
                     <div className="space-y-2">
-                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ml-1">Medio de Pago</label>
+                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 ml-1">Medio de Pago</label>
                         <div className="grid grid-cols-3 gap-2">
                             {['efectivo', 'yape', 'mixto'].map(m => (
                                 <button key={m} type="button" onClick={() => setForm({ ...form, medio_pago: m })}
                                     className={`h-10 rounded-xl border font-black text-[9px] uppercase tracking-widest transition-all ${
                                         form.medio_pago === m
                                             ? `bg-${accentColor}-600 text-white border-${accentColor}-500 shadow-md`
-                                            : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                                            : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'
                                     }`}>
                                     {m}
                                 </button>
@@ -663,13 +663,13 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                         {form.medio_pago === 'mixto' && (
                             <div className={`grid grid-cols-2 gap-3 mt-3 animate-in fade-in slide-in-from-top-2`}>
                                 <div className="space-y-1">
-                                    <label className="text-[8px] font-black text-slate-400 uppercase ml-2">Efectivo (S/)</label>
-                                    <input type="number" step="0.01" className={`w-full bg-slate-50 border border-slate-200 rounded-xl h-12 px-4 text-base font-black text-slate-800 outline-none focus:border-${accentColor}-500 transition-all`}
+                                    <label className="text-[8px] font-black text-gray-400 uppercase ml-2">Efectivo (S/)</label>
+                                    <input type="number" step="0.01" className={`w-full bg-gray-50 border border-gray-200 rounded-xl h-12 px-4 text-base font-black text-gray-800 outline-none focus:border-${accentColor}-500 transition-all`}
                                         placeholder="0.00" value={form.monto_efectivo} onChange={e => setForm({...form, monto_efectivo: e.target.value})} />
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-[8px] font-black text-slate-400 uppercase ml-2">Yape (S/)</label>
-                                    <input type="number" step="0.01" className={`w-full bg-slate-50 border border-slate-200 rounded-xl h-12 px-4 text-base font-black text-slate-800 outline-none focus:border-${accentColor}-500 transition-all`}
+                                    <label className="text-[8px] font-black text-gray-400 uppercase ml-2">Yape (S/)</label>
+                                    <input type="number" step="0.01" className={`w-full bg-gray-50 border border-gray-200 rounded-xl h-12 px-4 text-base font-black text-gray-800 outline-none focus:border-${accentColor}-500 transition-all`}
                                         placeholder="0.00" value={form.monto_yape} onChange={e => setForm({...form, monto_yape: e.target.value})} />
                                 </div>
                             </div>

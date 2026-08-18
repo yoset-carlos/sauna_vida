@@ -39,7 +39,7 @@ class DashboardController extends Controller
         $alertasStock = Inventario::whereHas('producto', function($q) {
                 $q->where('requiere_preparacion', false);
             })
-            ->whereColumn('stock_actual', '<', 'stock_minimo')
+            ->whereColumn('stock_actual', '<=', 'stock_minimo')
             ->count();
 
         // 4. Clientes activos 
@@ -52,7 +52,7 @@ class DashboardController extends Controller
             ->whereHas('producto', function($q) {
                 $q->where('requiere_preparacion', false);
             })
-            ->whereColumn('stock_actual', '<', 'stock_minimo')
+            ->whereColumn('stock_actual', '<=', 'stock_minimo')
             ->take(6)
             ->get()
             ->map(function($inv) {
@@ -142,7 +142,11 @@ class DashboardController extends Controller
         for ($i = 6; $i >= 0; $i--) {
             $date = now()->subDays($i)->toDateString();
             
-            $ingresos_visitas = \App\Models\Pago::whereDate('created_at', $date)->sum('monto_total');
+            // Sin filtrar por estado, el gráfico contaba pagos anulados y pendientes como
+            // ingresos. Es la primera cifra que ve el dueño al abrir el sistema y no
+            // coincidía con el arqueo ni con el acta de turno.
+            $ingresos_visitas = \App\Models\Pago::where('estado', 'completado')
+                ->whereDate('created_at', $date)->sum('monto_total');
             $ingresos_ventas_directas = \App\Models\Venta::whereDate('created_at', $date)->sum('monto_total');
             $gastos = \App\Models\MovimientoCaja::where('tipo', 'egreso')
                 ->whereDate('created_at', $date)

@@ -25,9 +25,29 @@ import {
 import { useCaja } from '../../context/CajaContext';
 import HistorialCajasModulo from './HistorialCajasModulo';
 import EditarMovimientoModal from './EditarMovimientoModal';
-import { Edit2 } from 'lucide-react';
+import CorregirCobroModal, { type CobroACorregir } from './caja/CorregirCobroModal';
+import CambiarMetodoPagoModal from './caja/CambiarMetodoPagoModal';
+import { Edit2, Undo2, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react';
 import { getPendingPayments, syncPendingPayments } from '../../utils/syncQueue';
 import { cacheData, getCachedData } from '../../utils/localCache';
+
+/** Una corrección ya aplicada a un cobro, tal como la devuelve /caja/resumen. */
+interface CorreccionAplicada {
+    id: number;
+    usuario: string;
+    motivo: string;
+    monto_antes: number;
+    monto_despues: number;
+    delta: number;
+    medio_pago_delta: string | null;
+    hora: string;
+    detalle: Array<{
+        accion: string;
+        nombre: string;
+        cantidad_antes: number;
+        cantidad_despues: number;
+    }>;
+}
 
 interface Movimiento {
     id: number;
@@ -44,6 +64,7 @@ interface Movimiento {
     cliente_nombre?: string;
     origen_id?: number;
     origen_tipo?: 'pago' | 'venta' | 'manual';
+    correcciones?: CorreccionAplicada[];
 }
 
 interface YapeDetalle {
@@ -74,6 +95,15 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
     const [loading, setLoading] = useState(true);
     const [showHistorial, setShowHistorial] = useState(false);
     const [selectedMovimiento, setSelectedMovimiento] = useState<Movimiento | null>(null);
+    // Un cobro (pago o venta) tiene dos correcciones distintas y hasta ahora convivían
+    // en un mismo modal con pestañas: qué consumió el cliente, y por dónde pagó.
+    const [cobroACorregir, setCobroACorregir] = useState<CobroACorregir | null>(null);
+    const [cobroCambioPago, setCobroCambioPago] = useState<CobroACorregir | null>(null);
+    // Resumen de la última corrección guardada. Se anuncia en el feed porque el cambio se
+    // reparte por varios sitios (el importe de la fila, el desglose, el arqueo) y sin un
+    // aviso explícito no queda claro qué acaba de pasar.
+    const [avisoCorreccion, setAvisoCorreccion] = useState<string | null>(null);
+    const [historialAbierto, setHistorialAbierto] = useState<string | null>(null);
     const [pendingCount, setPendingCount] = useState(0);
     const [showYapeDetalle, setShowYapeDetalle] = useState(false);
     const [syncing, setSyncing] = useState(false);
@@ -213,7 +243,7 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                     </button>
                     <button
                         onClick={onAbrirCierre}
-                        className="h-12 px-8 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-600 hover:from-pink-400 hover:to-pink-500 text-white shadow-xl shadow-pink-500/20 transition-all active:scale-95 flex items-center gap-2 font-black uppercase text-[10px] tracking-widest"
+                        className="h-12 px-8 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white shadow-md transition-all active:scale-95 flex items-center gap-2 font-black uppercase text-[10px] tracking-widest"
                     >
                         <Lock size={18} />
                         Cerrar Turno
@@ -308,6 +338,23 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                             </span>
                         </div>
 
+                        {avisoCorreccion && (
+                            <div className="mx-8 mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 flex items-start gap-3">
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-700">
+                                        Corrección guardada
+                                    </p>
+                                    <p className="text-xs font-bold text-emerald-800 mt-1">{avisoCorreccion}</p>
+                                </div>
+                                <button
+                                    onClick={() => setAvisoCorreccion(null)}
+                                    className="shrink-0 text-[10px] font-black uppercase tracking-widest text-emerald-600 hover:text-emerald-800"
+                                >
+                                    Cerrar
+                                </button>
+                            </div>
+                        )}
+
                         <div className="flex-1 p-8 overflow-y-auto custom-scrollbar">
                             {!resumen?.movimientos_recientes || resumen.movimientos_recientes.length === 0 ? (
                                 <div className="h-full flex flex-col items-center justify-center py-20 opacity-30">
@@ -317,7 +364,8 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                             ) : (
                                 <div className="space-y-4">
                                     {resumen.movimientos_recientes.map((mov) => (
-                                        <div key={mov.id} className="flex items-center justify-between p-5 rounded-3xl bg-emerald-50/30 border border-emerald-100 hover:border-emerald-300 transition-all group">
+                                        <div key={mov.id} className="rounded-3xl bg-emerald-50/30 border border-emerald-100 hover:border-emerald-300 transition-all group">
+                                        <div className="flex items-center justify-between p-5">
                                             <div className="flex items-center gap-4">
                                                 <div className={`w-12 h-12 rounded-2xl flex items-center justify-center border-2 ${mov.tipo === 'ingreso'
                                                     ? 'bg-white text-emerald-600 border-emerald-100'
@@ -335,6 +383,19 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                                                             <Clock size={10} /> {new Date(mov.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                         </span>
                                                     </div>
+
+                                                    {/* La marca de corregido va en la propia fila del cobro, no como
+                                                        movimientos aparte: un cliente, una línea. */}
+                                                    {mov.correcciones && mov.correcciones.length > 0 && (
+                                                        <button
+                                                            onClick={() => setHistorialAbierto(historialAbierto === String(mov.id) ? null : String(mov.id))}
+                                                            className="mt-2 flex items-center gap-1.5 text-[9px] font-black uppercase tracking-widest text-violet-600 hover:text-violet-800 transition-colors"
+                                                        >
+                                                            <RotateCcw size={10} />
+                                                            Corregido {mov.correcciones.length === 1 ? 'una vez' : `${mov.correcciones.length} veces`} por {mov.correcciones[mov.correcciones.length - 1].usuario}
+                                                            {historialAbierto === String(mov.id) ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </div>
                                             <div className="flex items-center gap-3">
@@ -343,7 +404,7 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                                                         }`}>
                                                         {mov.tipo === 'ingreso' ? '+' : '-'} S/ {parseFloat(mov.monto).toFixed(2)}
                                                     </p>
-                                                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">
+                                                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest leading-none">
                                                         {mov.medio_pago === 'mixto' 
                                                             ? `Mixto (Eff: S/ ${parseFloat(mov.monto_efectivo || '0').toFixed(2)}, Yape: S/ ${parseFloat(mov.monto_yape || '0').toFixed(2)})` 
                                                             : mov.medio_pago}
@@ -358,21 +419,109 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                                                         <Edit2 size={16} />
                                                     </button>
                                                 ) : (
-                                                    <button
-                                                        onClick={() => setSelectedMovimiento({...mov, id: mov.real_id || 0, editable: false} as any)}
-                                                        className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 hover:bg-amber-100 flex items-center justify-center transition-all border border-amber-100 shadow-sm"
-                                                        title="Reajustar movimiento"
-                                                    >
-                                                        <Edit2 size={16} />
-                                                    </button>
+                                                    <>
+                                                        <button
+                                                            onClick={() => setCobroACorregir({
+                                                                id: mov.real_id || 0,
+                                                                origen_tipo: mov.origen_tipo,
+                                                                origen_id: mov.origen_id,
+                                                                descripcion: mov.descripcion,
+                                                                monto: mov.monto,
+                                                                medio_pago: mov.medio_pago,
+                                                                cliente_nombre: mov.cliente_nombre,
+                                                                created_at: mov.created_at,
+                                                            })}
+                                                            className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 hover:bg-amber-100 flex items-center justify-center transition-all border border-amber-200 shadow-sm"
+                                                            title="Corregir lo que se le cobró"
+                                                        >
+                                                            <Undo2 size={16} />
+                                                        </button>
+                                                        <button
+                                                            onClick={() => setCobroCambioPago({
+                                                                id: mov.real_id || 0,
+                                                                origen_tipo: mov.origen_tipo,
+                                                                origen_id: mov.origen_id,
+                                                                descripcion: mov.descripcion,
+                                                                monto: mov.monto,
+                                                                medio_pago: mov.medio_pago,
+                                                                cliente_nombre: mov.cliente_nombre,
+                                                                created_at: mov.created_at,
+                                                            })}
+                                                            className="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 hover:bg-sky-100 flex items-center justify-center transition-all border border-sky-200 shadow-sm"
+                                                            title="Cambiar el medio de pago"
+                                                        >
+                                                            <CreditCard size={16} />
+                                                        </button>
+                                                    </>
                                                 )}
                                             </div>
+                                        </div>
+
+                                        {historialAbierto === String(mov.id) && mov.correcciones && (
+                                            <div className="px-5 pb-5 -mt-1">
+                                                <div className="rounded-2xl border border-violet-100 bg-violet-50/40 divide-y divide-violet-100">
+                                                    {mov.correcciones.map((c) => (
+                                                        <div key={c.id} className="px-4 py-3">
+                                                            <div className="flex items-center justify-between gap-3">
+                                                                <span className="text-[10px] font-black uppercase tracking-widest text-violet-700">
+                                                                    {c.hora} · {c.usuario}
+                                                                </span>
+                                                                <span className={`text-xs font-black ${c.delta < 0 ? 'text-rose-600' : c.delta > 0 ? 'text-emerald-600' : 'text-gray-400'}`}>
+                                                                    {c.delta === 0 ? 'sin dinero' : `${c.delta > 0 ? '+' : '−'} S/ ${Math.abs(c.delta).toFixed(2)}`}
+                                                                    {c.medio_pago_delta ? ` · ${c.medio_pago_delta}` : ''}
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-xs font-bold text-violet-900/80 mt-1">
+                                                                {c.detalle.map((d) => (
+                                                                    d.accion === 'agregar'
+                                                                        ? `+${d.cantidad_despues} ${d.nombre}`
+                                                                        : d.cantidad_despues === 0
+                                                                            ? `−${d.nombre}`
+                                                                            : `${d.nombre}: ${d.cantidad_antes}→${d.cantidad_despues}`
+                                                                )).join(' · ')}
+                                                            </p>
+                                                            <p className="text-[11px] font-bold text-gray-500 italic mt-0.5">«{c.motivo}»</p>
+                                                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-1">
+                                                                S/ {c.monto_antes.toFixed(2)} → S/ {c.monto_despues.toFixed(2)}
+                                                            </p>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
                                         </div>
                                     ))}
                                 </div>
                             )}
                         </div>
                     </div>
+
+                    {/* Corregir lo que se le cobró al cliente */}
+                    {cobroACorregir && (
+                        <CorregirCobroModal
+                            cobro={cobroACorregir}
+                            turnoAbierto={caja?.estado === 'abierta'}
+                            onCerrar={() => setCobroACorregir(null)}
+                            onExito={(resumen) => {
+                                setCobroACorregir(null);
+                                setAvisoCorreccion(resumen);
+                                refrescarEstado();
+                                fetchResumen();
+                            }}
+                        />
+                    )}
+
+                    {cobroCambioPago && (
+                        <CambiarMetodoPagoModal
+                            cobro={cobroCambioPago}
+                            onCerrar={() => setCobroCambioPago(null)}
+                            onExito={() => {
+                                setCobroCambioPago(null);
+                                refrescarEstado();
+                                fetchResumen();
+                            }}
+                        />
+                    )}
 
                     {/* Modal para Editar Movimiento */}
                     {selectedMovimiento && (

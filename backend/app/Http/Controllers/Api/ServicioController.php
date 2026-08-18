@@ -28,7 +28,21 @@ class ServicioController extends Controller
             'control_tiempo' => 'boolean'
         ]);
 
-        $servicio = Servicio::create($request->all());
+        // Lista explícita en vez de $request->all(): con la asignación masiva abierta,
+        // cualquier campo que se añada al modelo queda escribible desde fuera sin
+        // decidirlo. El resto del proyecto usa listas explícitas.
+        $servicio = Servicio::create($request->only([
+            'nombre', 'descripcion', 'precio', 'control_tiempo', 'duracion_minutos',
+        ]));
+
+        \App\Models\HistorialPrecio::create([
+            'target_type' => 'servicio',
+            'target_id' => $servicio->id,
+            'precio_anterior' => $servicio->precio,
+            'precio_nuevo' => $servicio->precio,
+            'user_id' => auth()->id() ?? 1,
+        ]);
+
         return response()->json($servicio, 201);
     }
     /**
@@ -45,7 +59,22 @@ class ServicioController extends Controller
             'control_tiempo' => 'sometimes|boolean'
         ]);
 
+        $precioAnterior = $servicio->precio;
+
         $servicio->update($request->only(['nombre', 'precio', 'duracion_minutos', 'control_tiempo']));
+
+        // InventarioController::update() sí registraba el cambio de precio y este no,
+        // pese a editar exactamente lo mismo desde otra pantalla: el historial guardaba
+        // solo la mitad de los cambios de precio de servicios.
+        if ($request->filled('precio') && round($precioAnterior, 2) != round($request->precio, 2)) {
+            \App\Models\HistorialPrecio::create([
+                'target_type' => 'servicio',
+                'target_id' => $servicio->id,
+                'precio_anterior' => $precioAnterior,
+                'precio_nuevo' => $request->precio,
+                'user_id' => auth()->id() ?? 1,
+            ]);
+        }
 
         return response()->json([
             'message' => 'Servicio actualizado',
