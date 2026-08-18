@@ -3,26 +3,33 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Cliente;
-use App\Models\Visita;
-use App\Models\Llave;
-use App\Models\Caja;
-use App\Services\CajaService;
-use App\Models\ConsumoVisita;
-use App\Models\Servicio;
-use App\Models\Producto;
 use App\Models\Alquiler;
+use App\Models\Caja;
+use App\Models\Cliente;
+use App\Models\ConsumoVisita;
+use App\Models\Llave;
+use App\Models\Producto;
+use App\Models\Servicio;
+use App\Models\Visita;
+use App\Services\CajaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Auth;
 
 class ClienteIngresoController extends Controller
 {
+    /** Tarifas de entrada. Se cobran al margen del precio del catálogo, a propósito. */
+    private const PRECIO_ENTRADA_ADULTO = 10.00;
+
+    private const PRECIO_ENTRADA_NINO = 5.00;
+
     protected $cajaService;
 
-    public function __construct(CajaService $cajaService)
+    protected $costoService;
+
+    public function __construct(CajaService $cajaService, \App\Services\InventarioCostoService $costoService)
     {
         $this->cajaService = $cajaService;
+        $this->costoService = $costoService;
     }
 
     /**
@@ -32,11 +39,11 @@ class ClienteIngresoController extends Controller
     {
         // 1. Intentar buscar por DNI
         $cliente = Cliente::where('dni', $identifier)->first();
-        
+
         // 2. Si no se encuentra por DNI, intentar buscar por Número de Llave (Visita Activa)
-        if (!$cliente) {
+        if (! $cliente) {
             $visitaPorLlave = Visita::where('estado', 'activo')
-                ->whereHas('llaves', function($q) use ($identifier) {
+                ->whereHas('llaves', function ($q) use ($identifier) {
                     $q->where('numero', $identifier);
                 })
                 ->with('cliente')
@@ -46,8 +53,8 @@ class ClienteIngresoController extends Controller
                 return response()->json([
                     'cliente' => $visitaPorLlave->cliente,
                     'visita_activa' => true,
-                    'message' => 'Cliente hallado por Llave #' . $identifier,
-                    'origen' => 'llave'
+                    'message' => 'Cliente hallado por Llave #'.$identifier,
+                    'origen' => 'llave',
                 ]);
             }
 
@@ -55,8 +62,8 @@ class ClienteIngresoController extends Controller
             if (strlen($identifier) >= 8) {
                 try {
                     $token = env('FACTILIZA_TOKEN');
-                    $url = env('FACTILIZA_URL') . $identifier;
-                    
+                    $url = env('FACTILIZA_URL').$identifier;
+
                     $response = \Illuminate\Support\Facades\Http::withToken($token)
                         ->withoutVerifying()
                         ->get($url);
@@ -64,29 +71,29 @@ class ClienteIngresoController extends Controller
                     if ($response->successful()) {
                         $apiData = $response->json();
                         $data = $apiData['data'] ?? $apiData;
-                        
+
                         $nombreCompleto = '';
-                        if (!empty($data['nombres'] ?? '') && !empty($data['apellido_paterno'] ?? '')) {
-                            $nombreCompleto = trim($data['nombres'] . ' ' . ($data['apellido_paterno'] ?? '') . ' ' . ($data['apellido_materno'] ?? ''));
-                        } elseif (!empty($data['nombre_completo'] ?? '')) {
+                        if (! empty($data['nombres'] ?? '') && ! empty($data['apellido_paterno'] ?? '')) {
+                            $nombreCompleto = trim($data['nombres'].' '.($data['apellido_paterno'] ?? '').' '.($data['apellido_materno'] ?? ''));
+                        } elseif (! empty($data['nombre_completo'] ?? '')) {
                             $parts = explode(',', $data['nombre_completo']);
                             if (count($parts) === 2) {
-                                $nombreCompleto = trim($parts[1]) . ' ' . trim($parts[0]);
+                                $nombreCompleto = trim($parts[1]).' '.trim($parts[0]);
                             } else {
                                 $nombreCompleto = $data['nombre_completo'];
                             }
                         }
 
-                        if (!empty(trim($nombreCompleto))) {
+                        if (! empty(trim($nombreCompleto))) {
                             return response()->json([
                                 'cliente' => ['dni' => $identifier, 'nombre' => $nombreCompleto, 'telefono' => ''],
                                 'visita_activa' => false,
-                                'origen' => 'api_externa'
+                                'origen' => 'api_externa',
                             ]);
                         }
                     }
                 } catch (\Exception $e) {
-                    \Illuminate\Support\Facades\Log::error("Error API Factiliza: " . $e->getMessage());
+                    \Illuminate\Support\Facades\Log::error('Error API Factiliza: '.$e->getMessage());
                 }
             }
 
@@ -102,15 +109,15 @@ class ClienteIngresoController extends Controller
             return response()->json([
                 'cliente' => $cliente,
                 'visita_activa' => true,
-                'message' => 'El cliente ya tiene una visita activa con las llaves ' . $visitaActiva->llaves->pluck('numero')->join(', '),
-                'origen' => 'local'
+                'message' => 'El cliente ya tiene una visita activa con las llaves '.$visitaActiva->llaves->pluck('numero')->join(', '),
+                'origen' => 'local',
             ]);
         }
 
         return response()->json([
             'cliente' => $cliente,
             'visita_activa' => false,
-            'origen' => 'local'
+            'origen' => 'local',
         ]);
     }
 
@@ -120,6 +127,7 @@ class ClienteIngresoController extends Controller
     public function getLlavesDisponibles()
     {
         $llaves = Llave::where('estado', 'disponible')->get();
+
         return response()->json($llaves);
     }
 
@@ -137,25 +145,36 @@ class ClienteIngresoController extends Controller
             'cantidad_adultos' => 'required|integer|min:0',
             'cantidad_ninos' => 'required|integer|min:0',
             'monto_pago' => 'nullable|numeric|min:0',
-            'medio_pago' => 'nullable|string|in:Efectivo,Yape',
+            // Se aceptan las tres formas del resto del sistema y en cualquier
+            // capitalización: la interfaz enviaba 'Efectivo'/'Yape' y funcionaba solo por
+            // casualidad (la colación _ci del ENUM no distingue mayúsculas).
+            'medio_pago' => 'nullable|string|in:efectivo,yape,mixto,Efectivo,Yape,Mixto',
+            'monto_efectivo' => 'nullable|numeric|min:0',
+            'monto_yape' => 'nullable|numeric|min:0',
             'is_invitado' => 'nullable|boolean',
             'is_solo_ducha' => 'nullable|boolean',
+            // `consumos` no estaba validado y se accedía a sus claves a ciegas.
+            'consumos' => 'nullable|array',
+            'consumos.*.id' => 'required|integer',
+            'consumos.*.tipo' => 'required|in:producto,servicio',
+            'consumos.*.cantidad' => 'required|integer|min:1',
+            'consumos.*.precio' => 'required|numeric|min:0',
         ]);
 
         $cajaActiva = $this->cajaService->getCajaActiva();
-        if (!$cajaActiva) {
+        if (! $cajaActiva) {
             return response()->json(['message' => 'No hay una caja abierta. Debe abrir caja antes de registrar ingresos.'], 422);
         }
 
         return DB::transaction(function () use ($request, $cajaActiva) {
             // 1. Buscar o Crear Cliente
-            if (!empty($request->dni)) {
+            if (! empty($request->dni)) {
                 $cliente = Cliente::updateOrCreate(
                     ['dni' => $request->dni],
                     [
                         'nombre' => $request->nombre,
                         'telefono' => $request->telefono,
-                        'estado' => 'activo'
+                        'estado' => 'activo',
                     ]
                 );
             } else {
@@ -163,37 +182,51 @@ class ClienteIngresoController extends Controller
                 $cliente = Cliente::create([
                     'nombre' => $request->nombre,
                     'telefono' => $request->telefono,
-                    'estado' => 'activo'
+                    'estado' => 'activo',
                 ]);
             }
 
             // 2. Validar que las llaves sigan disponibles (si se enviaron)
             $llavesIds = $request->llaves_ids ?? [];
-            if (!empty($llavesIds)) {
+            if (! empty($llavesIds)) {
                 $llaves = Llave::whereIn('id', $llavesIds)->lockForUpdate()->get();
                 foreach ($llaves as $llave) {
                     if ($llave->estado !== 'disponible') {
-                        throw new \Exception("La llave {$llave->numero} ya no está disponible.");
+                        // Excepción tipada: una \Exception genérica dentro de la
+                        // transacción salía como 500 y recepción veía un error crudo en
+                        // vez del mensaje.
+                        throw new \Illuminate\Validation\ValidationException(
+                            validator([], []),
+                            response()->json([
+                                'message' => "La llave {$llave->numero} ya no está disponible.",
+                                'errors' => ['llaves_ids' => ["La llave {$llave->numero} ya no está disponible."]],
+                            ], 422)
+                        );
                     }
                 }
             }
 
             // 3. Crear la Visita
+            //
+            // Aquí se pasaban cuatro campos que NO existen en la tabla `visitas`
+            // (`usuario_id`, `fecha_ingreso`, `monto_total`, `monto_pagado`) y que
+            // tampoco están en $fillable, así que Eloquent los descartaba en silencio:
+            // no había forma de saber qué recepcionista registró cada visita.
+            // `usuario_id` ya existe (migración add_usuario_id_a_visitas) y sí se guarda;
+            // el total y lo pagado se recalculan con withSum, no se almacenan.
             $visita = Visita::create([
                 'cliente_id' => $cliente->id,
                 'caja_id' => $cajaActiva->id,
-                'usuario_id' => $request->user()?->id ?? 1,
-                'fecha_ingreso' => now(),
+                'usuario_id' => $request->user()?->id,
+                'fecha_entrada' => now(),
                 'cantidad_adultos' => $request->cantidad_adultos,
                 'cantidad_ninos' => $request->cantidad_ninos,
                 'is_invitado' => $request->is_invitado ?? false,
-                'monto_total' => 0,
-                'monto_pagado' => 0,
-                'estado' => 'activo'
+                'estado' => 'activo',
             ]);
 
             // 4. Vincular llaves y cambiar su estado
-            if (!empty($llavesIds)) {
+            if (! empty($llavesIds)) {
                 $visita->llaves()->sync($llavesIds);
                 Llave::whereIn('id', $llavesIds)->update(['estado' => 'en uso']);
             }
@@ -201,22 +234,22 @@ class ClienteIngresoController extends Controller
             // 5. Cargo Automático de Entrada (Adultos y Niños)
             $esInvitado = (bool) ($request->is_invitado ?? false);
             $esSoloDucha = (bool) ($request->is_solo_ducha ?? false);
-            
-            if (!$esSoloDucha) {
+
+            if (! $esSoloDucha) {
                 $servicioAdulto = \App\Models\Servicio::firstOrCreate(
                     ['nombre' => 'Entrada Adulto'],
                     ['descripcion' => 'Acceso general adulto', 'precio' => 10.00]
                 );
 
                 if ($request->cantidad_adultos > 0) {
-                    $precioAdulto = $esInvitado ? 0 : 10.00;
+                    $precioAdulto = $esInvitado ? 0 : self::PRECIO_ENTRADA_ADULTO;
                     ConsumoVisita::create([
                         'visita_id' => $visita->id,
                         'servicio_id' => $servicioAdulto->id,
                         'cantidad' => $request->cantidad_adultos,
                         'precio_unitario' => $precioAdulto,
                         'subtotal' => $precioAdulto * $request->cantidad_adultos,
-                        'descripcion' => $esInvitado ? 'Entrada Adulto (Invitado/Cortesía)' : null
+                        'descripcion' => $esInvitado ? 'Entrada Adulto (Invitado/Cortesía)' : null,
                     ]);
                 }
 
@@ -225,34 +258,48 @@ class ClienteIngresoController extends Controller
                         ['nombre' => 'Entrada Niño'],
                         ['descripcion' => 'Acceso general niño', 'precio' => 5.00]
                     );
-                    
-                    $precioNino = $esInvitado ? 0 : 5.00;
+
+                    $precioNino = $esInvitado ? 0 : self::PRECIO_ENTRADA_NINO;
                     ConsumoVisita::create([
                         'visita_id' => $visita->id,
                         'servicio_id' => $servicioNino->id,
                         'cantidad' => $request->cantidad_ninos,
                         'precio_unitario' => $precioNino,
                         'subtotal' => $precioNino * $request->cantidad_ninos,
-                        'descripcion' => $esInvitado ? 'Entrada Niño (Invitado/Cortesía)' : null
+                        'descripcion' => $esInvitado ? 'Entrada Niño (Invitado/Cortesía)' : null,
                     ]);
                 }
             }
 
             // 6. Consumos adicionales (si existen)
+            //
+            // Este bloque creaba el ConsumoVisita a secas: no descontaba stock, no
+            // escribía kardex y no congelaba el costo. El producto se cobraba pero nunca
+            // salía del inventario, y el reporte de ganancias le asignaba costo cero.
+            // Ahora hace exactamente lo mismo que ConsumoController::store(), que es la
+            // otra puerta al mismo hecho de negocio.
             if ($request->has('consumos') && is_array($request->consumos)) {
                 foreach ($request->consumos as $item) {
                     $precioUnitario = (float) $item['precio'];
-                    
+                    $cantidad = (int) $item['cantidad'];
+
                     $estado = 'entregado';
+                    $costoUnitario = null;
+                    $producto = null;
+
                     if ($item['tipo'] === 'producto') {
                         $producto = Producto::find($item['id']);
                         if ($producto) {
-                            if (strcasecmp($producto->categoria, 'Alquiler') === 0) {
+                            // Costo congelado, igual que en VentaDetalle: el reporte lee
+                            // este valor y no el vigente del producto.
+                            $costoUnitario = $producto->costo_unitario;
+
+                            if ($producto->esAlquiler()) {
                                 Alquiler::create([
                                     'cliente_id' => $cliente->id,
                                     'visita_id' => $visita->id,
                                     'producto_id' => $producto->id,
-                                    'cantidad' => $item['cantidad'],
+                                    'cantidad' => $cantidad,
                                     'precio_unitario' => $precioUnitario,
                                     'estado' => 'en uso',
                                 ]);
@@ -261,49 +308,48 @@ class ClienteIngresoController extends Controller
                                 $estado = 'pendiente';
                             }
                         }
-                    } else if ($item['tipo'] === 'servicio') {
+                    } elseif ($item['tipo'] === 'servicio') {
                         $servicio = Servicio::find($item['id']);
                         if ($servicio && $servicio->control_tiempo) {
                             $estado = 'pendiente';
                         }
                     }
 
-                    ConsumoVisita::create([
+                    $consumo = ConsumoVisita::create([
                         'visita_id' => $visita->id,
                         'producto_id' => ($item['tipo'] === 'producto') ? $item['id'] : null,
                         'servicio_id' => ($item['tipo'] === 'servicio') ? $item['id'] : null,
-                        'cantidad' => $item['cantidad'],
+                        'cantidad' => $cantidad,
                         'precio_unitario' => $precioUnitario,
-                        'subtotal' => $precioUnitario * $item['cantidad'],
+                        'costo_unitario' => $costoUnitario,
+                        'subtotal' => $precioUnitario * $cantidad,
                         'estado' => $estado,
                     ]);
+
+                    // Los productos de preparación no llevan existencias (stock infinito),
+                    // así que salen del kardex pero igual se les congela el costo arriba.
+                    if ($producto && $this->costoService->llevaStock($producto)) {
+                        $this->costoService->registrarSalida(
+                            $producto,
+                            $cantidad,
+                            'consumo',
+                            'consumo_visita',
+                            $consumo->id,
+                            "Consumo cargado en el ingreso de la visita #{$visita->id}"
+                        );
+                    }
                 }
             }
 
             // 7. Registrar Pago Inicial (si aplica)
+            //
+            // Delega el reparto en las mismas reglas que PagoController y, sobre todo,
+            // enlaza el movimiento con `pago_id`. Sin ese enlace el movimiento entraba en
+            // el tramo de "manuales" de CajaService::obtenerResumen() mientras su Pago
+            // entraba en el de "pagos": el mismo dinero se listaba dos veces, y la copia
+            // manual llegaba marcada como editable y borrable.
             if ($request->filled('monto_pago') && $request->monto_pago > 0) {
-                $montoPago = (float) $request->monto_pago;
-                $medioPago = $request->medio_pago ?? 'Efectivo';
-
-                \App\Models\Pago::create([
-                    'cliente_id' => $cliente->id,
-                    'caja_id' => $cajaActiva->id,
-                    'visita_id' => $visita->id,
-                    'monto_total' => $montoPago,
-                    'monto_efectivo' => ($medioPago === 'Efectivo') ? $montoPago : 0,
-                    'monto_yape' => ($medioPago === 'Yape' || $medioPago === 'Plin') ? $montoPago : 0,
-                    'medio_pago' => $medioPago,
-                    'estado' => 'completado',
-                ]);
-
-                // Registrar movimiento de caja
-                \App\Models\MovimientoCaja::create([
-                    'caja_id' => $cajaActiva->id,
-                    'tipo' => 'ingreso',
-                    'monto' => $montoPago,
-                    'descripcion' => "PAGO INICIAL: {$cliente->nombre} (Visita #{$visita->id})",
-                    'medio_pago' => $medioPago,
-                ]);
+                $this->registrarPagoInicial($request, $cliente, $visita, $cajaActiva);
             }
 
             return response()->json([
@@ -312,5 +358,56 @@ class ClienteIngresoController extends Controller
                 'visita' => $visita->load(['llaves', 'consumos']),
             ], 201);
         });
+    }
+
+    /**
+     * El adelanto que se cobra al entrar. Es un pago como cualquier otro: mismo reparto,
+     * mismo enlace `pago_id` y mismo trato en el arqueo.
+     */
+    private function registrarPagoInicial(Request $request, Cliente $cliente, Visita $visita, Caja $caja): void
+    {
+        $montoPago = (float) $request->monto_pago;
+        $medioPago = strtolower($request->medio_pago ?? 'efectivo');
+
+        if ($medioPago === 'mixto') {
+            $efectivo = (float) $request->monto_efectivo;
+            $yape = (float) $request->monto_yape;
+
+            if (abs($efectivo + $yape - $montoPago) > 0.01) {
+                throw new \Illuminate\Validation\ValidationException(
+                    validator([], []),
+                    response()->json([
+                        'message' => 'La suma de efectivo y yape debe coincidir con el adelanto.',
+                        'errors' => ['monto_pago' => ['La suma de efectivo y yape debe coincidir con el adelanto.']],
+                    ], 422)
+                );
+            }
+        } else {
+            $efectivo = $medioPago === 'efectivo' ? $montoPago : 0.0;
+            $yape = $medioPago === 'yape' ? $montoPago : 0.0;
+        }
+
+        $pago = \App\Models\Pago::create([
+            'cliente_id' => $cliente->id,
+            'caja_id' => $caja->id,
+            'visita_id' => $visita->id,
+            'monto_total' => $montoPago,
+            'monto_efectivo' => $efectivo,
+            'monto_yape' => $yape,
+            'medio_pago' => $medioPago,
+            'estado' => 'completado',
+        ]);
+
+        \App\Models\MovimientoCaja::create([
+            'caja_id' => $caja->id,
+            'usuario_id' => auth()->id(),
+            'pago_id' => $pago->id,
+            'tipo' => 'ingreso',
+            'monto' => $montoPago,
+            'descripcion' => "PAGO INICIAL: {$cliente->nombre} (Visita #{$visita->id})",
+            'medio_pago' => $medioPago,
+            'monto_efectivo' => $medioPago === 'yape' ? null : $efectivo,
+            'monto_yape' => $medioPago === 'efectivo' ? null : $yape,
+        ]);
     }
 }
