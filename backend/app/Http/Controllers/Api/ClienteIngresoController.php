@@ -126,7 +126,11 @@ class ClienteIngresoController extends Controller
      */
     public function getLlavesDisponibles()
     {
-        $llaves = Llave::where('estado', 'disponible')->get();
+        // Una llave repuesta recibe un id nuevo. Sin ordenar por el numero visible,
+        // por ejemplo la llave 10 terminaba al final del tablero despues de la 205.
+        $llaves = Llave::where('estado', 'disponible')
+            ->orderBy('numero')
+            ->get();
 
         return response()->json($llaves);
     }

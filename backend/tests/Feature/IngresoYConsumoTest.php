@@ -18,6 +18,21 @@ class IngresoYConsumoTest extends SaunaVidaTestCase
 {
     // ── Ingreso ──────────────────────────────────────────────────────────────
 
+    public function test_las_llaves_disponibles_se_ordenan_por_numero_visible(): void
+    {
+        $respuesta = $this->comoAdmin()->getJson('/api/llaves/disponibles')->assertOk();
+
+        $numeros = array_map('intval', array_column($respuesta->json(), 'numero'));
+        $numerosOrdenados = $numeros;
+        sort($numerosOrdenados, SORT_NUMERIC);
+
+        $this->assertSame(
+            $numerosOrdenados,
+            $numeros,
+            'Las llaves recreadas con un id alto no deben terminar al final del tablero.'
+        );
+    }
+
     public function test_un_ingreso_crea_cliente_visita_y_cargos_de_entrada(): void
     {
         $this->asegurarCajaAbierta();
