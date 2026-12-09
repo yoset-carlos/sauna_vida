@@ -1,0 +1,50 @@
+{
+  "verified_at_utc": "2026-12-09T12:08:23.389305+00:00",
+  "branch": "codex/modulo-03a",
+  "base_commit": "91547c8c70dff84b50dc8a17a806461670d9b4bc",
+  "scope": "M03-A, isolated local QA",
+  "cases_08_to_22": "PASS",
+  "original_cases_01_to_07": "PASS",
+  "feature_tests": 90,
+  "feature_assertions": 295,
+  "js_timer_tests": 5,
+  "build": "PASS with existing large-chunk warning",
+  "transaction_lint": "PASS",
+  "production_migrated": false,
+  "business_local_database_migrated": false,
+  "report_sha256": {
+    "modulo03a_resultados.json": "7a5eddb6535fc8fb6a19e4ea58d534f8af1a8f01826650b55bbf0ae8d1ea838d",
+    "modulo03a_regresiones_resultados.json": "018848eff0ea75d431e7265d1ccc2a2099cd3e438573698dc19f2adf40664b4d",
+    "modulo03a_complementarias_resultados.json": "c013be0a8fbdcd206aab1b97f0fadd944c9bb163ccf324a39e33240bc077605a",
+    "modulo03a_fallos_resultados.json": "c6b0ec9628aa28db2a7e2fa3cc2344f4a1ef4bfcb093cd8449c24bf07ec434f1",
+    "modulo03a_lotes_resultados.json": "300a2c0447bb3911471f429ff589ac9a074c377a2050f51f5c001d0bec9ac221",
+    "modulo03a_saldos_resultados.json": "a423f22609af55940fc75349206fe705d22c65d3453a3ed19f26e4a7a52827b4",
+    "modulo03a_recuperacion_resultados.json": "ae92641b1f00175030f4071405d3aa5c0db09213e4412332c5fecfdfef7a56c0",
+    "modulo03a_backup_resultados.json": "4c80330d292d49358807e8bf3335b6d8c3d9e6a06855e2ce0b46939e1939fbf6",
+    "modulo03a_explain.json": "63a907e3dd9d82f79cb6b56f320afe9a9335811341550ce13965e124889467c8"
+  },
+  "source_sha256": {
+    "api/app/Http/Controllers/ControlLlavesController.php": "58bc5324c40b36226cd1aa2428daf7e45a61d796c55e07de39982d6bfefc5ea9",
+    "api/app/Support/ControlLlaves.php": "f7775c93af33e470e0a82ab7a2178ba6cee40c884f73ca2d6864b36a61ee9597",
+    "api/database/migrations/2026_12_09_020000_modulo03a_llaves.php": "53653fbc71c77150ccd1b47fdf66d17987ea6126af01baa99f6cfad9418c287f",
+    "frontend/src/components/admin/ControlLlavesSettings.tsx": "46b4fffec5bb35aefeff2e1320a57853ba2bdfd026d871ec44dfba448ddfc15f",
+    "frontend/src/components/ingresos/ControlLlavesPanel.tsx": "689241d3ff44465716df87859eace6ac649f63539c0f349e617c639b781ed623",
+    "frontend/src/components/ingresos/SelectorLlaves.tsx": "9fbf5eb0af6e937f38016ad212ddb715d3c6051c98b73508f929bfce55fb9765",
+    "frontend/src/hooks/useControlLlaves.ts": "3322d3028757b0fd345ee8b0c46a743e2fc43c6c7fce953028934961e9c7898b",
+    "api/app/Http/Controllers/BoletasController.php": "3e9747a759832e673aff5638dfc351ed56dde789a0bc6a1891f699c7c2ef60b7",
+    "api/app/Http/Controllers/IngresosController.php": "5737566946d0d2f5eb71ca5285631754e970f21cc05c3f42bc221f826e096f16",
+    "api/app/Http/Controllers/UserController.php": "f50edd666a7c3d039ec29bbced2ce69912b45cae0a20a8f9376aee67f07311e4",
+    "api/routes/api.php": "8d1094d387b3127234bcffcdd09df09f3d835758b62f8379c0effa22f2e4f188",
+    "frontend/src/components/cuentas/CheckoutModal.tsx": "30a8bc4b0625af5a00d043c90371fb93dea62b9f636111bf360f8f16449f829a",
+    "frontend/src/components/ingresos/AddPersonasModal.tsx": "37d50783867610a0d6c14c1916399244544ff04c6186cdab862f6c7f1b818c78",
+    "frontend/src/components/ingresos/DetalleIngresoModal.tsx": "7fa11d5c92e74a9320b61ae28581a4be819d5a92a68e73248cdbb90216ff0784",
+    "frontend/src/pages/ActiveAccountsPage.tsx": "33e67d3ed57e2470d2ad89c3974e339ee5fa8470127c85fb2431c826e044fc1d",
+    "frontend/src/pages/admin/ConfiguracionPage.tsx": "568db56ad92f88489fea6e2dcd5018de6710f11fe5cd96a30aa42b43745e5731",
+    "frontend/src/pages/ingresos/NewIngresoPage.tsx": "6ac4bbabc14e242bb53e9b62ac843d0bba9f10a02e6146d657f52bf24fc50b8a"
+  },
+  "browser_evidence_sha256": {
+    "navegacion.json": "069d92bd1600d650165caeba8ac411f6c133bbb8c910681a50cf288af2ed5bb4",
+    "cantidad.json": "461e0dcf870af32664b4e50d12cc8c240039de788effd286bb6d24bb655dcdfb",
+    "checkout-llave-pendiente.png": "9b210b0f7567689114079a54f3d56607a7e456b6e1c0f29dca191e769648d10b"
+  }
+}

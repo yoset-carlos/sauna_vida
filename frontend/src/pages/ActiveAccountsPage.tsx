@@ -173,7 +173,7 @@ function CuentaCard({
 }) {
     const { total, pagado, saldo, saldado } = resumenDe(item);
     const estadia = getEstadiaSemaforo(item.fecha_ingreso);
-    const llave = item.llaves_entregadas ? String(item.llaves_entregadas) : '';
+    const llave = item.modalidad_llaves==='NUMERACION' ? (item.llaves_asignadas||[]).filter((a: {resuelta_at: string|null})=>!a.resuelta_at).map((a: {codigo:string})=>a.codigo).join(', ') : String(item.llaves_entregadas||0);
 
     return (
         <motion.article
@@ -211,10 +211,10 @@ function CuentaCard({
                         title={llave ? `Llave asignada: ${llave}` : 'Sin llave asignada'}
                     >
                         <span className="text-[10px] font-black uppercase tracking-wider opacity-80 leading-none">
-                            Llave
+                            {item.modalidad_llaves==='NUMERACION'?'Llaves':'Candados'}
                         </span>
                         <span className="text-xl font-black tracking-tight leading-tight tabular-nums">
-                            {llave || '—'}
+                            {item.modalidad_llaves==='NUMERACION' ? <Key className="w-5 h-5"/> : (llave || '—')}
                         </span>
                     </div>
 
@@ -250,6 +250,7 @@ function CuentaCard({
                         )}
                     </div>
 
+                    {item.modalidad_llaves==='NUMERACION' && <p className="text-xs font-bold text-sauna-ink break-words mt-1">Llaves: {llave || 'sin pendientes'}</p>}
                     <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-sauna-ink-secondary">
                         <span className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 font-mono text-[11px] bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/20">
                             {item.codigo}
@@ -510,7 +511,7 @@ export default function ActiveAccountsPage() {
         return (activos || []).filter((a: any) =>
             a.cliente_nombre?.toLowerCase().includes(term) ||
             a.codigo?.toLowerCase().includes(term) ||
-            String(a.llaves_entregadas || '').toLowerCase().includes(term)
+            (a.modalidad_llaves==='NUMERACION' && (a.llaves_asignadas||[]).some((l: {codigo:string;resuelta_at:string|null})=>!l.resuelta_at && l.codigo.toLowerCase().includes(term)))
         ).sort(masRecientePrimero);
     }, [activos, searchTerm]);
 

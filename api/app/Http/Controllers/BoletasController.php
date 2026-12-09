@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\ApiException;
 use App\Support\Actor;
+use App\Support\ControlLlaves;
 use App\Support\Db;
 use App\Support\Legacy;
 use App\Support\Rol;
@@ -110,6 +111,7 @@ final class BoletasController extends Controller
                  * correlativo de boleta sigue sin bloquear [D-13]: es otra
                  * decisión y otro cambio.
                  */
+                ControlLlaves::configuracion(true,true);
                 $ingreso = Db::one('SELECT * FROM ingresos WHERE id = ? FOR UPDATE', [$input['ingreso_id']]);
 
                 if (!$ingreso) {
@@ -123,15 +125,16 @@ final class BoletasController extends Controller
                 // Devolución automática: se marca todo como devuelto ANTES de
                 // validar pendientes, y se relee el ingreso para que el recuento
                 // de llaves de más abajo vea los valores nuevos.
+                if (!empty($input['devolver_todo']) && $ingreso['modalidad_llaves']==='NUMERACION') throw ApiException::make('Las llaves numeradas deben devolverse físicamente por asignación',422);
                 if (!empty($input['devolver_todo'])) {
                     Db::run('UPDATE ingresos SET llaves_devueltas = llaves_entregadas WHERE id = ?', [$ingreso['id']]);
-                    Db::run("UPDATE consumos SET estado_alquiler = 'DEVUELTO' WHERE ingreso_id = ? AND tipo = 'ALQUILER'",
+                    Db::run("UPDATE consumos SET estado_alquiler = 'DEVUELTO' WHERE ingreso_id = ? AND tipo = 'ALQUILER' AND estado_alquiler = 'EN_USO'",
                         [$ingreso['id']]);
 
                     $ingreso = Db::one('SELECT * FROM ingresos WHERE id = ?', [$input['ingreso_id']]);
                 }
 
-                $pendientesKeys = $ingreso['llaves_entregadas'] - $ingreso['llaves_devueltas'];
+                $pendientesKeys = ControlLlaves::pendientes($ingreso);
                 $hayPendientesKeys = $pendientesKeys > 0;
 
                 $pendientesAlquiler = Db::col("
@@ -145,7 +148,7 @@ final class BoletasController extends Controller
 
                 $permitirPendientes = !empty($input['permitir_pendientes']);
 
-                if (($hayPendientesKeys || $hayPendientesAlquiler) && !$permitirPendientes && empty($input['devolver_todo'])) {
+                if ($hayPendientesAlquiler && !$permitirPendientes && empty($input['devolver_todo'])) {
                     $msg = 'No se puede cobrar: ';
                     if ($hayPendientesKeys) {
                         $msg .= "$pendientesKeys llave(s) pendiente(s). ";
@@ -161,7 +164,20 @@ final class BoletasController extends Controller
                 $descuento = (float) ($input['descuento'] ?? 0);
                 $cargoPerdida = (float) ($input['cargo_perdida'] ?? 0);
                 $recargoPenalidad = (float) ($input['recargo_penalidad'] ?? 0);
+                $penalidadLlaves=(float)$ingreso['penalidad_llaves'];
                 $itemsPerdidos = $input['items_perdidos'] ?? [];
+                if($ingreso['estado']==='PENDIENTE_DEVOLUCION') {
+                    if($descuento!=0 || $cargoPerdida!=0 || $recargoPenalidad!=0) throw ApiException::make('La cuenta ya fue cobrada. Los cambios de importe requieren ajustar su comprobante.',409);
+                    $descuento=(float)$ingreso['descuento'];
+                    $recargoPenalidad=max(0,(float)$ingreso['penalidad']-$penalidadLlaves);
+                }
+
+                if($penalidadLlaves>0) {
+                    foreach(Db::all("SELECT e.penalidad,a.codigo FROM llave_eventos e JOIN llave_asignaciones a ON a.id=e.asignacion_id WHERE e.ingreso_id=? AND e.tipo='PERDIDA' AND e.cobro_bloqueado=0 AND e.penalidad>0",[$ingreso['id']]) as $perdida) {
+                        $itemsPerdidos[]=['tipo'=>'LLAVE','nombre'=>'Llave '.$perdida['codigo'].' extraviada','cantidad'=>1,'precio_unitario'=>(float)$perdida['penalidad'],'total'=>(float)$perdida['penalidad']];
+                    }
+                }
+
 
                 /*
                  * [A4] Los tres importes manuales entran sin validar.
@@ -191,7 +207,7 @@ final class BoletasController extends Controller
                 $cargosAntesDeDescuento = (float) $ingreso['subtotal_acceso']
                     + (float) $ingreso['subtotal_consumos']
                     + (float) $ingreso['subtotal_servicios']
-                    + $recargoPenalidad
+                    + $recargoPenalidad + $penalidadLlaves
                     + $cargoPerdida;
 
                 /*
@@ -384,7 +400,7 @@ final class BoletasController extends Controller
 
                 // Si ya se pagó al entrar y no queda saldo, no se emite boleta.
                 $shouldGenerateBoleta = true;
-                if (!empty($ingreso['pagos_separados']) && $ingreso['estado'] === 'PENDIENTE_DEVOLUCION') {
+                if ($ingreso['estado'] === 'PENDIENTE_DEVOLUCION') {
                     if ($totalPagar > 0.005) {
                         throw ApiException::make('La cuenta ya tiene un comprobante y presenta un saldo nuevo. Se requiere una corrección antes de continuar.', 409);
                     }
@@ -417,7 +433,7 @@ final class BoletasController extends Controller
                         $cliente['direccion'] ?? '',
                         $subtotalBase,
                         $totalBoleta,
-                        $cargoPerdida,
+                        $cargoPerdida + $penalidadLlaves,
                         $detallePerdidas,
                         $metodoPago,
                         $montoEfectivo,
@@ -467,13 +483,15 @@ final class BoletasController extends Controller
                     SET estado = ?,
                         fecha_salida = NOW(),
                         penalidad = ?,
+                        descuento = ?,
                         sesion_caja_id = ?,
                         metodo_pago = ?,
                         monto_pagado_inicio = COALESCE(monto_pagado_inicio, 0) + ?
                     WHERE id = ?
                 ', [
                     $nuevoEstado,
-                    $input['recargo_penalidad'] ?? 0,
+                    $recargoPenalidad + $cargoPerdida + $penalidadLlaves,
+                    $descuento,
                     $sesionCajaId,
                     $metodoPago,
                     /*
@@ -494,7 +512,7 @@ final class BoletasController extends Controller
                 Db::run("UPDATE servicios_activos SET estado = 'FINALIZADO' WHERE ingreso_id = ?", [$ingreso['id']]);
 
                 if ($nuevoEstado === 'FINALIZADO') {
-                    Db::run("UPDATE consumos SET estado_alquiler = 'DEVUELTO' WHERE ingreso_id = ? AND tipo = 'ALQUILER'",
+                    Db::run("UPDATE consumos SET estado_alquiler = 'DEVUELTO' WHERE ingreso_id = ? AND tipo = 'ALQUILER' AND estado_alquiler = 'EN_USO'",
                         [$ingreso['id']]);
 
                     if (!empty($ingreso['reserva_id'])) {

@@ -5,3 +5,5 @@
 # Descomenta la línea si prefieres no versionarlo y regenerarlo con:
 #   php snapshot.php --crear
 # snapshot.sql
+
+__pycache__/

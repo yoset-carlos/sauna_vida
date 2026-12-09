@@ -1,0 +1,166 @@
+{
+  "database": "sauna_m03a_qa",
+  "engine": "MariaDB 10.11",
+  "cases": {
+    "M03-T08": {
+      "result": "PASS",
+      "zero_keys": true,
+      "partial_and_additional": true,
+      "catalog_queries": 0
+    },
+    "M03-T09": {
+      "result": "PASS",
+      "codes": [
+        "05",
+        "12",
+        "25",
+        "A-01",
+        "VIP-01"
+      ],
+      "atomic_duplicates": true,
+      "zero_keys": true
+    },
+    "M03-T10": {
+      "result": "PASS",
+      "concurrent_statuses": [
+        201,
+        409
+      ],
+      "active_assignment_count": 1
+    },
+    "M03-T11": {
+      "result": "PASS",
+      "returned": "12",
+      "pending": [
+        "05",
+        "25"
+      ]
+    },
+    "M03-T13": {
+      "result": "PASS",
+      "foreign_return_status": 422,
+      "scalar_bypass_status": 422
+    },
+    "M03-T14": {
+      "result": "PASS",
+      "replay_keeps_later_assignment": true,
+      "payload_and_actor_conflicts": 409
+    },
+    "M03-T16": {
+      "result": "PASS",
+      "checkout_with_pending": 201,
+      "paid_return_no_second_receipt": true,
+      "visible_after_24h": true
+    },
+    "M03-T12": {
+      "result": "PASS",
+      "paid_finalizes": true,
+      "unpaid_stays_open": true
+    },
+    "M03-T15": {
+      "result": "PASS",
+      "optional_penalty": "0.00 / 7.50",
+      "lost_not_available": true,
+      "recovery_keeps_charge": true,
+      "postpaid_charge_blocked": true
+    },
+    "M03-T17": {
+      "result": "PASS",
+      "literal_code_search": true,
+      "leading_zeros": true
+    },
+    "M03-T18": {
+      "result": "PASS",
+      "active_switch_blocked": 409,
+      "stale_ingress_blocked": 409
+    },
+    "M03-T19": {
+      "result": "PASS",
+      "unauthenticated": 401,
+      "unauthorized": 403,
+      "granted_recovery": true,
+      "foreign_identifier": 422
+    },
+    "M03-T20": {
+      "result": "PASS",
+      "assignment_and_return_rollback": true,
+      "retry_once": true
+    },
+    "M03-T22": {
+      "result": "PASS",
+      "simultaneous_extra_delivery": [
+        200,
+        409
+      ],
+      "tariffs_and_people_preserved": true,
+      "no_fake_return": 422
+    },
+    "M03-T21": {
+      "result": "PASS",
+      "bounded_page_size": 50,
+      "samples": "see measurements",
+      "sessions": [
+        1,
+        3,
+        6
+      ]
+    }
+  },
+  "measurements": {
+    "catalog_50_1_sessions": {
+      "samples": 3,
+      "p50_ms": 52.824,
+      "p95_ms": 73.14,
+      "sql_count": [
+        5
+      ],
+      "max_rows": 50
+    },
+    "catalog_50_3_sessions": {
+      "samples": 9,
+      "p50_ms": 73.317,
+      "p95_ms": 75.635,
+      "sql_count": [
+        5
+      ],
+      "max_rows": 50
+    },
+    "catalog_50_6_sessions": {
+      "samples": 18,
+      "p50_ms": 71.87,
+      "p95_ms": 128.755,
+      "sql_count": [
+        5
+      ],
+      "max_rows": 50
+    },
+    "catalog_150_1_sessions": {
+      "samples": 3,
+      "p50_ms": 68.593,
+      "p95_ms": 81.426,
+      "sql_count": [
+        5
+      ],
+      "max_rows": 50
+    },
+    "catalog_150_3_sessions": {
+      "samples": 9,
+      "p50_ms": 70.884,
+      "p95_ms": 79.422,
+      "sql_count": [
+        5
+      ],
+      "max_rows": 50
+    },
+    "catalog_150_6_sessions": {
+      "samples": 18,
+      "p50_ms": 70.51150000000001,
+      "p95_ms": 90.107,
+      "sql_count": [
+        5
+      ],
+      "max_rows": 50
+    }
+  },
+  "status": "PASS"
+}

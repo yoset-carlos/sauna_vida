@@ -1,3 +1,5 @@
+import { useControlLlaves } from '../../hooks/useControlLlaves';
+import { SelectorLlaves } from '../../components/ingresos/SelectorLlaves';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -446,6 +448,8 @@ export default function NewIngresoPage() {
     // --- Aforo, llaves y carrito ---------------------------------------------
     const [cantidades, setCantidades] = useState<Record<string, number>>({});
     const [llaves, setLlaves] = useState(1);
+    const {data:controlLlaves}=useControlLlaves();
+    const [llaveIds,setLlaveIds]=useState<number[]>([]);
     const [consumos, setConsumos] = useState<ItemCarrito[]>([]);
 
     // --- Adelanto opcional ---------------------------------------------------
@@ -668,7 +672,9 @@ export default function NewIngresoPage() {
                 cliente_nombre: clienteId ? nombre : nombre.trim(),
                 cliente_dni: clienteId ? null : (dni.length === 8 ? dni : null),
                 reserva_id: reservaId ? parseInt(reservaId, 10) : null,
-                llaves_entregadas: llaves,
+                llaves_entregadas: controlLlaves?.modalidad==='NUMERACION'?0:llaves,
+                llave_ids: controlLlaves?.modalidad==='NUMERACION'?llaveIds:[],
+                control_llaves_version: controlLlaves?.version,
                 consumos: consumos.map(c => ({ producto_id: c.producto_id, cantidad: c.cantidad })),
                 pago_anticipado: pagaAhora,
                 usuario_id: user?.id,
@@ -707,7 +713,7 @@ export default function NewIngresoPage() {
         }
     }, [
         enviando, totalPax, consumos, cantidades, clienteId, nombre, dni, reservaId,
-        llaves, pagaAhora, metodo, adelanto, user, navigate, queryClient, dniEstado, dniEstado,
+        llaves, llaveIds, controlLlaves, pagaAhora, metodo, adelanto, user, navigate, queryClient, dniEstado, dniEstado,
     ]);
 
     // --- Teclado -------------------------------------------------------------
@@ -718,7 +724,7 @@ export default function NewIngresoPage() {
 
             if (e.key === 'F2') { e.preventDefault(); busquedaRef.current?.focus(); return; }
             if (e.key === 'F3') { e.preventDefault(); dniRef.current?.focus(); dniRef.current?.select(); return; }
-            if (e.key === 'F4') { e.preventDefault(); llavesRef.current?.focus(); llavesRef.current?.select(); return; }
+            if (e.key === 'F4') { e.preventDefault(); if(controlLlaves?.modalidad==='NUMERACION') document.getElementById('nueva-llave')?.focus(); else {llavesRef.current?.focus(); llavesRef.current?.select();} return; }
             if (e.key === 'F8') {
                 e.preventDefault();
                 setAdelantoAbierto(v => {
@@ -1201,6 +1207,7 @@ export default function NewIngresoPage() {
                         )}
                     </div>
 
+                    {controlLlaves?.modalidad==='NUMERACION' ? <SelectorLlaves value={llaveIds} onChange={setLlaveIds} focusId="nueva-llave"/> : <>
                     {/* Control de Llaves */}
                     <div className="rounded-xl border border-sauna-border bg-sauna-control/50 p-3 flex items-center justify-between gap-3">
                         <div className="min-w-0">
@@ -1221,6 +1228,7 @@ export default function NewIngresoPage() {
                                 <Minus className="w-3.5 h-3.5" />
                             </motion.button>
                             <input
+                                aria-label="Cantidad de candados"
                                 ref={llavesRef}
                                 inputMode="numeric"
                                 value={llaves}
@@ -1239,6 +1247,7 @@ export default function NewIngresoPage() {
                             </motion.button>
                         </div>
                     </div>
+                    </>}
                 </Panel>
             </div>
 

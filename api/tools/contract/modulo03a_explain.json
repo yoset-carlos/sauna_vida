@@ -1,0 +1,18 @@
+{
+  "catalog_prefix": {
+    "sql": "SELECT l.id,l.codigo,a.ingreso_id FROM llaves l LEFT JOIN llave_asignaciones a ON a.llave_activa=l.id WHERE l.codigo LIKE 'VIP%' ORDER BY l.codigo LIMIT 50",
+    "explain_tsv": "1\tSIMPLE\tl\trange\tllaves_codigo_unique\tllaves_codigo_unique\t130\tNULL\t1\tUsing where; Using index\n1\tSIMPLE\ta\teq_ref\tllave_asignaciones_llave_activa_unique\tllave_asignaciones_llave_activa_unique\t9\tsauna_m03a_qa.l.id\t1"
+  },
+  "active_assignment": {
+    "sql": "SELECT id FROM llave_asignaciones WHERE llave_activa=12",
+    "explain_tsv": "1\tSIMPLE\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tImpossible WHERE noticed after reading const tables"
+  },
+  "pending_by_account": {
+    "sql": "SELECT id FROM llave_asignaciones WHERE ingreso_id=2000 AND resuelta_at IS NULL",
+    "explain_tsv": "1\tSIMPLE\tllave_asignaciones\tref\tllave_asignaciones_ingreso_id_resuelta_at_index\tllave_asignaciones_ingreso_id_resuelta_at_index\t9\tconst,const\t1\tUsing where; Using index"
+  },
+  "key_history": {
+    "sql": "SELECT * FROM llave_eventos WHERE llave_id=12 ORDER BY id DESC LIMIT 50",
+    "explain_tsv": "1\tSIMPLE\tllave_eventos\tref\tllave_eventos_llave_id_id_index\tllave_eventos_llave_id_id_index\t9\tconst\t4\tUsing where"
+  }
+}

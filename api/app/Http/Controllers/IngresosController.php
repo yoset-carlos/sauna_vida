@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\ApiException;
 use App\Support\Actor;
+use App\Support\ControlLlaves;
 use App\Support\Db;
 use App\Support\Legacy;
 use App\Support\TarifaColumnas;
@@ -151,6 +152,10 @@ final class IngresosController extends Controller
 
         try {
             $resultado = \Illuminate\Support\Facades\DB::transaction(function () use ($input) {
+                $configLlaves=ControlLlaves::prepararIngreso($input);
+                $input['_modalidad_llaves']=$configLlaves['modalidad'];
+                $input['_control_llaves_version']=$configLlaves['version'];
+                $input['usuario_id']=$configLlaves['actor'];
                 if (!empty($input['cliente_nombre']) && empty($input['cliente_id'])) {
                     $identidad = !empty($input['cliente_dni']) ? 'dni:'.trim($input['cliente_dni']) : 'nombre:'.mb_strtolower(trim($input['cliente_nombre']));
                     Db::run('INSERT INTO ingreso_identidades (clave) VALUES (?) ON DUPLICATE KEY UPDATE clave=clave', [hash('sha256',$identidad)]);
@@ -219,7 +224,9 @@ final class IngresosController extends Controller
     /** Cuerpo transaccional de `store()`. */
     private function crearIngreso(mixed $input, mixed $clienteId): array
     {
-        $llaves=filter_var($input['llaves_entregadas']??1,FILTER_VALIDATE_INT);
+        $numeradas=($input['_modalidad_llaves']??'CANTIDAD')==='NUMERACION';
+        $llaveIds=$numeradas?ControlLlaves::ids($input['llave_ids']??[]):[];
+        $llaves=$numeradas?0:filter_var($input['llaves_entregadas']??1,FILTER_VALIDATE_INT);
         if ($llaves===false || $llaves<0 || $llaves>10000) throw ApiException::make('Cantidad de llaves inválida',422);
         $detalleTarifas=TarifasIngreso::entrada($input);
         $subtotalAcceso=0.0;
@@ -399,6 +406,8 @@ final class IngresosController extends Controller
             }
         }
 
+        Db::run('UPDATE ingresos SET modalidad_llaves=?,control_llaves_version=? WHERE id=?',[$input['_modalidad_llaves']??'CANTIDAD',$input['_control_llaves_version'],$ingresoId]);
+        if($numeradas) ControlLlaves::asignar((int)$ingresoId,$llaveIds,Actor::autenticado());
         TarifasIngreso::guardar((int)$ingresoId,$detalleTarifas);
 
         // 5. Consumos iniciales, ahora de verdad.
@@ -606,6 +615,12 @@ final class IngresosController extends Controller
                     throw ApiException::make('Ingreso no encontrado', 404);
                 }
 
+                if(isset($input['cantidad_candados'])) {
+                    $delta=filter_var($input['cantidad_candados'],FILTER_VALIDATE_INT);
+                    $nuevo=(int)$ingreso['llaves_entregadas']+(int)$delta;
+                    if($delta===false || $nuevo<(int)$ingreso['llaves_devueltas'] || $nuevo<0 || $nuevo>10000) throw ApiException::make('La cantidad de candados no puede ser menor que lo devuelto ni superar 10000',422);
+                }
+                if(($ingreso['modalidad_llaves']??'CANTIDAD')==='NUMERACION' && !empty($input['cantidad_candados'])) throw ApiException::make('Entregue llaves específicas desde el control de llaves',422);
                 if (!empty($ingreso['tarifas_normalizadas'])) {
                     if (!in_array($ingreso['estado'],['ACTIVO','PENDIENTE_PAGO'],true)) throw ApiException::make('La cuenta ya no admite cambios de entradas',409);
                     return TarifasIngreso::ajustar($ingreso,$input);
@@ -714,7 +729,7 @@ final class IngresosController extends Controller
      */
     public function getActivos(): JsonResponse
     {
-        return Legacy::success(TarifasIngreso::hidratar(Db::all("
+        return Legacy::success(ControlLlaves::hidratar(TarifasIngreso::hidratar(Db::all("
             SELECT
                 i.*,
                 COALESCE(c.nombre_completo, r.nombre_temporal, 'Cliente General') as cliente_nombre,
@@ -722,17 +737,16 @@ final class IngresosController extends Controller
                 (SELECT COUNT(*) FROM consumos co WHERE co.ingreso_id = i.id AND co.tipo = 'ALQUILER' AND co.estado_alquiler = 'EN_USO') as items_pendientes_alquiler,
                 COALESCE(i.monto_pagado_inicio, 0) as total_pagado_calculado,
                 CASE
-                    WHEN (COALESCE(i.subtotal_acceso,0) + COALESCE(i.subtotal_consumos,0) + COALESCE(i.subtotal_servicios,0)) <= (COALESCE(i.monto_pagado_inicio,0) + 0.005)
+                    WHEN COALESCE(i.total,0) <= (COALESCE(i.monto_pagado_inicio,0) + 0.005)
                     THEN 'PAGADO'
                     ELSE 'PENDIENTE'
                 END as estado_pago_label
             FROM ingresos i
             LEFT JOIN clientes c ON i.cliente_id = c.id
             LEFT JOIN reservas r ON i.reserva_id = r.id
-            WHERE i.fecha_ingreso >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
-            AND i.estado IN ('ACTIVO', 'PENDIENTE_PAGO', 'PENDIENTE_DEVOLUCION')
+            WHERE i.estado IN ('ACTIVO', 'PENDIENTE_PAGO', 'PENDIENTE_DEVOLUCION')
             ORDER BY i.fecha_ingreso DESC, i.id DESC
-        ")));
+        "))));
     }
 
     /** POST /ingresos/devolver-llaves */
@@ -757,6 +771,7 @@ final class IngresosController extends Controller
                     throw ApiException::make('Ingreso no encontrado', 404);
                 }
 
+                if(($ingreso['modalidad_llaves']??'CANTIDAD')==='NUMERACION') throw ApiException::make('Seleccione las asignaciones específicas a devolver',422);
                 if (!in_array($ingreso['estado'],['ACTIVO','PENDIENTE_PAGO','PENDIENTE_DEVOLUCION'],true)) throw ApiException::make('La cuenta no admite devoluciones de llaves',409);
                 $clave=$input['operacion_id'] ?? null;
                 if ($clave !== null) {
@@ -778,6 +793,7 @@ final class IngresosController extends Controller
                 Db::run('UPDATE ingresos SET llaves_devueltas = ? WHERE id = ?', [$newDevueltas, $ingreso['id']]);
 
                 if ($clave !== null) Db::insert('INSERT INTO ingreso_operaciones (ingreso_id,clave,tipo,cantidad,resultado) VALUES (?,?,?,?,?)',[$ingreso['id'],$clave,'LLAVES',$cantidad,$newDevueltas]);
+                ControlLlaves::finalizarSiCorresponde((int)$ingreso['id']);
                 return $newDevueltas;
             }, 1);
         } catch (ApiException $e) {
@@ -829,7 +845,9 @@ final class IngresosController extends Controller
 
         try {
             \Illuminate\Support\Facades\DB::transaction(function () use ($id, $motivo, $responsable): void {
-                $ingreso = Db::one('SELECT * FROM ingresos WHERE id = ?', [$id]);
+                ControlLlaves::configuracion(true,true);
+                $ingreso = Db::one('SELECT * FROM ingresos WHERE id = ? FOR UPDATE', [$id]);
+                if($ingreso && ($ingreso['modalidad_llaves']==='NUMERACION' || $ingreso['control_llaves_version']!==null) && ControlLlaves::pendientes($ingreso)>0) throw ApiException::make('Resuelva las llaves entregadas antes de anular',409);
 
                 // Excepciones normales, no ApiException: el legacy las envuelve
                 // en el 500 «Error al anular: …», no en un 404.

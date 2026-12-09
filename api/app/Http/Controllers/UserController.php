@@ -214,6 +214,8 @@ final class UserController extends Controller
             'solicitudes_ajustes' => 'usuario_id',
         ];
 
+        if(\Illuminate\Support\Facades\Schema::hasTable('llave_eventos')) $referencias['llave_eventos']='usuario_id';
+        if(\Illuminate\Support\Facades\Schema::hasTable('llave_permisos')) $referencias['llave_permisos']='usuario_id';
         $rastro = [];
         foreach ($referencias as $tabla => $columna) {
             // Nombres de tabla y columna son literales de este array, nunca

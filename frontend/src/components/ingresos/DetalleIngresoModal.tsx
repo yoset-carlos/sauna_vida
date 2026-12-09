@@ -1,3 +1,4 @@
+import { ControlLlavesPanel } from './ControlLlavesPanel';
 import { useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -35,37 +36,18 @@ export function DetalleIngresoModal({ ingresoId, isOpen, onClose }: Props) {
     });
 
     // 2. Obtener Info del Ingreso (Estado de llaves)
-    const { data: ingreso } = useQuery({
-        queryKey: ['ingreso', ingresoId],
+    const { data: cuentas } = useQuery({
+        queryKey: ['activos'],
         queryFn: async () => {
             const res = await api.get('/ingresos/activos');
-            const found = res.data.data.find((i: any) => i.id === ingresoId);
-            return found || {};
+            return res.data.data;
         },
         refetchInterval: 5000
     });
 
+    const ingreso=cuentas?.find((i: {id:number})=>i.id===ingresoId);
     // 3. Obtener Timers de este ingreso
     const timers = timersPorIngreso.get(Number(ingresoId)) ?? [];
-
-    const keyReturnOperation = useRef<{ ingreso: number; id: string } | null>(null);
-    const returnKeyMutation = useMutation({
-        mutationFn: () => {
-            if (!keyReturnOperation.current || keyReturnOperation.current.ingreso !== ingresoId) {
-                keyReturnOperation.current = { ingreso: ingresoId, id: (globalThis.crypto?.randomUUID?.() || 'llave-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)) };
-            }
-            return api.post('/ingresos/devolver-llaves', {
-                ingreso_id: ingresoId, cantidad: 1, operacion_id: keyReturnOperation.current.id,
-            });
-        },
-        onSuccess: () => {
-            keyReturnOperation.current = null;
-            queryClient.invalidateQueries({ queryKey: ['ingreso'] });
-            queryClient.invalidateQueries({ queryKey: ['activos'] });
-            toast.success('Llave devuelta');
-        },
-        onError: (err: any) => toast.error(err.response?.data?.error?.message || 'Error al devolver llave')
-    });
 
     const returnItemMutation = useMutation({
         mutationFn: (data: { id: number, estado: string }) =>
@@ -122,7 +104,7 @@ export function DetalleIngresoModal({ ingresoId, isOpen, onClose }: Props) {
     if (!isOpen) return null;
 
     const alquileres = consumos?.filter((c: any) => c.tipo === 'ALQUILER');
-    const llavesPendientes = (ingreso?.llaves_entregadas || 0) - (ingreso?.llaves_devueltas || 0);
+    const llavesPendientes = ingreso?.llaves_pendientes ?? ((ingreso?.llaves_entregadas || 0) - (ingreso?.llaves_devueltas || 0));
 
     // Servicios con timers
     const pendienteTimers = timers?.filter((t: any) => t.estado === 'PENDIENTE') || [];
@@ -191,36 +173,7 @@ export function DetalleIngresoModal({ ingresoId, isOpen, onClose }: Props) {
                     </div>
                 )}
 
-                {/* Sección Llaves */}
-                {!isCocina && (
-                    <div className="bg-sauna-control p-5 rounded-card border border-sauna-border">
-                        <h3 className="text-sm font-bold text-sauna-ink-secondary uppercase tracking-widest mb-4 flex items-center gap-2">
-                            <Key className="w-4 h-4" /> Control de Llaves
-                        </h3>
-
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div>
-                                <p className="text-2xl md:text-3xl font-black text-sauna-ink">
-                                    {llavesPendientes} <span className="text-sm font-medium text-sauna-ink-muted">/ {ingreso?.llaves_entregadas || 0}</span>
-                                </p>
-                                <p className="text-sm font-bold text-sauna-warning uppercase mt-1">
-                                    {llavesPendientes > 0 ? 'Pendientes de devolución' : 'Todas devueltas'}
-                                </p>
-                            </div>
-
-                            <Button
-                                variant="secondary"
-                                disabled={llavesPendientes <= 0 || returnKeyMutation.isPending}
-                                onClick={() => returnKeyMutation.mutate()}
-                                isLoading={returnKeyMutation.isPending}
-                                className={llavesPendientes > 0 ? 'bg-sauna-warning-soft text-sauna-warning hover:bg-sauna-warning border-sauna-warning/20' : ''}
-                            >
-                                <RotateCcw className="w-4 h-4 mr-2" />
-                                Devolver 1 Llave
-                            </Button>
-                        </div>
-                    </div>
-                )}
+                {!isCocina && ingreso && <ControlLlavesPanel ingreso={ingreso} onFinalizada={onClose}/>}
 
                 {/* Sección Alquileres */}
                 {!isCocina && (

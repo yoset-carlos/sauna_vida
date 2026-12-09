@@ -69,7 +69,7 @@ export function AddPersonasModal({ isOpen, onClose, ingresoId, onSuccess, curren
         });
 
         const candadosDelta = (counts['cantidad_candados'] || 0) - parseInt(currentData.llaves_entregadas || 0);
-        if (candadosDelta !== 0) deltas['cantidad_candados'] = candadosDelta;
+        if (currentData.modalidad_llaves!=='NUMERACION' && candadosDelta !== 0) deltas['cantidad_candados'] = candadosDelta;
 
         if (Object.keys(deltas).length === 0) {
             toast.error('No se han detectado cambios en las cantidades');
@@ -101,7 +101,7 @@ export function AddPersonasModal({ isOpen, onClose, ingresoId, onSuccess, curren
 
     const allCategories = [
         ...dynamicCategories,
-        { key: 'cantidad_candados', label: 'Candados', sub: 'Llaves/Accesorios' }
+        ...(currentData?.modalidad_llaves==='NUMERACION'?[]:[{ key: 'cantidad_candados', label: 'Candados', sub: 'Llaves/Accesorios' }])
     ];
 
     return (

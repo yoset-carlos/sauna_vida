@@ -1,0 +1,35 @@
+{
+  "delivery_50": {
+    "samples": 5,
+    "p50_ms": 48.049,
+    "p95_ms": 60.271,
+    "sql_counts": [
+      18
+    ]
+  },
+  "return_50": {
+    "samples": 5,
+    "p50_ms": 40.869,
+    "p95_ms": 42.099,
+    "sql_counts": [
+      14
+    ]
+  },
+  "delivery_150": {
+    "samples": 5,
+    "p50_ms": 50.911,
+    "p95_ms": 72.99,
+    "sql_counts": [
+      18
+    ]
+  },
+  "return_150": {
+    "samples": 5,
+    "p50_ms": 49.41,
+    "p95_ms": 64.251,
+    "sql_counts": [
+      14
+    ]
+  },
+  "result": "PASS"
+}

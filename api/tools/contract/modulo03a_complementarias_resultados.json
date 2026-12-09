@@ -1,0 +1,227 @@
+{
+  "isolation": {
+    "separate_databases": [
+      "sauna_m03a_qa",
+      "sauna_m03a_qa2"
+    ],
+    "catalogs_independent": true,
+    "overlapping_local_ids_independent": true,
+    "foreign_unknown_id": 422
+  },
+  "mode_race": {
+    "statuses": [
+      201,
+      409
+    ],
+    "incompatible_ingress_prevented": true
+  },
+  "performance": {
+    "quantity_0_keys_1_sessions": {
+      "samples": 5,
+      "p50_ms": 36.171,
+      "p95_ms": 37.959,
+      "sql_counts": [
+        11
+      ],
+      "catalog_queries": [
+        0
+      ]
+    },
+    "quantity_0_keys_3_sessions": {
+      "samples": 15,
+      "p50_ms": 72.841,
+      "p95_ms": 102.106,
+      "sql_counts": [
+        11
+      ],
+      "catalog_queries": [
+        0
+      ]
+    },
+    "quantity_0_keys_6_sessions": {
+      "samples": 30,
+      "p50_ms": 107.97550000000001,
+      "p95_ms": 272.534,
+      "sql_counts": [
+        11
+      ],
+      "catalog_queries": [
+        0
+      ]
+    },
+    "numbered_empty_catalog_1_sessions": {
+      "samples": 5,
+      "p50_ms": 34.747,
+      "p95_ms": 111.303,
+      "sql_counts": [
+        4
+      ],
+      "catalog_queries": [
+        1
+      ]
+    },
+    "numbered_empty_catalog_3_sessions": {
+      "samples": 15,
+      "p50_ms": 53.36,
+      "p95_ms": 66.064,
+      "sql_counts": [
+        4
+      ],
+      "catalog_queries": [
+        1
+      ]
+    },
+    "numbered_empty_catalog_6_sessions": {
+      "samples": 30,
+      "p50_ms": 59.0305,
+      "p95_ms": 65.937,
+      "sql_counts": [
+        4
+      ],
+      "catalog_queries": [
+        1
+      ]
+    },
+    "quantity_catalog_50_1_sessions": {
+      "samples": 5,
+      "p50_ms": 34.885,
+      "p95_ms": 36.239,
+      "sql_counts": [
+        11
+      ],
+      "catalog_queries": [
+        0
+      ]
+    },
+    "quantity_catalog_50_3_sessions": {
+      "samples": 15,
+      "p50_ms": 61.137,
+      "p95_ms": 91.827,
+      "sql_counts": [
+        11
+      ],
+      "catalog_queries": [
+        0
+      ]
+    },
+    "quantity_catalog_50_6_sessions": {
+      "samples": 30,
+      "p50_ms": 109.51599999999999,
+      "p95_ms": 160.6,
+      "sql_counts": [
+        11
+      ],
+      "catalog_queries": [
+        0
+      ]
+    },
+    "quantity_catalog_150_1_sessions": {
+      "samples": 5,
+      "p50_ms": 36.649,
+      "p95_ms": 37.115,
+      "sql_counts": [
+        11
+      ],
+      "catalog_queries": [
+        0
+      ]
+    },
+    "quantity_catalog_150_3_sessions": {
+      "samples": 15,
+      "p50_ms": 61.788,
+      "p95_ms": 92.856,
+      "sql_counts": [
+        11
+      ],
+      "catalog_queries": [
+        0
+      ]
+    },
+    "quantity_catalog_150_6_sessions": {
+      "samples": 30,
+      "p50_ms": 106.58099999999999,
+      "p95_ms": 165.257,
+      "sql_counts": [
+        11
+      ],
+      "catalog_queries": [
+        0
+      ]
+    },
+    "reference_quantity_1_sessions": {
+      "samples": 5,
+      "p50_ms": 28.337,
+      "p95_ms": 37.857,
+      "sql_counts": [
+        7
+      ],
+      "catalog_queries": [
+        0
+      ]
+    },
+    "final_quantity_1_sessions": {
+      "samples": 5,
+      "p50_ms": 33.857,
+      "p95_ms": 35.628,
+      "sql_counts": [
+        11
+      ],
+      "catalog_queries": [
+        0
+      ]
+    },
+    "reference_quantity_3_sessions": {
+      "samples": 15,
+      "p50_ms": 44.56,
+      "p95_ms": 75.515,
+      "sql_counts": [
+        7
+      ],
+      "catalog_queries": [
+        0
+      ]
+    },
+    "final_quantity_3_sessions": {
+      "samples": 15,
+      "p50_ms": 59.483,
+      "p95_ms": 96.106,
+      "sql_counts": [
+        11
+      ],
+      "catalog_queries": [
+        0
+      ]
+    },
+    "reference_quantity_6_sessions": {
+      "samples": 30,
+      "p50_ms": 67.9915,
+      "p95_ms": 121.985,
+      "sql_counts": [
+        7
+      ],
+      "catalog_queries": [
+        0
+      ]
+    },
+    "final_quantity_6_sessions": {
+      "samples": 30,
+      "p50_ms": 138.488,
+      "p95_ms": 199.417,
+      "sql_counts": [
+        11
+      ],
+      "catalog_queries": [
+        0
+      ]
+    }
+  },
+  "other_obligations": {
+    "paid_last_key_with_rental": "PENDIENTE_DEVOLUCION"
+  },
+  "loss_receipt": {
+    "key": "21",
+    "penalty": 7.5,
+    "charged_once": true,
+    "existing_detail_format": true
+  }
+}

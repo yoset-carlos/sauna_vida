@@ -1,3 +1,4 @@
+import { ControlLlavesPanel } from '../ingresos/ControlLlavesPanel';
 // frontend/src/components/cuentas/CheckoutModal.tsx
 import { useState, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -84,15 +85,15 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
     }
     const cargoPorPerdida = itemsPerdidos.reduce((sum, item) => sum + item.total, 0);
 
-    const PRECIO_LLAVE_CANDADO = 10;
+
     const queryClient = useQueryClient();
 
     // 1. Obtener datos frescos de activos
     const { data: ingresoData } = useQuery({
-        queryKey: ['ingreso_checkout', initialIngreso.id],
+        queryKey: ['activos'],
         queryFn: async () => {
             const res = await api.get('/ingresos/activos');
-            return res.data.data.find((i: any) => i.id === initialIngreso.id) || initialIngreso;
+            return res.data.data;
         },
         refetchInterval: 5000,
     });
@@ -131,11 +132,11 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
         return 'cantidad_' + categoria.toLowerCase().trim().replace(/[^a-z0-9_]+/g, '_');
     };
 
-    const ingreso = ingresoData || initialIngreso;
+    const ingreso = ingresoData?.find((i: {id:number})=>i.id===initialIngreso.id) || initialIngreso;
 
     const alquileres = consumos?.filter((c: any) => c.tipo === 'ALQUILER' || c.estado_alquiler === 'EN_USO') || [];
     const alquileresPendientes = alquileres.filter((c: any) => c.estado_alquiler === 'EN_USO');
-    const llavesPendientes = (ingreso.llaves_entregadas || 0) - (ingreso.llaves_devueltas || 0);
+    const llavesPendientes = ingreso.llaves_pendientes ?? ((ingreso.llaves_entregadas || 0) - (ingreso.llaves_devueltas || 0));
 
     const hasPendingItems = llavesPendientes > 0 || alquileresPendientes.length > 0;
 
@@ -151,14 +152,14 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
         return parseFloat(v?.toString().replace(',', '.') || '0') || 0;
     };
 
-    const totalConRecargos = totalBruto + parseVal(penalidad) + cargoPorPerdida - parseVal(descuento);
+    const totalConRecargos = ingreso.estado==='PENDIENTE_DEVOLUCION' ? parseVal(ingreso.total) : totalBruto + parseVal(ingreso.penalidad_llaves) + parseVal(penalidad) + cargoPorPerdida - parseVal(descuento);
     const totalPagar = Math.max(0, totalConRecargos - pagadoPreviamente);
 
     const totalInput = parseVal(efectivo) + parseVal(yape);
     const faltante = Math.max(0, totalPagar - totalInput);
     const vuelto = Math.max(0, totalInput - totalPagar);
 
-    const bloqueadoPorPendientes = hasPendingItems;
+    const bloqueadoPorPendientes = alquileresPendientes.length > 0;
 
     const textoBloqueo =
         llavesPendientes > 0 && alquileresPendientes.length > 0
@@ -195,25 +196,6 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
             const message = error.response?.data?.error?.message || error.message || 'Error al procesar el pago';
             toast.error(message);
         },
-    });
-
-    const keyReturnOperation = useRef<{ ingreso: number; id: string } | null>(null);
-    const returnKeyMutation = useMutation({
-        mutationFn: () => {
-            if (!keyReturnOperation.current || keyReturnOperation.current.ingreso !== initialIngreso.id) {
-                keyReturnOperation.current = { ingreso: initialIngreso.id, id: (globalThis.crypto?.randomUUID?.() || 'llave-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)) };
-            }
-            return api.post('/ingresos/devolver-llaves', {
-                ingreso_id: initialIngreso.id, cantidad: 1, operacion_id: keyReturnOperation.current.id,
-            });
-        },
-        onSuccess: () => {
-            keyReturnOperation.current = null;
-            queryClient.invalidateQueries({ queryKey: ['ingreso_checkout'] });
-            queryClient.invalidateQueries({ queryKey: ['activos'] });
-            toast.success('Llave devuelta');
-        },
-        onError: (err: any) => toast.error(err.response?.data?.error?.message || 'Error al devolver llave'),
     });
 
     const returnItemMutation = useMutation({
@@ -279,7 +261,7 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
             monto_tarjeta: 0,
             recargo_penalidad: parseVal(penalidad),
             descuento: parseVal(descuento),
-            permitir_pendientes: false,
+            // Se permite cobrar con llaves pendientes; los alquileres siguen validados en el servidor.
             devolver_todo: false,
             cargo_perdida: cargoPorPerdida,
             items_perdidos: itemsPerdidos,
@@ -341,7 +323,7 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
                                 </h1>
                                 <div className="flex items-center gap-2 mt-0.5">
                                     <span className="px-2 py-0.5 rounded-md bg-sauna-control text-xs font-black text-sauna-ink border border-sauna-border font-mono">
-                                        Locker #{ingreso.codigo ? ingreso.codigo.split('-')[1] || ingreso.codigo : '—'}
+                                        Cuenta {ingreso.codigo || '—'}
                                     </span>
                                     <span className="text-xs text-sauna-ink-muted flex items-center gap-1 font-bold">
                                         <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -376,6 +358,7 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
                                 )}
                             </div>
 
+                            {!hasPendingItems && <ControlLlavesPanel ingreso={ingreso} onFinalizada={onClose}/>}
                             {!hasPendingItems ? (
                                 <motion.div
                                     initial={{ opacity: 0, y: 5 }}
@@ -389,60 +372,7 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
                                 </motion.div>
                             ) : (
                                 <div className="space-y-2">
-                                    {llavesPendientes > 0 && (
-                                        <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-amber-500/30 bg-amber-50/40 dark:bg-amber-950/20">
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <div className="size-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-700 dark:text-amber-300 shrink-0">
-                                                    <Key className="w-4 h-4" />
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <p className="text-sm font-black text-sauna-ink">Llave del Casillero</p>
-                                                    <p className="text-xs text-amber-800 dark:text-amber-300 font-semibold">
-                                                        {llavesPendientes} {llavesPendientes === 1 ? 'llave pendiente' : 'llaves pendientes'}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center gap-2 shrink-0">
-                                                <motion.button
-                                                    type="button"
-                                                    whileTap={{ scale: 0.95 }}
-                                                    onClick={() => returnKeyMutation.mutate()}
-                                                    className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black tracking-wide transition-colors flex items-center gap-1.5 shadow-xs"
-                                                >
-                                                    <Check className="w-3.5 h-3.5" /> Recibir Llave
-                                                </motion.button>
-                                                <motion.button
-                                                    type="button"
-                                                    whileTap={{ scale: 0.95 }}
-                                                    onClick={async () => {
-                                                        const { ok } = await confirmar({
-                                                            titulo: 'Reportar llave perdida',
-                                                            descripcion: `Se añade a la cuenta una penalidad de S/ ${PRECIO_LLAVE_CANDADO.toFixed(2)} y la llave deja de estar pendiente.`,
-                                                            tono: 'peligro',
-                                                            textoConfirmar: 'Cobrar pérdida (S/ 10)',
-                                                        });
-                                                        if (!ok) return;
-
-                                                        returnKeyMutation.mutate();
-                                                        setItemsPerdidos((p) => [
-                                                            ...p,
-                                                            {
-                                                                tipo: 'LLAVE',
-                                                                nombre: 'Llave extraviada',
-                                                                cantidad: 1,
-                                                                precio_unitario: PRECIO_LLAVE_CANDADO,
-                                                                total: PRECIO_LLAVE_CANDADO,
-                                                            },
-                                                        ]);
-                                                    }}
-                                                    title="Reportar pérdida"
-                                                    className="h-9 px-2.5 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 border border-rose-500/20 text-xs font-bold transition-colors flex items-center gap-1"
-                                                >
-                                                    <Trash2 className="w-3.5 h-3.5" /> Perdida
-                                                </motion.button>
-                                            </div>
-                                        </div>
-                                    )}
+                                    <ControlLlavesPanel ingreso={ingreso} onFinalizada={onClose}/>
 
                                     {alquileresPendientes.map((item: any) => (
                                         <div
@@ -849,6 +779,7 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
                                                     <input
                                                         type="text"
                                                         inputMode="decimal"
+                                                        aria-label="Importe en efectivo"
                                                         value={efectivo === '0' ? '' : efectivo}
                                                         onChange={(e) => {
                                                             const val = e.target.value;
@@ -920,6 +851,7 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
                                                     <input
                                                         type="text"
                                                         inputMode="decimal"
+                                                        aria-label="Importe por Yape"
                                                         value={yape === '0' ? '' : yape}
                                                         onChange={(e) => {
                                                             const val = e.target.value;
@@ -1007,7 +939,7 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
                                     <h3 className="text-base font-black text-sauna-ink">Cuenta Totalmente Cubierta</h3>
                                     <p className="text-xs text-sauna-ink-secondary max-w-xs">
                                         {hasPendingItems
-                                            ? 'Recibe las llaves o prendas en el panel izquierdo para dar salida.'
+                                            ? 'Puede cobrar con llaves pendientes. Reciba las prendas antes de cobrar.'
                                             : 'No hay saldo pendiente. Puedes finalizar y generar el comprobante.'}
                                     </p>
                                 </motion.div>

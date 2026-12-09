@@ -1,0 +1,32 @@
+{
+  "result": "PASS",
+  "viewports": [
+    "1440x1000",
+    "390x844"
+  ],
+  "keyboard": [
+    "F4",
+    "Space"
+  ],
+  "fullFlow": {
+    "ingresoId": 2078,
+    "receipt": 2021,
+    "paymentWithPendingKey": true,
+    "physicalReturn": true
+  },
+  "consoleErrors": [],
+  "requests": [
+    "http://127.0.0.1:8033/llaves/config",
+    "http://127.0.0.1:8033/llaves/catalogo?buscar=&page=1",
+    "http://127.0.0.1:8033/llaves/catalogo?buscar=VIP&page=1",
+    "http://127.0.0.1:8033/llaves/config",
+    "http://127.0.0.1:8033/llaves/catalogo?buscar=&page=1",
+    "http://127.0.0.1:8033/llaves/catalogo?buscar=VIP&page=1",
+    "http://127.0.0.1:8033/llaves/catalogo?buscar=A-01&page=1",
+    "http://127.0.0.1:8033/llaves/config",
+    "http://127.0.0.1:8033/llaves/catalogo?buscar=&page=1",
+    "http://127.0.0.1:8033/llaves/catalogo?buscar=UI-1796817966214&page=1",
+    "http://127.0.0.1:8033/llaves/config",
+    "http://127.0.0.1:8033/llaves/devolver"
+  ]
+}

@@ -50,3 +50,7 @@ A partir de la migración se empezaron a **corregir** cosas —sobre todo permis
 arqueo de caja—, y cada corrección quedó declarada como divergencia deliberada:
 están todas en [10-divergencias-con-el-legacy.md](10-divergencias-con-el-legacy.md).
 Lo que falta, en [06-deuda-y-pendientes.md](06-deuda-y-pendientes.md).
+
+## Ampliación de llaves y candados
+
+[16-modulo-03A-control-llaves-candados.md](16-modulo-03A-control-llaves-candados.md) documenta configuración, catálogo, devoluciones, pruebas reales y recuperación de 03-A.

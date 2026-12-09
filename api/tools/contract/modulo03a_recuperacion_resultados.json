@@ -1,0 +1,9 @@
+{
+    "status": "PASS",
+    "interrupted_after_DDL": true,
+    "resume": true,
+    "repeat": true,
+    "historical_rows": 1709,
+    "before_sha256": "2cf4d53e6e200c477a89f708a7847ed5f0efdfb6f1d2658bb4c813c034a05785",
+    "after_sha256": "2cf4d53e6e200c477a89f708a7847ed5f0efdfb6f1d2658bb4c813c034a05785"
+}

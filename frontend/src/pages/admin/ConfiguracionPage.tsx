@@ -1,3 +1,4 @@
+import { ControlLlavesSettings } from '../../components/admin/ControlLlavesSettings';
 // frontend/src/pages/admin/ConfiguracionPage.tsx
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -350,6 +351,8 @@ export default function ConfiguracionPage() {
                     );
                 })}
             </div>
+
+            <ControlLlavesSettings/>
 
             {/* CONTENIDO DE PESTAÑAS */}
             <AnimatePresence mode="wait">

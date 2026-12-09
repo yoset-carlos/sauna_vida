@@ -25,11 +25,11 @@ caso al salir solo se cobra la diferencia.
 
 Estados del ingreso: `ACTIVO` → `FINALIZADO`.
 
-> `PENDIENTE_DEVOLUCION` ya no se produce. Era la cuenta cobrada con llaves o
-> prendas sin devolver, y **cobraba dos veces** al cerrarla; ver [D-28] en
-> [06-deuda-y-pendientes.md](06-deuda-y-pendientes.md). La interfaz ya no permite
-> cobrar sin recibir los activos: hay que darlos por devueltos o por perdidos —lo
-> segundo cobra la multa—. Queda 1 registro histórico en ese estado.
+En el módulo 03-A se permite cobrar con llaves pendientes: la cuenta queda
+`PENDIENTE_DEVOLUCION`. Resolver la última llave finaliza únicamente si no quedan
+saldo, alquileres o servicios pendientes, sin otro cobro ni comprobante. Las
+reglas de alquileres se conservan. Véase [control configurable de llaves](16-modulo-03A-control-llaves-candados.md).
+
 
 **Búsqueda de cliente por DNI:** `GET /clientes/consultar-dni` consulta una API
 externa (Factiliza) para traer el nombre. Si falla, se puede meter a mano.

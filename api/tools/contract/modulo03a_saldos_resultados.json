@@ -1,0 +1,22 @@
+{
+  "descuento": {
+    "total": 9.0,
+    "closed_after_last_key": true,
+    "receipts_and_cash_unchanged": true
+  },
+  "recargo": {
+    "total": 14.0,
+    "closed_after_last_key": true,
+    "receipts_and_cash_unchanged": true
+  },
+  "cargo": {
+    "total": 16.0,
+    "closed_after_last_key": true,
+    "receipts_and_cash_unchanged": true
+  },
+  "combinado": {
+    "total": 15.0,
+    "closed_after_last_key": true,
+    "receipts_and_cash_unchanged": true
+  }
+}

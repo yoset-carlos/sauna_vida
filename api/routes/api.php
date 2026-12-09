@@ -457,3 +457,18 @@ Route::get('/setup/fix-schema', [SetupController::class, 'fixSchema'])
 | caminos distintos para el mismo resultado según el verbo. Mejor uno solo.
 |
 */
+
+// M03-A: autenticación y capacidades verificadas también dentro del servicio.
+Route::get('/llaves/config', [\App\Http\Controllers\ControlLlavesController::class, 'config']);
+Route::post('/llaves/config', [\App\Http\Controllers\ControlLlavesController::class, 'guardarConfig']);
+Route::get('/llaves/catalogo', [\App\Http\Controllers\ControlLlavesController::class, 'catalogo']);
+Route::post('/llaves/catalogo', [\App\Http\Controllers\ControlLlavesController::class, 'crear']);
+Route::post('/llaves/estado', [\App\Http\Controllers\ControlLlavesController::class, 'estado']);
+Route::get('/llaves/historial', [\App\Http\Controllers\ControlLlavesController::class, 'historial']);
+Route::get('/llaves/asignaciones', [\App\Http\Controllers\ControlLlavesController::class, 'asignaciones']);
+Route::post('/llaves/permisos', [\App\Http\Controllers\ControlLlavesController::class, 'permisos']);
+Route::post('/llaves/entregar', [\App\Http\Controllers\ControlLlavesController::class, 'entregar']);
+Route::post('/llaves/devolver', [\App\Http\Controllers\ControlLlavesController::class, 'devolver']);
+Route::post('/llaves/perdida', [\App\Http\Controllers\ControlLlavesController::class, 'perdida']);
+
+Route::get('/llaves/permisos', [\App\Http\Controllers\ControlLlavesController::class, 'leerPermisos']);

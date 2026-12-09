@@ -1,0 +1,16 @@
+{
+  "catalog_batch_rollback": true,
+  "configuration_rollback": true,
+  "loss_and_penalty_rollback": true,
+  "recovery_rollback": true,
+  "database_active_unique_constraint": "1062",
+  "inactive_user_rejected": 403,
+  "nonoperative_key_assignment_rejected": 409,
+  "delivery_checkout_race": {
+    "statuses": [
+      409,
+      201
+    ],
+    "state": "FINALIZADO"
+  }
+}
