@@ -184,8 +184,8 @@ final class TarifaColumnas
     public static function mapaDePrecios(): array
     {
         $mapa = [];
-        foreach (Db::all('SELECT categoria, precio FROM tarifas WHERE activo = 1') as $t) {
-            $mapa[self::paraCategoria((string) $t['categoria'])] = (float) $t['precio'];
+        foreach (Db::all('SELECT m.columna, t.precio FROM tarifas t JOIN tarifa_claves_legacy m ON m.tarifa_id=t.id WHERE t.activo=1') as $t) {
+            $mapa[$t['columna']] = (float) $t['precio'];
         }
 
         return $mapa;

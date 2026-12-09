@@ -8,7 +8,7 @@ import AjusteAdminModal from '../components/reportes/AjusteAdminModal';
 import toast from 'react-hot-toast';
 
 import { formatCurrency } from '../utils/exportUtils';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge } from '../components/ui/Badge';
 import { PanelTimersActivos } from '../components/timers/PanelTimersActivos';
@@ -17,6 +17,8 @@ import { format } from 'date-fns';
 import { useAuthStore } from '../store/useAuthStore';
 import { useConfirmacion } from '../components/ui';
 import { InicioResumen } from './InicioResumen';
+import { useTimers } from '../context/TimerContext';
+import { useAlertasStock } from '../hooks/useAlertasStock';
 
 export default function DashboardPage() {
     const confirmar = useConfirmacion();
@@ -31,9 +33,14 @@ export default function DashboardPage() {
     const isRecepcionista = currentRole?.nombre === 'RECEPCIONISTA';
     const isStaff = isCocina || isRecepcionista;
     const canSeeCaja = isCocina || isRecepcionista;
+    const { timers } = useTimers();
+    const { data: alertas } = useAlertasStock();
+    const { data: activos } = useQuery({ queryKey: ['activos'], queryFn: async ({ signal }) => (await api.get('/ingresos/activos', { signal })).data.data as any[], refetchInterval: 5000 });
+    const { data: sesion } = useQuery({ queryKey: ['caja-sesion'], queryFn: async ({ signal }) => (await api.get('/caja/sesion-actual', { signal })).data.data, enabled: !isCocina, refetchInterval: 5000 });
+    const { data: pendientes } = useQuery({ queryKey: ['solicitudes-pendientes', user?.id], queryFn: async ({ signal }) => (await api.get('/dashboard/solicitudes', { signal })).data.data as any[], enabled: isAdmin, refetchInterval: 5000 });
 
     // Fetch dashboard metrics
-    const { data: metrics, isLoading, error } = useQuery({
+    const { data: datosMetrics, isLoading, error } = useQuery({
         queryKey: ['dashboard-metrics'],
         queryFn: async () => {
             const res = await api.get('/dashboard/metrics');
@@ -43,16 +50,28 @@ export default function DashboardPage() {
         },
         refetchInterval: 30000 // Refresh every 30 seconds
     });
+    const cuentas = activos?.filter((item: any) => item.estado === 'ACTIVO');
+    const metrics = datosMetrics ? { ...datosMetrics, metrics: {
+        ...datosMetrics.metrics,
+        cuentas_activas: cuentas?.length ?? datosMetrics.metrics.cuentas_activas,
+        personas_dentro: cuentas ? cuentas.reduce((n: number, item: any) => n + Number(item.total_personas || 0), 0) : datosMetrics.metrics.personas_dentro,
+        servicios_activos: timers.filter(t => t.creado_epoch_ms != null && t.creado_epoch_ms >= t.servidor_epoch_ms - 86400000).length,
+        caja_abierta: isCocina || sesion === undefined ? datosMetrics.metrics.caja_abierta : !!sesion,
+        monto_inicial: sesion?.monto_inicial ?? datosMetrics.metrics.monto_inicial,
+        alertas_stock: alertas?.length ?? (isCocina ? 0 : datosMetrics.metrics.alertas_stock),
+        productos_stock_bajo: alertas ? [...alertas].sort((a, b) => Number(a.stock) - Number(b.stock)).slice(0, 10) : [],
+        solicitudes_pendientes: pendientes ? pendientes.slice(0, 10).map((p: any) => ({ ...p, monto: p.monto_display })) : [],
+    } } : undefined;
 
     // Fetch notifications for staff (only if isStaff)
     const { data: misNotificaciones, refetch: refetchNotif } = useQuery({
         queryKey: ['mis-notificaciones', user?.id],
         queryFn: async () => {
-            const res = await api.get(`/solicitudes/mis-resueltas?usuario_id=${user?.id}`);
+            const res = await api.get('/solicitudes/mis-resueltas');
             return res.data.data;
         },
         enabled: !!user?.id && isStaff,
-        refetchInterval: 15000
+        refetchInterval: 5000
     });
 
     const handleAprobarSolicitud = async (solicitud: any) => {
@@ -60,6 +79,7 @@ export default function DashboardPage() {
             await api.post(`/solicitudes/aprobar`, { id: solicitud.id });
             toast.success('Solicitud confirmada');
             queryClient.invalidateQueries({ queryKey: ['dashboard-metrics'] });
+            queryClient.invalidateQueries({ queryKey: ['solicitudes-pendientes'] });
         } catch (err) {
             toast.error('Error al aprobar solicitud');
         }
@@ -76,6 +96,7 @@ export default function DashboardPage() {
             await api.post(`/solicitudes/rechazar`, { id });
             toast.success('Solicitud rechazada');
             queryClient.invalidateQueries({ queryKey: ['dashboard-metrics'] });
+            queryClient.invalidateQueries({ queryKey: ['solicitudes-pendientes'] });
         } catch (err) {
             toast.error('Error al rechazar');
         }
@@ -87,19 +108,6 @@ export default function DashboardPage() {
             refetchNotif();
         } catch (err) { }
     };
-
-    // Debug logging
-    useEffect(() => {
-        if (metrics) {
-            console.log('📊 Dashboard Data:', metrics);
-            console.log('📊 Metrics:', metrics.metrics);
-            if ((metrics as any)?.metrics?.solicitudes_pendientes) {
-                console.log('📋 Solicitudes Pendientes:', (metrics as any).metrics.solicitudes_pendientes);
-            }
-        }
-    }, [metrics]);
-
-
 
     if (isLoading) {
         return (
@@ -251,7 +259,7 @@ export default function DashboardPage() {
                                                 {notif.motivo}
                                             </span>
                                             <div className="flex gap-2 items-center">
-                                                {notif.estado === 'APROBADA' && (
+                                                {notif.estado === 'APROBADA' && notif.boleta_id && (
                                                     <Button
                                                         size="sm"
                                                         variant="ghost"
@@ -272,6 +280,9 @@ export default function DashboardPage() {
                                                 </Badge>
                                             </div>
                                         </div>
+                                        {notif.estado === 'APROBADA' && notif.boletas?.length > 1 && (
+                                            <div className="mt-2 space-y-1"><p>Esta cuenta tiene varias boletas: {notif.boletas.map((b: any) => b.comprobante).join(', ')}.</p><p>La corrección individual aún no está disponible para esta cuenta.</p></div>
+                                        )}
                                         <button
                                             onClick={() => handleMarcarVista(notif.id)}
                                             className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 bg-sauna-surface rounded-full shadow-sm text-sauna-ink-muted hover:text-sauna-ink-secondary"

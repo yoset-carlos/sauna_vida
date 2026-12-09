@@ -39,6 +39,12 @@ final class ProductoController extends Controller
         "));
     }
 
+    /** Catálogo mínimo del formulario de ingreso; los demás consumidores conservan /productos. */
+    public function paraIngreso(): JsonResponse
+    {
+        return Legacy::success(Db::all('SELECT id,nombre,tipo,precio_venta,precio_alquiler,stock,controla_stock FROM productos WHERE activo=1 ORDER BY nombre'));
+    }
+
     /** GET /productos/alertas */
     public function alertas(): JsonResponse
     {

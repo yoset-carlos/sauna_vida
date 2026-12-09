@@ -211,6 +211,9 @@ final class BoletasController extends Controller
                 }
 
                 $totalBruto = $cargosAntesDeDescuento - $descuento;
+                if (!empty($ingreso['pagos_separados']) && $totalBruto < (float) $ingreso['monto_pagado_inicio'] - 0.005) {
+                    throw ApiException::make('El total no puede ser menor que lo ya pagado: existe un importe por devolver.', 422);
+                }
                 /*
                  * DIVERGENCIA DELIBERADA [D-28]: lo ya pagado se descuenta SIEMPRE,
                  * sin mirar el flag `pagado_inicio`.
@@ -287,6 +290,9 @@ final class BoletasController extends Controller
 
                 $montoEfectivoInput = (float) ($input['monto_efectivo'] ?? 0);
                 $montoYape = (float) ($input['monto_yape'] ?? 0);
+                if ($montoEfectivoInput < 0 || $montoYape < 0 || $montoYape > $totalPagar + 0.005) {
+                    throw ApiException::make('Revise los importes: no pueden ser negativos ni pagar por Yape más que el saldo.', 422);
+                }
 
                 /*
                  * DIVERGENCIA DELIBERADA [D-12]: Plin, transferencia y tarjeta
@@ -378,13 +384,20 @@ final class BoletasController extends Controller
 
                 // Si ya se pagó al entrar y no queda saldo, no se emite boleta.
                 $shouldGenerateBoleta = true;
-                if (!empty($ingreso['pagado_inicio']) && $totalPagar <= 0) {
+                if (!empty($ingreso['pagos_separados']) && $ingreso['estado'] === 'PENDIENTE_DEVOLUCION') {
+                    if ($totalPagar > 0.005) {
+                        throw ApiException::make('La cuenta ya tiene un comprobante y presenta un saldo nuevo. Se requiere una corrección antes de continuar.', 409);
+                    }
+                    $shouldGenerateBoleta = false;
+                }
+                if (empty($ingreso['pagos_separados']) && !empty($ingreso['pagado_inicio']) && $totalPagar <= 0) {
                     $shouldGenerateBoleta = false;
                 }
 
                 if ($shouldGenerateBoleta) {
                     $detallePerdidas = !empty($itemsPerdidos) ? json_encode($itemsPerdidos) : null;
-                    $subtotalBase = $totalPagar / self::DIVISOR_IGV;
+                    $totalBoleta = !empty($ingreso['pagos_separados']) ? $totalBruto : $totalPagar;
+                    $subtotalBase = $totalBoleta / self::DIVISOR_IGV;
 
                     $boletaId = Db::insert('
                         INSERT INTO boletas (
@@ -403,7 +416,7 @@ final class BoletasController extends Controller
                         $cliente['dni'] ?? '',
                         $cliente['direccion'] ?? '',
                         $subtotalBase,
-                        $totalPagar,
+                        $totalBoleta,
                         $cargoPerdida,
                         $detallePerdidas,
                         $metodoPago,
@@ -797,7 +810,10 @@ final class BoletasController extends Controller
                    CONCAT(b.serie, '-', LPAD(b.numero, 8, '0')) as numero_boleta,
                    i.pagado_inicio, i.monto_pagado_inicio,
                    i.subtotal_acceso,
-                   i.*
+                   i.*,
+                   b.total AS comprobante_total,
+                   b.monto_efectivo AS cobrado_salida_efectivo,
+                   b.monto_yape AS cobrado_salida_yape
             FROM boletas b
             JOIN ingresos i ON b.ingreso_id = i.id
             WHERE b.id = ?
@@ -807,12 +823,27 @@ final class BoletasController extends Controller
             throw ApiException::make('Boleta no encontrada', 404);
         }
 
+        if (!empty($boleta['pagos_separados'])) {
+            $adelanto = Db::one('SELECT COALESCE(SUM(efectivo), 0) efectivo, COALESCE(SUM(yape), 0) yape FROM ingreso_anticipos WHERE ingreso_id = ? AND anulado = 0', [$boleta['ingreso_id']]);
+            $boleta['pagado_al_ingresar'] = (float) $adelanto['efectivo'] + (float) $adelanto['yape'];
+            $boleta['pagado_al_salir'] = (float) $boleta['cobrado_salida_efectivo'] + (float) $boleta['cobrado_salida_yape'];
+            $boleta['efectivo_total_cobrado'] = (float) $adelanto['efectivo'] + (float) $boleta['cobrado_salida_efectivo'];
+            $boleta['yape_total_cobrado'] = (float) $adelanto['yape'] + (float) $boleta['cobrado_salida_yape'];
+        }
+
         $tarifasList = Db::all('SELECT categoria, precio FROM tarifas WHERE activo = 1');
 
         $items = [];
         $accessItems = [];
 
-        foreach ($tarifasList as $t) {
+        if (!empty($boleta['tarifas_normalizadas'])) {
+            $accessItems=\App\Support\TarifasIngreso::lineas((int)$boleta['ingreso_id']);
+        } elseif (!empty($boleta['pagos_separados'])) {
+            $accessItems = Db::all('SELECT descripcion, cantidad, precio FROM ingreso_acceso_detalles WHERE ingreso_id = ? ORDER BY id', [$boleta['ingreso_id']]);
+        } elseif (array_key_exists('tarifas_normalizadas',$boleta)) {
+            // El total antiguo sí se conoce; sus precios unitarios no se inventan.
+            $accessItems=[];
+        } else foreach ($tarifasList as $t) {
             $key = TarifaColumnas::paraCategoria($t['categoria']);
             $qty = (int) ($boleta[$key] ?? 0);
             if ($qty > 0) {
@@ -1078,8 +1109,8 @@ final class BoletasController extends Controller
         }
 
         $counts = [];
-        foreach (Db::all('SELECT categoria FROM tarifas WHERE activo = 1') as $t) {
-            $key = TarifaColumnas::paraCategoria($t['categoria']);
+        foreach (\App\Support\TarifasIngreso::catalogo() as $t) {
+            $key = $t['clave_legacy'];
             $counts[$key] = (int) ($ingreso[$key] ?? 0);
         }
 
@@ -1119,6 +1150,9 @@ final class BoletasController extends Controller
             $this->exigirAdminSiLaCajaEstaCerrada($id);
 
             $nuevoTotal = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $counts, $consumos) {
+                foreach (\App\Support\TarifasIngreso::catalogo() as $t) {
+                    if (!$t['columna_legacy'] && !empty($counts[$t['clave']])) throw ApiException::make('Esta tarifa nueva solo se puede usar en cuentas nuevas.',409);
+                }
                 $tarifaColMap = TarifaColumnas::mapaDePrecios();
 
                 $newAcceso = 0;
@@ -1262,6 +1296,11 @@ final class BoletasController extends Controller
      */
     private function exigirAdminSiLaCajaEstaCerrada(mixed $ingresoId): void
     {
+        $separados = Db::one('SELECT pagos_separados, monto_pagado_inicio, tarifas_normalizadas FROM ingresos WHERE id = ?', [$ingresoId]);
+        if (!empty($separados['tarifas_normalizadas'])) throw ApiException::make('Esta cuenta utiliza tarifas históricas. La corrección de comprobantes requiere conciliación de pagos.',409);
+        if (!empty($separados['pagos_separados']) && (float) $separados['monto_pagado_inicio'] > 0) {
+            throw ApiException::make('Esta cuenta tiene pagos registrados. La corrección y devolución de estos pagos aún no está disponible.', 409);
+        }
         $cerrada = Db::col("
             SELECT COUNT(*)
             FROM boletas b

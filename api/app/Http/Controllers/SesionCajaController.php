@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\ApiException;
 use App\Support\Actor;
+use App\Support\Anticipos;
 use App\Support\Db;
 use App\Support\Legacy;
 use App\Support\Rol;
@@ -243,6 +244,9 @@ final class SesionCajaController extends Controller
             FROM boletas
             WHERE sesion_caja_id = ? AND (anulada = 0 OR anulada IS NULL)
         ', [$sesion['id']]);
+        $anticipos = Anticipos::porSesion((int) $sesion['id']);
+        $ventas['efectivo'] = (float) $ventas['efectivo'] + $anticipos['efectivo'];
+        $ventas['yape'] = (float) $ventas['yape'] + $anticipos['yape'];
 
         $ingresosManuales = (float) Db::col("
             SELECT COALESCE(SUM(monto), 0) as total
@@ -436,18 +440,21 @@ final class SesionCajaController extends Controller
          * primera es el efectivo realmente registrado y no depende de que el
          * total cuadre con el desglose de pagos.
          */
-        $ingresosData = Db::one('
+        $importeCobrado = Anticipos::importeCobradoSql();
+        $ingresosData = Db::one("
             SELECT
-                COALESCE(SUM(total), 0)          as total,
+                COALESCE(SUM($importeCobrado), 0) as total,
                 COALESCE(SUM(monto_efectivo), 0) as solo_efectivo,
                 COALESCE(SUM(monto_yape), 0)     as solo_yape
             FROM boletas
             WHERE sesion_caja_id = ? AND (anulada = 0 OR anulada IS NULL)
-        ', [$sesion['id']]);
+        ", [$sesion['id']]);
 
         $ingresosVentasTotal = (float) $ingresosData['total'];
-        $ingresosVentasEfectivo = (float) $ingresosData['solo_efectivo'];
-        $ingresosVentasYape = (float) $ingresosData['solo_yape'];
+        $anticipos = Anticipos::porSesion((int) $sesion['id']);
+        $ingresosVentasEfectivo = (float) $ingresosData['solo_efectivo'] + $anticipos['efectivo'];
+        $ingresosVentasYape = (float) $ingresosData['solo_yape'] + $anticipos['yape'];
+        $ingresosVentasTotal += $anticipos['efectivo'] + $anticipos['yape'];
 
         // Los movimientos manuales se cuentan siempre como efectivo físico.
         // Sin COALESCE: sin filas el SUM es NULL y el cast a float lo deja en 0.
@@ -553,18 +560,23 @@ final class SesionCajaController extends Controller
                 throw ApiException::make('Sesión no encontrada', 404);
             }
 
-            $ventas = Db::one('
+            $importeCobrado = Anticipos::importeCobradoSql();
+            $ventas = Db::one("
                 SELECT
                     COALESCE(SUM(monto_efectivo), 0) as total_efectivo,
                     COALESCE(SUM(monto_yape), 0) as total_yape,
                     COALESCE(SUM(monto_plin), 0) as total_plin,
                     COALESCE(SUM(monto_transferencia), 0) as total_transferencia,
                     COALESCE(SUM(monto_tarjeta), 0) as total_tarjeta,
-                    COALESCE(SUM(total), 0) as total_ventas,
+                    COALESCE(SUM($importeCobrado), 0) as total_ventas,
                     COUNT(*) as cantidad_ventas
                 FROM boletas
                 WHERE sesion_caja_id = ? AND (anulada = 0 OR anulada IS NULL)
-            ', [$sesionId]);
+            ", [$sesionId]);
+            $anticipos = Anticipos::porSesion((int) $sesionId);
+            $ventas['total_efectivo'] = (float) $ventas['total_efectivo'] + $anticipos['efectivo'];
+            $ventas['total_yape'] = (float) $ventas['total_yape'] + $anticipos['yape'];
+            $ventas['total_ventas'] = (float) $ventas['total_ventas'] + $anticipos['efectivo'] + $anticipos['yape'];
 
             $movs = Db::one("
                 SELECT
@@ -581,12 +593,13 @@ final class SesionCajaController extends Controller
                     'VENTA' as tipo_movimiento,
                     CONCAT(b.serie, '-', LPAD(b.numero, 8, '0')) as codigo,
                     b.created_at as fecha_hora,
-                    b.total as monto,
+                    CASE WHEN i.pagos_separados = 1 THEN b.monto_efectivo + b.monto_yape ELSE b.total END as monto,
                     b.monto_efectivo,
                     b.monto_yape,
                     COALESCE(b.cliente_nombre, 'Cliente General') as descripcion,
                     'INGRESO' as tipo_flujo
                 FROM boletas b
+                LEFT JOIN ingresos i ON i.id = b.ingreso_id
                 WHERE b.sesion_caja_id = ? AND (b.anulada = 0 OR b.anulada IS NULL)
 
                 UNION ALL
@@ -605,8 +618,20 @@ final class SesionCajaController extends Controller
                 FROM caja_movimientos cm
                 WHERE cm.sesion_caja_id = ?
 
+                UNION ALL
+
+                SELECT a.id, 'INGRESO' as tipo_movimiento,
+                    CONCAT('ANT-', LPAD(a.id, 6, '0')) as codigo,
+                    a.created_at as fecha_hora, a.efectivo + a.yape as monto,
+                    a.efectivo as monto_efectivo, a.yape as monto_yape,
+                    CONCAT('Pago anticipado - cuenta ', i.codigo) as descripcion,
+                    'INGRESO' as tipo_flujo
+                FROM ingreso_anticipos a
+                JOIN ingresos i ON i.id = a.ingreso_id
+                WHERE a.sesion_caja_id = ? AND a.anulado = 0
+
                 ORDER BY fecha_hora ASC
-            ", [$sesionId, $sesionId]);
+            ", [$sesionId, $sesionId, $sesionId]);
 
             $montoInicial = (float) $sesion['monto_inicial'];
             $totalIngresosManuales = (float) $movs['ingresos_manuales'];

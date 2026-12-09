@@ -1,5 +1,6 @@
 import { MotionConfig } from 'framer-motion';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from './api/queryClient';
 import { Toaster } from 'react-hot-toast';
 import { Router } from './Router';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -23,23 +24,6 @@ import { ProveedorConfirmacion } from './components/ui';
  * es independiente de `staleTime`. Y las mutaciones invalidan sus consultas con
  * `invalidateQueries`, que fuerza la recarga sin importar este valor.
  */
-const queryClient = new QueryClient({
-    defaultOptions: {
-        queries: {
-            // 30 s sin volver a pedir lo mismo. Los datos que cambian rápido
-            // llevan su propio refetchInterval.
-            staleTime: 30_000,
-
-            // Volver a la pestaña no debería disparar una ráfaga de peticiones.
-            refetchOnWindowFocus: false,
-
-            // Con el servidor caído, tres reintentos por consulta multiplican la
-            // espera antes de mostrar el error. Uno basta.
-            retry: 1,
-        },
-    },
-});
-
 function App() {
   return (
     <ErrorBoundary>

@@ -9,28 +9,14 @@ use App\Support\Actor;
 use App\Support\Db;
 use App\Support\Legacy;
 use App\Support\TarifaColumnas;
+use App\Support\TarifasIngreso;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Throwable;
 
 /**
- * Tarifas y cuentas de ingreso. El dominio de mayor riesgo de la migración.
- *
- * Tres cosas que hay que tener presentes antes de tocar nada:
- *
- * 1. **DDL en caliente.** Crear o editar una tarifa altera la tabla `ingresos`
- *    en producción: añade columnas y reescribe la expresión GENERATED de
- *    `total_personas`. Vive en `TarifaColumnas::sincronizar()` y nunca puede
- *    ejecutarse dentro de una transacción (el DDL hace commit implícito).
- *
- * 2. **Columnas GENERATED.** `ingresos.total` y `ingresos.total_personas` no
- *    aceptan escritura: incluirlas en un INSERT o UPDATE da error 3105.
- *
- * 3. **[D-0] El correlativo.** `ING-AAAA-NNNNN` se deriva de MAX, no de COUNT.
- *    Es el único defecto que se corrigió durante la migración, con aprobación
- *    explícita: con `COUNT(*)+1`, borrar un ingreso que no fuera el último
- *    bloqueaba TODAS las aperturas de cuenta con un 1062. El detalle está en
- *    `siguienteCodigoIngreso()`.
+ * Ingresos transaccionales con tarifas históricas y correlativos anuales.
+ * Las cuentas anteriores conservan sus columnas y valores originales.
  */
 final class IngresosController extends Controller
 {
@@ -39,7 +25,7 @@ final class IngresosController extends Controller
     /** GET /tarifas */
     public function getTarifas(): JsonResponse
     {
-        return Legacy::success(Db::all('SELECT * FROM tarifas WHERE activo = 1'));
+        return Legacy::success(TarifasIngreso::catalogo());
     }
 
     /** POST /tarifas */
@@ -51,6 +37,7 @@ final class IngresosController extends Controller
             throw ApiException::make('Categoría y precio son obligatorios', 422);
         }
 
+        $this->validarTarifa($input);
         try {
             Db::insert('
                 INSERT INTO tarifas (categoria, descripcion, precio, edad_minima, edad_maxima, activo)
@@ -63,22 +50,7 @@ final class IngresosController extends Controller
                 isset($input['edad_maxima']) && $input['edad_maxima'] !== '' ? (int) $input['edad_maxima'] : null,
             ]);
 
-            // Fuera de cualquier transacción, siempre.
-            TarifaColumnas::sincronizar();
-
-            /*
-             * El `id` que devuelve este endpoint es SIEMPRE "0", y hay que
-             * conservarlo.
-             *
-             * El legacy lee `lastInsertId()` aquí, después de `sincronizar()`, y
-             * MySQL ya ha reseteado `mysql_insert_id()` a cero: basta con que la
-             * conexión ejecute una sentencia que no genere AUTO_INCREMENT —el
-             * `SELECT categoria FROM tarifas` de sincronizar, sin ir más lejos—
-             * para perderlo. Ocurre incluso cuando no hay ningún ALTER.
-             *
-             * Capturar el id justo tras el INSERT devolvería el valor correcto y
-             * ROMPERÍA el contrato, así que se lee tarde, igual que el original.
-             */
+            // Alta de datos: no se modifica el esquema de ingresos.
             return Legacy::success(['message' => 'Tarifa creada correctamente', 'id' => Db::ultimoId()]);
         } catch (Throwable $e) {
             throw $this->errorDeTarifa($e, 'Error al crear tarifa: ');
@@ -94,6 +66,7 @@ final class IngresosController extends Controller
             throw ApiException::make('ID, categoría y precio son obligatorios', 422);
         }
 
+        $this->validarTarifa($input);
         try {
             Db::run('
                 UPDATE tarifas
@@ -109,7 +82,7 @@ final class IngresosController extends Controller
                 (int) $input['id'],
             ]);
 
-            TarifaColumnas::sincronizar();
+
 
             return Legacy::success(['message' => 'Tarifa actualizada correctamente']);
         } catch (Throwable $e) {
@@ -117,13 +90,7 @@ final class IngresosController extends Controller
         }
     }
 
-    /**
-     * POST /tarifas/delete
-     *
-     * Borra la fila pero **no** la columna: `sincronizar()` solo añade. La
-     * columna huérfana sigue sumando en `total_personas` con los valores
-     * históricos, que es lo que evita que las cuentas antiguas cambien de cifra.
-     */
+    /** Desactiva la tarifa, conservando su identidad para los históricos. */
     public function deleteTarifa(Request $request): JsonResponse
     {
         $input = json_decode($request->getContent(), true);
@@ -133,9 +100,9 @@ final class IngresosController extends Controller
         }
 
         try {
-            Db::run('DELETE FROM tarifas WHERE id = ?', [(int) $input['id']]);
+            Db::run('UPDATE tarifas SET activo=0 WHERE id = ?', [(int) $input['id']]);
 
-            TarifaColumnas::sincronizar();
+
 
             return Legacy::success(['message' => 'Tarifa eliminada correctamente']);
         } catch (Throwable $e) {
@@ -152,6 +119,14 @@ final class IngresosController extends Controller
      * el original: Laravel envuelve la PDOException y el código puede llegar
      * distinto, pero «Duplicate entry» sigue estando en el mensaje.
      */
+    private function validarTarifa(array $input): void
+    {
+        $precio=$input['precio'] ?? null;
+        if (!is_numeric($precio) || !is_finite((float)$precio) || (float)$precio<0 || (float)$precio>99999999.99 || mb_strlen(trim((string)($input['categoria']??'')))>50) {
+            throw ApiException::make('Revise la categoría y el precio de la tarifa',422);
+        }
+    }
+
     private function errorDeTarifa(Throwable $e, string $prefijo): ApiException
     {
         if ($e instanceof ApiException) {
@@ -169,45 +144,31 @@ final class IngresosController extends Controller
 
     // ─────────────────────────────── Ingresos ───────────────────────────────
 
-    /**
-     * POST /ingresos — apertura de cuenta.
-     *
-     * El método más largo del sistema. Orden de operaciones, que importa:
-     * cliente (busca o crea) → comprobación de cuenta activa → **transacción**
-     * → tarifas y subtotal → correlativo → INSERT con reintento → consumos
-     * iniciales → vínculo con la reserva → boleta si hubo pago anticipado.
-     *
-     * La comprobación de cuenta activa ocurre ANTES de abrir la transacción,
-     * igual que en el legacy.
-     */
+    /** Identidad, exclusión de cuenta activa y escrituras se confirman juntas. */
     public function store(Request $request): JsonResponse
     {
         $input = json_decode($request->getContent(), true);
 
         try {
-            $clienteId = $this->resolverCliente($input);
-
-            // Un cliente no puede tener dos cuentas abiertas a la vez.
-            if ($clienteId) {
-                $activo = Db::one("SELECT id FROM ingresos WHERE cliente_id = ? AND estado = 'ACTIVO'", [$clienteId]);
-                if ($activo) {
-                    $nombreCliente = Db::col('SELECT nombre_completo FROM clientes WHERE id = ?', [$clienteId])
-                        ?: 'El cliente';
-                    throw ApiException::make(
-                        "$nombreCliente ya tiene una cuenta ACTIVA. Debe cerrar la cuenta anterior antes de abrir una nueva.",
-                        400
-                    );
+            $resultado = \Illuminate\Support\Facades\DB::transaction(function () use ($input) {
+                if (!empty($input['cliente_nombre']) && empty($input['cliente_id'])) {
+                    $identidad = !empty($input['cliente_dni']) ? 'dni:'.trim($input['cliente_dni']) : 'nombre:'.mb_strtolower(trim($input['cliente_nombre']));
+                    Db::run('INSERT INTO ingreso_identidades (clave) VALUES (?) ON DUPLICATE KEY UPDATE clave=clave', [hash('sha256',$identidad)]);
                 }
-            }
-
-            $resultado = \Illuminate\Support\Facades\DB::transaction(
-                fn () => $this->crearIngreso($input, $clienteId),
-                1 // reintentar duplicaría correlativos y boletas
-            );
+                $clienteId = $this->resolverCliente($input);
+                if ($clienteId) {
+                    $cliente = Db::one('SELECT id, nombre_completo FROM clientes WHERE id = ? FOR UPDATE',[$clienteId]);
+                    if (!$cliente) throw ApiException::make('Cliente no encontrado',404);
+                    $activo = Db::one("SELECT id FROM ingresos WHERE cliente_activo = ? LIMIT 1 FOR UPDATE",[$clienteId]);
+                    if ($activo) throw ApiException::make('El cliente ya tiene una cuenta ACTIVA. Cierre la cuenta anterior antes de abrir otra.',409);
+                }
+                return $this->crearIngreso($input,$clienteId);
+            }, 3);
         } catch (ApiException $e) {
             throw $e;
         } catch (Throwable $e) {
             report($e);
+            if (Db::codigoDriver($e) === 1062) throw ApiException::make('El registro ya existe. Actualice la cuenta e intente nuevamente.',409);
             throw ApiException::make('Error al registrar ingreso: ' . Db::mensajeDriver($e), 500);
         }
 
@@ -258,13 +219,12 @@ final class IngresosController extends Controller
     /** Cuerpo transaccional de `store()`. */
     private function crearIngreso(mixed $input, mixed $clienteId): array
     {
-        // 1. Tarifas vigentes y subtotal de acceso, columna a columna.
-        $tarifaColMap = TarifaColumnas::mapaDePrecios();
-
-        $subtotalAcceso = 0;
-        foreach ($tarifaColMap as $col => $precio) {
-            $subtotalAcceso += (int) ($input[$col] ?? 0) * $precio;
-        }
+        $llaves=filter_var($input['llaves_entregadas']??1,FILTER_VALIDATE_INT);
+        if ($llaves===false || $llaves<0 || $llaves>10000) throw ApiException::make('Cantidad de llaves inválida',422);
+        $detalleTarifas=TarifasIngreso::entrada($input);
+        $subtotalAcceso=0.0;
+        foreach ($detalleTarifas as $l) $subtotalAcceso+=(int)$l['cantidad']*(float)$l['precio_unitario'];
+        $subtotalAcceso=round($subtotalAcceso,2);
 
         $pagoAnticipado = !empty($input['pago_anticipado']);
         $sesionCajaId = null;
@@ -296,18 +256,33 @@ final class IngresosController extends Controller
         }
 
         // 2. Consumos iniciales: primero solo para calcular el total.
-        $items = $input['consumos'] ?? [];
-        $subtotalConsumos = 0;
-        foreach ($items as $item) {
-            $p = Db::one('SELECT precio_venta, precio_alquiler, tipo FROM productos WHERE id = ?',
-                [$item['producto_id']]);
-            if ($p) {
-                $precio = ($p['tipo'] === 'ALQUILER') ? (float) $p['precio_alquiler'] : (float) $p['precio_venta'];
-                $subtotalConsumos += $precio * (int) $item['cantidad'];
+        $agrupados = [];
+        foreach (($input['consumos'] ?? []) as $item) {
+            $id = filter_var($item['producto_id'] ?? null, FILTER_VALIDATE_INT);
+            $cantidad = filter_var($item['cantidad'] ?? null, FILTER_VALIDATE_INT);
+            if (!$id || !$cantidad || $id < 1 || $cantidad < 1 || $cantidad > 10000) throw ApiException::make('Producto o cantidad inválidos',422);
+            $agrupados[$id] = ($agrupados[$id] ?? 0) + $cantidad;
+            if ($agrupados[$id] > 10000) throw ApiException::make('Cantidad fuera del límite',422);
+        }
+        ksort($agrupados);
+        $items = []; $productos = []; $subtotalConsumos = 0;
+        if ($agrupados) {
+            $ids = array_keys($agrupados);
+            $marks = implode(',',array_fill(0,count($ids),'?'));
+            foreach (Db::all("SELECT id,tipo,stock,controla_stock,nombre,precio_venta,precio_alquiler FROM productos WHERE id IN ($marks) ORDER BY id FOR UPDATE",$ids) as $p) $productos[(int)$p['id']]=$p;
+            foreach ($agrupados as $id=>$cantidad) {
+                $p=$productos[$id] ?? null;
+                if (!$p) throw ApiException::make('Producto no encontrado',422);
+                if ($p['controla_stock'] && (int)$p['stock'] < $cantidad) throw ApiException::make("Stock insuficiente para '{$p['nombre']}'",422);
+                $precio=(float)($p['tipo']==='ALQUILER' ? $p['precio_alquiler'] : $p['precio_venta']);
+                $subtotalConsumos += $precio * $cantidad;
+                $items[]=['producto_id'=>$id,'cantidad'=>$cantidad];
             }
         }
 
+        $subtotalConsumos=round($subtotalConsumos,2);
         $totalGeneral = $subtotalAcceso + $subtotalConsumos;
+        if (!is_finite($totalGeneral) || $totalGeneral > 99999999.99) throw ApiException::make('El importe supera el límite de la cuenta',422);
 
         // 3. Reparto del pago. El vuelto se descuenta SOLO del efectivo, así que
         // pagar de más en digital deja el excedente registrado como cobrado.
@@ -343,6 +318,9 @@ final class IngresosController extends Controller
 
             $montoEfectivoInput = (float) ($input['monto_efectivo'] ?? 0);
             $montoYape = (float) ($input['monto_yape'] ?? 0);
+            if ($montoEfectivoInput < 0 || $montoYape < 0 || $montoYape > $totalGeneral + 0.005) {
+                throw ApiException::make('Revise los importes: no pueden ser negativos ni pagar por Yape más que el total.', 422);
+            }
             $montoPlin = 0.0;
             $montoTransferencia = 0.0;
             $montoTarjeta = 0.0;
@@ -362,6 +340,8 @@ final class IngresosController extends Controller
         }
 
         $montoPagadoInicio = $montoEfectivo + ($pagoAnticipado ? $totalDigital : 0);
+        // Las reservas conservan el flujo anterior hasta conciliar sus adelantos.
+        $pagosSeparados = empty($input['reserva_id']);
 
         // El adelanto de la reserva cuenta como ya pagado, y por sí solo marca la
         // cuenta como pagada por anticipado aunque no se haya cobrado nada más.
@@ -373,29 +353,19 @@ final class IngresosController extends Controller
             }
         }
 
-        // 4. INSERT con la lista de columnas `cantidad_*` construida al vuelo a
-        // partir de las tarifas activas.
-        $cantidadCols = array_keys($tarifaColMap);
-        $cantidadValues = array_map(
-            static fn (string $col): int => (int) ($input[$col] ?? 0),
-            $cantidadCols
-        );
-
-        $colSql = implode(', ', array_map(static fn (string $c): string => "`$c`", $cantidadCols));
-        $placeholders = implode(', ', array_fill(0, count($cantidadCols), '?'));
+        $cantidadValues = []; // Compatibilidad con la lista de argumentos del INSERT.
 
         $codigo = $this->siguienteCodigoIngreso();
 
         $sql = "
             INSERT INTO ingresos (
                 codigo, cliente_id, reserva_id,
-                $colSql,
                 llaves_entregadas, subtotal_acceso, subtotal_consumos,
                 usuario_id, estado,
-                pagado_inicio, monto_pagado_inicio,
+                pagado_inicio, monto_pagado_inicio, pagos_separados,
                 monto_efectivo, monto_yape, monto_plin, monto_transferencia, monto_tarjeta,
                 created_at, fecha_ingreso
-            ) VALUES (?, ?, ?, $placeholders, ?, ?, ?, ?, 'ACTIVO', ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVO', ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
         ";
 
         /*
@@ -414,9 +384,9 @@ final class IngresosController extends Controller
                     [$codigo, $clienteId, $input['reserva_id'] ?? null],
                     $cantidadValues,
                     [
-                        $input['llaves_entregadas'] ?? 1, $subtotalAcceso, $subtotalConsumos,
+                        $llaves, $subtotalAcceso, $subtotalConsumos,
                         $input['usuario_id'] ?? 1,
-                        $pagoAnticipado ? 1 : 0, $montoPagadoInicio,
+                        $pagoAnticipado ? 1 : 0, $montoPagadoInicio, $pagosSeparados ? 1 : 0,
                         $montoEfectivo, $montoYape, $montoPlin, $montoTransferencia, $montoTarjeta,
                     ]
                 ));
@@ -429,25 +399,11 @@ final class IngresosController extends Controller
             }
         }
 
+        TarifasIngreso::guardar((int)$ingresoId,$detalleTarifas);
+
         // 5. Consumos iniciales, ahora de verdad.
         foreach ($items as $item) {
-            // `FOR UPDATE` bloquea la fila del producto: es el ÚNICO sitio del
-            // sistema que serializa la lectura de stock.
-            $prod = Db::one(
-                'SELECT id, tipo, stock, controla_stock, nombre, precio_venta, precio_alquiler FROM productos WHERE id = ? FOR UPDATE',
-                [$item['producto_id']]
-            );
-
-            if (!$prod) {
-                continue;
-            }
-
-            if ((bool) $prod['controla_stock'] && (int) $prod['stock'] < (int) $item['cantidad']) {
-                throw ApiException::make(
-                    "Stock insuficiente para '{$prod['nombre']}'. Disponibles: {$prod['stock']}",
-                    422
-                );
-            }
+            $prod = $productos[(int) $item['producto_id']];
 
             $precio = ($prod['tipo'] === 'ALQUILER') ? (float) $prod['precio_alquiler'] : (float) $prod['precio_venta'];
 
@@ -479,7 +435,10 @@ final class IngresosController extends Controller
         }
 
         // 7. Boleta, si hubo pago anticipado.
-        if ($pagoAnticipado && $montoPagadoInicio > 0) {
+        if ($pagosSeparados && $pagoAnticipado && $montoPagadoInicio > 0) {
+            Db::insert('INSERT INTO ingreso_anticipos (ingreso_id, sesion_caja_id, usuario_id, efectivo, yape) VALUES (?, ?, ?, ?, ?)',
+                [$ingresoId, $sesionCajaId, Actor::autenticado(), $montoEfectivo, $montoYape]);
+        } elseif ($pagoAnticipado && $montoPagadoInicio > 0) {
             [$boletaId, $numeroBoleta] = $this->emitirBoletaDeAnticipo(
                 $ingresoId, $clienteId, $montoPagadoInicio, $sesionCajaId,
                 $montoEfectivo, $montoYape, $montoPlin, $montoTransferencia, $montoTarjeta
@@ -647,6 +606,16 @@ final class IngresosController extends Controller
                     throw ApiException::make('Ingreso no encontrado', 404);
                 }
 
+                if (!empty($ingreso['tarifas_normalizadas'])) {
+                    if (!in_array($ingreso['estado'],['ACTIVO','PENDIENTE_PAGO'],true)) throw ApiException::make('La cuenta ya no admite cambios de entradas',409);
+                    return TarifasIngreso::ajustar($ingreso,$input);
+                }
+                foreach (TarifasIngreso::catalogo() as $t) {
+                    if (!isset($input[$t['clave']])) continue;
+                    if (!$t['columna_legacy'] && (float)$input[$t['clave']]!==0.0) throw ApiException::make('Esta tarifa nueva solo se puede añadir a cuentas nuevas.',409);
+                    $input[$t['clave_legacy']]=$input[$t['clave']];
+                }
+
                 $tarifaColMap = TarifaColumnas::mapaDePrecios();
 
                 $costoAdicional = 0;
@@ -656,9 +625,31 @@ final class IngresosController extends Controller
                 foreach ($tarifaColMap as $col => $precio) {
                     $cantAdd = (int) ($input[$col] ?? 0);
                     if ($cantAdd !== 0) {
+                        if (!empty($ingreso['pagos_separados'])) {
+                            $categoria = null;
+                            foreach (Db::all('SELECT categoria FROM tarifas WHERE activo = 1') as $tarifa) {
+                                if (TarifaColumnas::paraCategoria($tarifa['categoria']) === $col) $categoria = $tarifa['categoria'];
+                            }
+                            $descripcion = 'ACCESO ' . strtoupper((string) $categoria);
+                            if ($cantAdd > 0) {
+                                Db::insert('INSERT INTO ingreso_acceso_detalles (ingreso_id, descripcion, cantidad, precio) VALUES (?, ?, ?, ?)', [$ingresoId, $descripcion, $cantAdd, $precio]);
+                                $costoAdicional += $cantAdd * $precio;
+                            } else {
+                                $quitar = -$cantAdd;
+                                foreach (Db::all('SELECT id, cantidad, precio FROM ingreso_acceso_detalles WHERE ingreso_id = ? AND descripcion = ? ORDER BY id DESC FOR UPDATE', [$ingresoId, $descripcion]) as $detalle) {
+                                    $retirar = min($quitar, (int) $detalle['cantidad']);
+                                    $costoAdicional -= $retirar * (float) $detalle['precio'];
+                                    if ($retirar === (int) $detalle['cantidad']) Db::run('DELETE FROM ingreso_acceso_detalles WHERE id = ?', [$detalle['id']]);
+                                    else Db::run('UPDATE ingreso_acceso_detalles SET cantidad = cantidad - ? WHERE id = ?', [$retirar, $detalle['id']]);
+                                    $quitar -= $retirar;
+                                    if ($quitar === 0) break;
+                                }
+                            }
+                        } else {
+                            $costoAdicional += $cantAdd * $precio;
+                        }
                         $updateParts[] = "`$col` = ?";
                         $updateValues[] = max(0, ($ingreso[$col] ?? 0) + $cantAdd);
-                        $costoAdicional += $cantAdd * $precio;
                     }
                 }
 
@@ -723,7 +714,7 @@ final class IngresosController extends Controller
      */
     public function getActivos(): JsonResponse
     {
-        return Legacy::success(Db::all("
+        return Legacy::success(TarifasIngreso::hidratar(Db::all("
             SELECT
                 i.*,
                 COALESCE(c.nombre_completo, r.nombre_temporal, 'Cliente General') as cliente_nombre,
@@ -731,7 +722,7 @@ final class IngresosController extends Controller
                 (SELECT COUNT(*) FROM consumos co WHERE co.ingreso_id = i.id AND co.tipo = 'ALQUILER' AND co.estado_alquiler = 'EN_USO') as items_pendientes_alquiler,
                 COALESCE(i.monto_pagado_inicio, 0) as total_pagado_calculado,
                 CASE
-                    WHEN (COALESCE(i.subtotal_acceso,0) + COALESCE(i.subtotal_consumos,0) + COALESCE(i.subtotal_servicios,0)) <= (COALESCE(i.monto_pagado_inicio,0) + 1.0)
+                    WHEN (COALESCE(i.subtotal_acceso,0) + COALESCE(i.subtotal_consumos,0) + COALESCE(i.subtotal_servicios,0)) <= (COALESCE(i.monto_pagado_inicio,0) + 0.005)
                     THEN 'PAGADO'
                     ELSE 'PENDIENTE'
                 END as estado_pago_label
@@ -741,7 +732,7 @@ final class IngresosController extends Controller
             WHERE i.fecha_ingreso >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
             AND i.estado IN ('ACTIVO', 'PENDIENTE_PAGO', 'PENDIENTE_DEVOLUCION')
             ORDER BY i.fecha_ingreso DESC, i.id DESC
-        "));
+        ")));
     }
 
     /** POST /ingresos/devolver-llaves */
@@ -753,18 +744,29 @@ final class IngresosController extends Controller
             throw ApiException::make('Datos incompletos', 422);
         }
 
-        $cantidad = (int) $input['cantidad'];
+        $validada = filter_var($input['cantidad'], FILTER_VALIDATE_INT);
+        $cantidad = $validada === false ? 0 : (int) $validada;
         if ($cantidad <= 0) {
             throw ApiException::make('La cantidad debe ser mayor a 0', 400);
         }
 
         try {
             $devueltas = \Illuminate\Support\Facades\DB::transaction(function () use ($input, $cantidad) {
-                $ingreso = Db::one('SELECT * FROM ingresos WHERE id = ?', [$input['ingreso_id']]);
+                $ingreso = Db::one('SELECT * FROM ingresos WHERE id = ? FOR UPDATE', [$input['ingreso_id']]);
                 if (!$ingreso) {
                     throw ApiException::make('Ingreso no encontrado', 404);
                 }
 
+                if (!in_array($ingreso['estado'],['ACTIVO','PENDIENTE_PAGO','PENDIENTE_DEVOLUCION'],true)) throw ApiException::make('La cuenta no admite devoluciones de llaves',409);
+                $clave=$input['operacion_id'] ?? null;
+                if ($clave !== null) {
+                    if (!is_string($clave) || !preg_match('/^[a-zA-Z0-9-]{8,64}$/',$clave)) throw ApiException::make('Identificador de devolución inválido',422);
+                    $previa=Db::one('SELECT cantidad,resultado FROM ingreso_operaciones WHERE ingreso_id=? AND clave=? AND tipo=?',[$ingreso['id'],$clave,'LLAVES']);
+                    if ($previa) {
+                        if ((int)$previa['cantidad'] !== $cantidad) throw ApiException::make('La operación ya existe con otra cantidad',409);
+                        return (int)$previa['resultado'];
+                    }
+                }
                 $currentDevueltas = (int) $ingreso['llaves_devueltas'];
                 $totalEntregadas = (int) $ingreso['llaves_entregadas'];
 
@@ -775,6 +777,7 @@ final class IngresosController extends Controller
                 $newDevueltas = $currentDevueltas + $cantidad;
                 Db::run('UPDATE ingresos SET llaves_devueltas = ? WHERE id = ?', [$newDevueltas, $ingreso['id']]);
 
+                if ($clave !== null) Db::insert('INSERT INTO ingreso_operaciones (ingreso_id,clave,tipo,cantidad,resultado) VALUES (?,?,?,?,?)',[$ingreso['id'],$clave,'LLAVES',$cantidad,$newDevueltas]);
                 return $newDevueltas;
             }, 1);
         } catch (ApiException $e) {
@@ -835,6 +838,9 @@ final class IngresosController extends Controller
                 }
                 if ($ingreso['estado'] === 'ANULADO') {
                     throw new \Exception('El ingreso ya está anulado');
+                }
+                if (!empty($ingreso['pagos_separados']) && (float) $ingreso['monto_pagado_inicio'] > 0) {
+                    throw ApiException::make('Esta cuenta tiene pagos registrados. La anulación con devolución aún no está disponible.', 409);
                 }
 
                 Db::run(
@@ -960,6 +966,21 @@ final class IngresosController extends Controller
         ]);
     }
 
+    /** Identidad mínima autorizada y estado ACTIVO en una sola consulta. */
+    public function identificar(Request $request): JsonResponse
+    {
+        $dni=(string)$request->query('dni','');
+        if (!preg_match('/^[0-9]{8}$/',$dni)) throw ApiException::make('DNI debe tener 8 dígitos',422);
+        $fila=Db::one("SELECT c.id,c.dni,c.nombre_completo,c.es_academia,i.id AS ingreso_id,i.codigo,i.fecha_ingreso
+            FROM clientes c LEFT JOIN ingresos i ON i.cliente_activo=c.id
+            WHERE c.dni=? LIMIT 1",[$dni]);
+        if (!$fila) return Legacy::success(['cliente'=>null,'ingreso'=>null]);
+        return Legacy::success([
+            'cliente'=>array_intersect_key($fila,array_flip(['id','dni','nombre_completo','es_academia'])),
+            'ingreso'=>$fila['ingreso_id'] ? ['id'=>$fila['ingreso_id'],'codigo'=>$fila['codigo'],'fecha_ingreso'=>$fila['fecha_ingreso']] : null,
+        ]);
+    }
+
     /** GET /ingresos/check-status?cliente_id=N */
     public function checkStatus(Request $request): JsonResponse
     {
@@ -981,36 +1002,9 @@ final class IngresosController extends Controller
         ]);
     }
 
-    /**
-     * Siguiente código correlativo de ingreso (ING-AAAA-NNNNN).
-     *
-     * [D-0] Sustituye a `COUNT(*)+1`, que era una bomba de relojería: la columna
-     * `codigo` es UNIQUE, así que en cuanto se borraba un ingreso que no fuera el
-     * último, el siguiente COUNT+1 apuntaba a un código ya existente y TODA
-     * apertura de cuenta fallaba con «1062 Duplicate entry». Recepción quedaba
-     * bloqueada sin poder registrar a nadie.
-     *
-     * SOBRE EL AÑO: el MAX se toma sobre TODOS los ingresos, no por año, para
-     * conservar exactamente la semántica actual. El código original contaba
-     * globalmente y solo estampaba `date('Y')` como prefijo, de modo que el 1 de
-     * enero la numeración continúa (…-01710 pasa a ING-2027-01711) en vez de
-     * reiniciarse. Filtrar por año cambiaría ese comportamiento sin que nadie lo
-     * haya pedido.
-     *
-     * El REGEXP descarta códigos con formato inesperado: uno solo malformado
-     * podría disparar el MAX y saltarse miles de números.
-     *
-     * Idéntico byte a byte al parche ya aplicado en el legacy, que es lo que
-     * permite al harness comparar los dos lados.
-     */
+    /** Serie ING por año de America/Lima; contador transaccional. */
     private function siguienteCodigoIngreso(): string
     {
-        $siguiente = (int) Db::col(
-            "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(codigo, '-', -1) AS UNSIGNED)), 0) + 1
-             FROM ingresos
-             WHERE codigo REGEXP '^ING-[0-9]{4}-[0-9]+$'"
-        );
-
-        return 'ING-' . date('Y') . '-' . str_pad((string) $siguiente, 5, '0', STR_PAD_LEFT);
+        return \App\Support\CorrelativoIngreso::siguiente();
     }
 }

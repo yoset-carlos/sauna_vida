@@ -69,6 +69,9 @@ export function ConsumoModal({ ingresoId, onClose }: Props) {
         mutationFn: (data: any) => api.post('/consumos', data),
         onSuccess: (res, variables) => {
             queryClient.invalidateQueries({ queryKey: ['activos'] });
+            queryClient.invalidateQueries({ queryKey: ['timers', 'operativos'] });
+            queryClient.invalidateQueries({ queryKey: ['low-stock-alerts'] });
+            queryClient.invalidateQueries({ queryKey: ['productos'] });
 
             // Store the created ID for potential deletion
             const newId = res.data?.data?.id;
@@ -108,6 +111,9 @@ export function ConsumoModal({ ingresoId, onClose }: Props) {
         mutationFn: (id: number) => api.delete(`/consumos/${id}`),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['activos'] });
+            queryClient.invalidateQueries({ queryKey: ['timers', 'operativos'] });
+            queryClient.invalidateQueries({ queryKey: ['low-stock-alerts'] });
+            queryClient.invalidateQueries({ queryKey: ['productos'] });
             toast.success('Consumo eliminado', { icon: '🗑️' });
             setIsAdding(false);
         },

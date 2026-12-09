@@ -477,9 +477,9 @@ export default function NewIngresoPage() {
     });
 
     const { data: productos } = useQuery({
-        queryKey: ['productos'],
+        queryKey: ['productos', 'ingreso'],
         queryFn: async () => {
-            const res = await api.get('/productos');
+            const res = await api.get('/productos/ingreso');
             return res.data.data || [];
         },
     });
@@ -490,7 +490,7 @@ export default function NewIngresoPage() {
         setCantidades(prev => {
             if (Object.keys(prev).length) return prev;
             const init: Record<string, number> = {};
-            tarifas.forEach((t: any) => { init[tarifaToKey(t.categoria)] = 0; });
+            tarifas.forEach((t: any) => { init[(t.clave || tarifaToKey(t.categoria))] = 0; });
             return init;
         });
     }, [tarifas]);
@@ -520,35 +520,35 @@ export default function NewIngresoPage() {
         nombreRef.current?.select();
     }, []);
 
-    const verificarCuentaAbierta = useCallback(async (id: number) => {
-        try {
-            const { data } = await api.get(`/ingresos/check-status?cliente_id=${id}`);
-            setCuentaPrevia(data.data?.has_active ? data.data.ingreso : null);
-        } catch {
-            /* Backend revalida al registrar */
-        }
-    }, []);
-
     const resolverDni = useCallback(async (valor: string) => {
         const token = ++dniToken.current;
         setDniEstado('buscando');
+        setClienteId(null);
+        setNombre('');
         setCuentaPrevia(null);
 
         try {
-            const local = await api.get(`/clientes/search?q=${valor}`);
+            const local = await api.get(`/ingresos/identificar?dni=${valor}`);
             if (token !== dniToken.current) return;
 
-            const exacto = (local.data.data || []).find((c: any) => c.dni === valor);
+            const exacto = local.data.data?.cliente;
             if (exacto) {
                 setClienteId(exacto.id);
                 setNombre(exacto.nombre_completo || '');
                 setDniEstado('ok');
 
                 if (exacto.es_academia) {
-                    setCantidades(prev => ({ ...prev, cantidad_adultos: 0, cantidad_academia: 1 }));
+                    setCantidades(prev => {
+                        const next = { ...prev };
+                        (tarifas || []).forEach((t: any) => {
+                            if (t.clave_legacy === 'cantidad_adultos') next[t.clave] = 0;
+                            if (t.clave_legacy === 'cantidad_academia') next[t.clave] = 1;
+                        });
+                        return next;
+                    });
                     toast.success('Cliente de academia: tarifa ajustada');
                 }
-                verificarCuentaAbierta(exacto.id);
+                setCuentaPrevia(local.data.data?.ingreso || null);
                 return;
             }
 
@@ -566,7 +566,7 @@ export default function NewIngresoPage() {
             setDniEstado('sin_datos');
             enfocarNombre();
         }
-    }, [verificarCuentaAbierta, enfocarNombre]);
+    }, [enfocarNombre, tarifas]);
 
     const onDniChange = (valor: string) => {
         const limpio = valor.replace(/\D/g, '').slice(0, 8);
@@ -629,7 +629,7 @@ export default function NewIngresoPage() {
 
     // --- Totales -------------------------------------------------------------
     const totalPersonas = useMemo(() => (tarifas || []).reduce((sum: number, t: any) => {
-        const qty = cantidades[tarifaToKey(t.categoria)] || 0;
+        const qty = cantidades[(t.clave || tarifaToKey(t.categoria))] || 0;
         return sum + qty * (parseFloat(t.precio) || 0);
     }, 0), [tarifas, cantidades]);
 
@@ -652,6 +652,7 @@ export default function NewIngresoPage() {
     // --- Registro ------------------------------------------------------------
     const registrar = useCallback(async () => {
         if (enviando) return;
+        if (dniEstado === 'buscando') { toast.error('Espera a que termine la búsqueda del DNI'); return; }
 
         if (totalPax === 0 && consumos.length === 0) {
             toast.error('Agrega al menos una persona o un consumo');
@@ -680,6 +681,8 @@ export default function NewIngresoPage() {
 
             queryClient.invalidateQueries({ queryKey: ['activos'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard-metrics'] });
+            queryClient.invalidateQueries({ queryKey: ['inicio-ventas'] });
+            queryClient.invalidateQueries({ queryKey: ['inicio-graficos'] });
             if (pagaAhora) {
                 queryClient.invalidateQueries({ queryKey: ['caja-sesion'] });
                 queryClient.invalidateQueries({ queryKey: ['caja-movimientos'] });
@@ -704,7 +707,7 @@ export default function NewIngresoPage() {
         }
     }, [
         enviando, totalPax, consumos, cantidades, clienteId, nombre, dni, reservaId,
-        llaves, pagaAhora, metodo, adelanto, user, navigate, queryClient,
+        llaves, pagaAhora, metodo, adelanto, user, navigate, queryClient, dniEstado, dniEstado,
     ]);
 
     // --- Teclado -------------------------------------------------------------
@@ -741,7 +744,7 @@ export default function NewIngresoPage() {
 
                     // Para restar (Shift/Alt/Numpad) o si no está enfocado en input, ejecutar cambio de tarifa
                     e.preventDefault();
-                    cambiarCantidad(tarifaToKey(tarifas[index].categoria), delta);
+                    cambiarCantidad((tarifas[index].clave || tarifaToKey(tarifas[index].categoria)), delta);
                     return;
                 }
             }
@@ -963,7 +966,7 @@ export default function NewIngresoPage() {
                     }`}
                 >
                     {(tarifas || []).map((t: any, i: number) => {
-                        const key = tarifaToKey(t.categoria);
+                        const key = (t.clave || tarifaToKey(t.categoria));
                         return (
                             <ContadorTarifa
                                 key={t.id}
@@ -1368,7 +1371,7 @@ export default function NewIngresoPage() {
                             </div>
 
                             <p className="text-xs text-sauna-ink-secondary">
-                                Cobrar adelanto emitirá boleta de pago inmediata y registrará el movimiento en la caja del turno activo.
+                                {reservaId ? 'El pago se registrará en la caja activa, junto con el adelanto de la reserva.' : 'El pago se registrará en la caja activa. El ticket se generará al cerrar la cuenta.'}
                             </p>
                         </Panel>
                     </motion.div>

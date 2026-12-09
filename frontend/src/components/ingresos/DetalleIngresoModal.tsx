@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Modal, Button, Badge, Spinner } from '../ui';
@@ -18,7 +19,7 @@ interface Props {
 export function DetalleIngresoModal({ ingresoId, isOpen, onClose }: Props) {
     const queryClient = useQueryClient();
     const confirmar = useConfirmacion();
-    const { refreshTimers } = useTimers();
+    const { refreshTimers, timersPorIngreso } = useTimers();
     const [startingService, setStartingService] = useState<number | null>(null);
     const { currentRole } = useAuthStore();
     const isCocina = currentRole?.nombre?.toUpperCase() === 'COCINA';
@@ -45,21 +46,20 @@ export function DetalleIngresoModal({ ingresoId, isOpen, onClose }: Props) {
     });
 
     // 3. Obtener Timers de este ingreso
-    const { data: timers, refetch: refetchTimers } = useQuery({
-        queryKey: ['timers-ingreso', ingresoId],
-        queryFn: async () => {
-            const res = await api.get(`/ingresos/timers?ingreso_id=${ingresoId}`);
-            return res.data.data;
-        },
-        refetchInterval: 10000
-    });
+    const timers = timersPorIngreso.get(Number(ingresoId)) ?? [];
 
+    const keyReturnOperation = useRef<{ ingreso: number; id: string } | null>(null);
     const returnKeyMutation = useMutation({
-        mutationFn: () => api.post('/ingresos/devolver-llaves', {
-            ingreso_id: ingresoId,
-            cantidad: 1
-        }),
+        mutationFn: () => {
+            if (!keyReturnOperation.current || keyReturnOperation.current.ingreso !== ingresoId) {
+                keyReturnOperation.current = { ingreso: ingresoId, id: (globalThis.crypto?.randomUUID?.() || 'llave-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)) };
+            }
+            return api.post('/ingresos/devolver-llaves', {
+                ingreso_id: ingresoId, cantidad: 1, operacion_id: keyReturnOperation.current.id,
+            });
+        },
         onSuccess: () => {
+            keyReturnOperation.current = null;
             queryClient.invalidateQueries({ queryKey: ['ingreso'] });
             queryClient.invalidateQueries({ queryKey: ['activos'] });
             toast.success('Llave devuelta');
@@ -82,6 +82,7 @@ export function DetalleIngresoModal({ ingresoId, isOpen, onClose }: Props) {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['consumos', ingresoId] });
             queryClient.invalidateQueries({ queryKey: ['activos'] });
+            refreshTimers();
             toast.success('Consumo eliminado correctamente');
         },
         onError: () => toast.error('Error al eliminar el consumo')
@@ -92,7 +93,6 @@ export function DetalleIngresoModal({ ingresoId, isOpen, onClose }: Props) {
         try {
             await api.post('/consumos/iniciar-servicio', { consumo_id: consumoId });
             toast.success('¡Servicio iniciado!');
-            refetchTimers();
             refreshTimers();
         } catch (error: any) {
             const msg = error.response?.data?.error?.message || 'Error al iniciar el servicio';

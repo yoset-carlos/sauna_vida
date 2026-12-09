@@ -95,7 +95,11 @@ Route::get('/reportes/gerencial', [ReporteController::class, 'gerencial']);
  * donde el patrón `throw ApiException` dentro de `DB::transaction()` empieza a
  * importar de verdad.
  */
-Route::get('/dashboard/metrics', [DashboardController::class, 'metrics']);
+Route::middleware(RequiereRol::class . ':ADMINISTRADOR,GERENTE,RECEPCIONISTA,COCINA')->group(function (): void {
+    Route::get('/dashboard/metrics', [DashboardController::class, 'metrics']);
+    Route::get('/dashboard/ventas', [DashboardController::class, 'ventas']);
+    Route::get('/dashboard/graficos', [DashboardController::class, 'graficos']);
+});
 
 Route::get('/clientes/search', [ClientesController::class, 'search']);
 Route::get('/clientes/buscar-dni', [ClientesController::class, 'findByDni']);
@@ -110,7 +114,8 @@ Route::post('/clientes', [ClientesController::class, 'store']);
  * consulta que viola ONLY_FULL_GROUP_BY y la creación de usuarios con bcrypt.
  */
 Route::get('/productos', [ProductoController::class, 'index']);
-Route::get('/productos/alertas', [ProductoController::class, 'alertas']);
+Route::get('/productos/ingreso', [ProductoController::class, 'paraIngreso'])->middleware(RequiereRol::class . ':ADMINISTRADOR,RECEPCIONISTA');
+Route::get('/productos/alertas', [ProductoController::class, 'alertas'])->middleware(RequiereRol::class . ':ADMINISTRADOR,GERENTE,RECEPCIONISTA');
 Route::post('/productos', [ProductoController::class, 'store']);
 Route::post('/productos/update', [ProductoController::class, 'update']);
 Route::post('/productos/ajuste-stock', [ProductoController::class, 'ajustarStock']);
@@ -184,6 +189,8 @@ Route::get('/consumos/reserva', [ConsumosController::class, 'listByReserva']);
 Route::get('/consumos/timer', [ConsumosController::class, 'getTimer']);
 Route::get('/ingresos/timers', [ConsumosController::class, 'listTimersByIngreso']);
 Route::get('/timers/activos', [ConsumosController::class, 'getAllActiveTimers']);
+Route::get('/timers/operativos', [ConsumosController::class, 'getOperationalTimers'])
+    ->middleware(RequiereRol::class . ':ADMINISTRADOR,GERENTE,RECEPCIONISTA,COCINA');
 
 /*
  * Nivel 1 — operación de consumos: Cocina incluida.
@@ -255,6 +262,7 @@ Route::middleware(RequiereRol::class . ':ADMINISTRADOR')->group(function (): voi
 });
 
 Route::get('/ingresos/activos', [IngresosController::class, 'getActivos']);
+Route::get('/ingresos/identificar', [IngresosController::class, 'identificar'])->middleware(RequiereRol::class . ':ADMINISTRADOR,RECEPCIONISTA');
 Route::get('/ingresos/check-status', [IngresosController::class, 'checkStatus']);
 Route::post('/ingresos', [IngresosController::class, 'store']);
 Route::post('/ingresos/agregar-personas', [IngresosController::class, 'addPersonas']);
@@ -381,20 +389,23 @@ Route::middleware(RequiereRol::class . ':ADMINISTRADOR')->group(function (): voi
  * ANTES que `/solicitudes-ajuste/{id}/aprobar`, para que Laravel no intente
  * casar «mis-resueltas» como un id.
  */
-Route::get('/solicitudes', [SolicitudAjusteController::class, 'index']);
+Route::get('/solicitudes', [SolicitudAjusteController::class, 'index'])->middleware(RequiereRol::class . ':ADMINISTRADOR');
+Route::get('/dashboard/solicitudes', [SolicitudAjusteController::class, 'pendientesDashboard'])->middleware(RequiereRol::class . ':ADMINISTRADOR');
 Route::post('/solicitudes/crear', [SolicitudAjusteController::class, 'store']);
-Route::post('/solicitudes/aprobar', [SolicitudAjusteController::class, 'approve']);
-Route::post('/solicitudes/rechazar', [SolicitudAjusteController::class, 'reject']);
-Route::get('/solicitudes/mis-resueltas', [SolicitudAjusteController::class, 'getMisResueltas']);
-Route::post('/solicitudes/marcar-vista', [SolicitudAjusteController::class, 'marcarVista']);
+Route::post('/solicitudes/aprobar', [SolicitudAjusteController::class, 'approve'])->middleware(RequiereRol::class . ':ADMINISTRADOR');
+Route::post('/solicitudes/rechazar', [SolicitudAjusteController::class, 'reject'])->middleware(RequiereRol::class . ':ADMINISTRADOR');
+Route::get('/solicitudes/mis-resueltas', [SolicitudAjusteController::class, 'getMisResueltas'])->middleware(RequiereRol::class . ':ADMINISTRADOR,GERENTE,RECEPCIONISTA,COCINA');
+Route::post('/solicitudes/marcar-vista', [SolicitudAjusteController::class, 'marcarVista'])->middleware(RequiereRol::class . ':ADMINISTRADOR,GERENTE,RECEPCIONISTA,COCINA');
 
-Route::get('/solicitudes-ajuste', [SolicitudAjusteController::class, 'index']);
+Route::get('/solicitudes-ajuste', [SolicitudAjusteController::class, 'index'])->middleware(RequiereRol::class . ':ADMINISTRADOR');
 Route::post('/solicitudes-ajuste', [SolicitudAjusteController::class, 'store']);
-Route::get('/solicitudes-ajuste/mis-resueltas', [SolicitudAjusteController::class, 'getMisResueltas']);
-Route::post('/solicitudes-ajuste/marcar-vista', [SolicitudAjusteController::class, 'marcarVista']);
+Route::get('/solicitudes-ajuste/mis-resueltas', [SolicitudAjusteController::class, 'getMisResueltas'])->middleware(RequiereRol::class . ':ADMINISTRADOR,GERENTE,RECEPCIONISTA,COCINA');
+Route::post('/solicitudes-ajuste/marcar-vista', [SolicitudAjusteController::class, 'marcarVista'])->middleware(RequiereRol::class . ':ADMINISTRADOR,GERENTE,RECEPCIONISTA,COCINA');
 Route::post('/solicitudes-ajuste/{id}/aprobar', [SolicitudAjusteController::class, 'approve'])
+    ->middleware(RequiereRol::class . ':ADMINISTRADOR')
     ->where('id', '[0-9]+');
 Route::post('/solicitudes-ajuste/{id}/rechazar', [SolicitudAjusteController::class, 'reject'])
+    ->middleware(RequiereRol::class . ':ADMINISTRADOR')
     ->where('id', '[0-9]+');
 
 /* Fase A11 — auth y setup: las últimas rutas que quedaban en el puente. */

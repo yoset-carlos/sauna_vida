@@ -31,6 +31,7 @@ import api from '../api/axios.config';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { ServicioTimer } from '../components/timers/ServicioTimer';
+import { useTimers } from '../context/TimerContext';
 import { ExtenderTiempoModal } from '../components/timers/ExtenderTiempoModal';
 import { AddPersonasModal } from '../components/ingresos/AddPersonasModal';
 import { DetalleIngresoModal } from '../components/ingresos/DetalleIngresoModal';
@@ -40,7 +41,7 @@ import { useEsAdmin } from '../hooks/useEsAdmin';
 import { useConfirmacion } from '../components/ui';
 
 /** Margen con el que el backend da una cuenta por saldada (ver `getActivos`). */
-const MARGEN_SALDADO = 1.0;
+const MARGEN_SALDADO = 0.005;
 
 type Resumen = { total: number; pagado: number; saldo: number; saldado: boolean };
 
@@ -119,16 +120,9 @@ const masRecientePrimero = (a: any, b: any): number => {
 };
 
 function AccountTimers({ ingresoId, onExtend }: { ingresoId: number; onExtend: (timer: any) => void }) {
-    const { data: timers, isLoading } = useQuery({
-        queryKey: ['timers', ingresoId],
-        queryFn: async () => {
-            const res = await api.get(`/ingresos/timers?ingreso_id=${ingresoId}`);
-            return res.data.data;
-        },
-        refetchInterval: 5000,
-    });
-
-    if (isLoading || !timers || timers.length === 0) return null;
+    const { timersPorIngreso } = useTimers();
+    const timers = timersPorIngreso.get(Number(ingresoId)) ?? [];
+    if (timers.length === 0) return null;
 
     return (
         <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-sauna-border">
@@ -471,7 +465,7 @@ export default function ActiveAccountsPage() {
             const res = await api.get('/ingresos/activos');
             return res.data.data;
         },
-        refetchInterval: 15000,
+        refetchInterval: 5000,
     });
 
     const elegirColumnas = (n: number) => {
@@ -749,7 +743,6 @@ export default function ActiveAccountsPage() {
                     onClose={() => {
                         setSelectedIngreso(null);
                         refetch();
-                        queryClient.invalidateQueries({ queryKey: ['timers'] });
                     }}
                 />
             )}

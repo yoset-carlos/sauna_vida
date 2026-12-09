@@ -35,10 +35,16 @@ final class ConsumosController extends Controller
             throw ApiException::make('Datos incompletos para el consumo (requiere ingreso_id o reserva_id)', 422);
         }
 
+        if (filter_var($input['cantidad'], FILTER_VALIDATE_INT) === false || (int)$input['cantidad'] < 1 || (int)$input['cantidad'] > 10000) throw ApiException::make('Cantidad inválida',422);
+
         try {
             $consumoId = \Illuminate\Support\Facades\DB::transaction(function () use ($input) {
+                if (!empty($input['ingreso_id'])) {
+                    $cuenta=Db::one('SELECT estado FROM ingresos WHERE id=? FOR UPDATE',[$input['ingreso_id']]);
+                    if (!$cuenta || !in_array($cuenta['estado'],['ACTIVO','PENDIENTE_PAGO'],true)) throw ApiException::make('La cuenta no admite consumos nuevos',409);
+                }
                 // 1. Obtener datos del producto
-                $producto = Db::one('SELECT * FROM productos WHERE id = ?', [$input['producto_id']]);
+                $producto = Db::one('SELECT * FROM productos WHERE id = ? FOR UPDATE', [$input['producto_id']]);
 
                 if (!$producto) {
                     throw ApiException::make('Producto no encontrado', 404);
@@ -285,6 +291,11 @@ final class ConsumosController extends Controller
     public function getAllActiveTimers(): JsonResponse
     {
         return Legacy::success(TimerService::getAllActiveTimers());
+    }
+
+    public function getOperationalTimers(): JsonResponse
+    {
+        return Legacy::success(TimerService::getOperationalTimers());
     }
 
     /** POST /consumos/devolver */

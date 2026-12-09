@@ -202,7 +202,18 @@ final class ArmadorBoleta
         $tarifas = Db::all('SELECT categoria, precio FROM tarifas WHERE activo = 1');
         $accesos = [];
 
-        foreach ($tarifas as $tarifa) {
+        if (!empty($ingreso['tarifas_normalizadas'])) {
+            foreach (\App\Support\TarifasIngreso::lineas((int)$ingreso['id']) as $linea) {
+                $accesos[]=['codigo'=>'ACC-'.$linea['tarifa_id'],'descripcion'=>$linea['descripcion'],'unidad'=>'ZZ','cantidad'=>(int)$linea['cantidad'],'precio_unitario'=>(float)$linea['precio_unitario']];
+            }
+        } elseif (array_key_exists('tarifas_normalizadas',$ingreso)) {
+            // Los históricos sin precio unitario conservan su subtotal conocido.
+            if (!empty($ingreso['pagos_separados'])) {
+                foreach (Db::all('SELECT descripcion,cantidad,precio FROM ingreso_acceso_detalles WHERE ingreso_id=? ORDER BY id',[$ingreso['id']]) as $linea) {
+                    $accesos[]=['codigo'=>'ACCESO','descripcion'=>$linea['descripcion'],'unidad'=>'ZZ','cantidad'=>(int)$linea['cantidad'],'precio_unitario'=>(float)$linea['precio']];
+                }
+            }
+        } else foreach ($tarifas as $tarifa) {
             $columna = TarifaColumnas::paraCategoria($tarifa['categoria']);
             $cantidad = (int) ($ingreso[$columna] ?? 0);
 

@@ -43,9 +43,12 @@ final class TimerService
             WHERE sa.consumo_id = ?
         ', [$consumoId]);
 
-        if (!$timer) {
-            return null;
-        }
+        return $timer ? self::formatTimer($timer) : null;
+    }
+
+    /** @param array<string, mixed> $timer @return array<string, mixed> */
+    private static function formatTimer(array $timer): array
+    {
 
         $estado = $timer['estado'] ?? 'EN_CURSO';
         $minutosRestantes = 0;
@@ -89,48 +92,44 @@ final class TimerService
     /** @return array<int, array<string, mixed>> */
     public static function getActiveTimersByIngreso(int $ingresoId): array
     {
-        $consumos = Db::all("
-            SELECT sa.consumo_id
-            FROM servicios_activos sa
-            WHERE sa.ingreso_id = ? AND sa.estado != 'FINALIZADO'
-        ", [$ingresoId]);
-
-        return self::estadosDe($consumos);
+        return self::listarTimers('sa.ingreso_id = ? AND sa.estado != \'FINALIZADO\'', [$ingresoId]);
     }
 
     /** @return array<int, array<string, mixed>> */
     public static function getAllActiveTimers(): array
     {
-        $consumos = Db::all("
-            SELECT sa.consumo_id
-            FROM servicios_activos sa
-            WHERE sa.estado != 'FINALIZADO'
-        ");
-
-        return self::estadosDe($consumos);
+        return self::listarTimers("sa.estado != 'FINALIZADO'");
     }
 
-    /**
-     * Consulta el estado de cada consumo, uno a uno.
-     *
-     * N+1 deliberado: es lo que hace el legacy y el orden del resultado depende
-     * de ello. El endpoint `/timers/activos` lo llama en bucle desde el frontend.
-     *
-     * @param  array<int, array<string, mixed>>  $consumos
-     * @return array<int, array<string, mixed>>
-     */
-    private static function estadosDe(array $consumos): array
+    /** @return array<int, array<string, mixed>> */
+    public static function getOperationalTimers(): array
     {
-        $timers = [];
+        return self::listarTimers("sa.estado != 'FINALIZADO'", [], true);
+    }
 
-        foreach ($consumos as $c) {
-            $status = self::getTimerStatus((int) $c['consumo_id']);
-            if ($status) {
-                $timers[] = $status;
+    /** @return array<int, array<string, mixed>> */
+    private static function listarTimers(string $where, array $bindings = [], bool $operational = false): array
+    {
+        $rows = Db::all("SELECT sa.*, p.nombre AS producto_nombre, cli.nombre_completo AS cliente_nombre, r.nombre AS recurso_nombre
+            FROM servicios_activos sa
+            JOIN consumos c ON sa.consumo_id = c.id
+            JOIN productos p ON c.producto_id = p.id
+            JOIN ingresos i ON sa.ingreso_id = i.id
+            LEFT JOIN clientes cli ON i.cliente_id = cli.id
+            LEFT JOIN recursos r ON sa.recurso_id = r.id
+            WHERE $where ORDER BY sa.id", $bindings);
+
+        $now = time();
+        return array_map(static function (array $row) use ($operational, $now): array {
+            $timer = self::formatTimer($row);
+            if ($operational) {
+                $timer['ingreso_id'] = $row['ingreso_id'];
+                $timer['servidor_epoch_ms'] = $now * 1000;
+                $timer['fin_epoch_ms'] = $row['hora_fin_estimada'] ? strtotime((string) $row['hora_fin_estimada']) * 1000 : null;
+                $timer['creado_epoch_ms'] = !empty($row['created_at']) ? strtotime((string) $row['created_at']) * 1000 : null;
             }
-        }
-
-        return $timers;
+            return $timer;
+        }, $rows);
     }
 
     /**

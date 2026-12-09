@@ -102,10 +102,17 @@ final class ReporteController extends Controller
                 ($sqlVentas)
                 UNION ALL
                 ($sqlMovs)
+                UNION ALL
+                (SELECT DATE(created_at) as fecha, 0 as total_ingresos, 0 as total_ventas,
+                    SUM(efectivo) as total_efectivo, SUM(yape) as total_yape,
+                    0 as total_plin, 0 as total_transferencia, 0 as total_tarjeta,
+                    0 as otros_ingresos, 0 as total_egresos
+                 FROM ingreso_anticipos WHERE created_at BETWEEN ? AND ? AND anulado = 0
+                 GROUP BY DATE(created_at))
             ) as consolidado
             GROUP BY fecha
             ORDER BY fecha ASC
-        ", [$inicio, $fin, $inicio, $fin]);
+        ", [$inicio, $fin, $inicio, $fin, $inicio, $fin]);
 
         return Legacy::success($filas);
     }
@@ -173,6 +180,10 @@ final class ReporteController extends Controller
             AND anulada = 0
         ", [$inicio, $fin]);
 
+        $anticipos = Db::one('SELECT COALESCE(SUM(efectivo), 0) efectivo, COALESCE(SUM(yape), 0) yape FROM ingreso_anticipos WHERE created_at BETWEEN ? AND ? AND anulado = 0', [$inicio, $fin]);
+        $fila['Efectivo'] = (float) $fila['Efectivo'] + (float) $anticipos['efectivo'];
+        $fila['Yape'] = (float) $fila['Yape'] + (float) $anticipos['yape'];
+
         // Solo se emiten los métodos con importe. El nombre de la clave SQL es el
         // que llega al gráfico del frontend, de ahí las mayúsculas del SELECT.
         $data = [];
@@ -199,6 +210,9 @@ final class ReporteController extends Controller
             FROM boletas b
             WHERE b.created_at BETWEEN ? AND ? AND b.anulada = 0
         ", [$inicio, $fin]);
+        $anticipos = Db::one('SELECT COALESCE(SUM(efectivo), 0) efectivo, COALESCE(SUM(yape), 0) yape FROM ingreso_anticipos WHERE created_at BETWEEN ? AND ? AND anulado = 0', [$inicio, $fin]);
+        $dinero['total_efectivo'] = (float) $dinero['total_efectivo'] + (float) $anticipos['efectivo'];
+        $dinero['total_digital'] = (float) $dinero['total_digital'] + (float) $anticipos['yape'];
 
         $gastos = Db::one("
             SELECT COALESCE(SUM(monto), 0) as gastos_urgencia

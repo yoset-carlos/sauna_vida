@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Exceptions\ApiException;
 use App\Support\Db;
 use App\Support\Legacy;
+use App\Support\Actor;
 use App\Utils\JWT as LegacyJwt;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -140,8 +141,17 @@ final class SolicitudAjusteController extends Controller
     /** GET /solicitudes · GET /solicitudes-ajuste */
     public function index(): JsonResponse
     {
-        // Sin LIMIT: devuelve todas las pendientes que haya.
-        return Legacy::success(Db::all("
+        return Legacy::success($this->pendientes(false));
+    }
+
+    public function pendientesDashboard(): JsonResponse
+    {
+        return Legacy::success($this->pendientes(true));
+    }
+
+    private function pendientes(bool $limitar): array
+    {
+        return Db::all("
             SELECT
                 sa.*,
                 COALESCE(c.nombre_completo, 'Ajuste de Caja') as cliente_nombre,
@@ -155,7 +165,7 @@ final class SolicitudAjusteController extends Controller
             LEFT JOIN usuarios u ON sa.solicitante_id = u.id
             WHERE sa.estado = 'PENDIENTE'
             ORDER BY sa.created_at DESC
-        "));
+        " . ($limitar ? ' LIMIT 10' : ''));
     }
 
     /**
@@ -246,20 +256,15 @@ final class SolicitudAjusteController extends Controller
     /**
      * GET /solicitudes/mis-resueltas · GET /solicitudes-ajuste/mis-resueltas
      *
-     * `usuario_id` viene de la query y solo se cae al token si no lo mandan. Es
-     * decir: cualquiera puede leer las solicitudes resueltas de otro pasando
-     * `?usuario_id=N`. Se conserva.
+     * La identidad procede del guard. Un parámetro de usuario distinto se rechaza.
+     * Las boletas se consultan por lote y, si hay varias, se devuelven todas sin
+     * elegir una arbitrariamente.
      */
     public function getMisResueltas(Request $request): JsonResponse
     {
-        $usuarioId = $request->query('usuario_id');
-
-        if (!$usuarioId) {
-            $usuarioId = $this->idDeUsuarioDesdeToken($request);
-        }
-
-        if (!$usuarioId) {
-            throw ApiException::make('ID de usuario requerido', 400);
+        $usuarioId = Actor::autenticado();
+        if ($request->query('usuario_id') && (int) $request->query('usuario_id') !== $usuarioId) {
+            throw ApiException::make('No autorizado', 403);
         }
 
         $solicitudes = Db::all("
@@ -283,24 +288,23 @@ final class SolicitudAjusteController extends Controller
             LIMIT 20
         ", [$usuarioId]);
 
-        // Una consulta por solicitud (N+1), como el original. Con el LIMIT 20 de
-        // arriba son 20 consultas como mucho.
+        $ingresos = array_values(array_unique(array_filter(array_column($solicitudes, 'ingreso_id'))));
+        $porIngreso = [];
+        if ($ingresos !== []) {
+            $marcadores = implode(',', array_fill(0, count($ingresos), '?'));
+            foreach (Db::all("SELECT id, ingreso_id, serie, numero FROM boletas WHERE ingreso_id IN ($marcadores) ORDER BY id", $ingresos) as $boleta) {
+                $porIngreso[(int) $boleta['ingreso_id']][] = $boleta;
+            }
+        }
         foreach ($solicitudes as &$solicitud) {
             $solicitud['boleta_id'] = null;
             $solicitud['comprobante'] = null;
-
-            if ($solicitud['ingreso_id']) {
-                // `LIMIT 1` sin ORDER BY: con varias boletas en el mismo ingreso,
-                // cuál sale queda a criterio del motor.
-                $boleta = Db::one('SELECT id, serie, numero FROM boletas WHERE ingreso_id = ? LIMIT 1',
-                    [$solicitud['ingreso_id']]);
-
-                if ($boleta) {
-                    $solicitud['boleta_id'] = $boleta['id'];
-                    // Sin LPAD, al contrario que en el resto del sistema:
-                    // aquí sale «B001-1656», no «B001-00001656».
-                    $solicitud['comprobante'] = $boleta['serie'] . '-' . $boleta['numero'];
-                }
+            $boletas = $porIngreso[(int) ($solicitud['ingreso_id'] ?? 0)] ?? [];
+            $solicitud['boletas'] = array_map(static fn ($b) => ['id' => $b['id'], 'comprobante' => $b['serie'] . '-' . $b['numero']], $boletas);
+            if (count($boletas) === 1) {
+                $boleta = $boletas[0];
+                $solicitud['boleta_id'] = $boleta['id'];
+                $solicitud['comprobante'] = $boleta['serie'] . '-' . $boleta['numero'];
             }
         }
         unset($solicitud);
@@ -311,9 +315,7 @@ final class SolicitudAjusteController extends Controller
     /**
      * POST /solicitudes/marcar-vista · POST /solicitudes-ajuste/marcar-vista
      *
-     * Sin autenticación y sin comprobar a quién pertenece la solicitud:
-     * cualquiera puede marcar como vista la de cualquier otro. Tampoco mira
-     * cuántas filas cambió, así que un id inexistente responde 200.
+     * Solo la persona que creó la solicitud puede marcarla como vista.
      */
     public function marcarVista(Request $request): JsonResponse
     {
@@ -323,13 +325,17 @@ final class SolicitudAjusteController extends Controller
             throw ApiException::make('ID de solicitud requerido', 422);
         }
 
+        $usuarioId = Actor::autenticado();
         try {
-            Db::run('UPDATE solicitudes_ajustes SET vista_por_solicitante = 1 WHERE id = ?', [$input['id']]);
-
-            return Legacy::success(['message' => 'Marcada como vista']);
+            $encontrada = Db::one('SELECT id FROM solicitudes_ajustes WHERE id = ? AND solicitante_id = ?', [$input['id'], $usuarioId]);
+            if ($encontrada) {
+                Db::run('UPDATE solicitudes_ajustes SET vista_por_solicitante = 1 WHERE id = ? AND solicitante_id = ?', [$input['id'], $usuarioId]);
+            }
         } catch (Throwable $e) {
             report($e);
             throw ApiException::make('Error al marcar como vista', 500, Db::mensajeDriver($e));
         }
+        if (!$encontrada) throw ApiException::make('Solicitud no encontrada', 404);
+        return Legacy::success(['message' => 'Marcada como vista']);
     }
 }

@@ -3,20 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Timer, AlertTriangle, AlertCircle, Play } from 'lucide-react';
 import api from '../../api/axios.config';
 import toast from 'react-hot-toast';
-
-interface TimerData {
-    id: number;
-    consumo_id: number;
-    producto_nombre: string;
-    hora_inicio: string | null;
-    hora_fin_estimada: string | null;
-    segundos_restantes: number;
-    minutos_restantes: number;
-    vencido: boolean;
-    alerta_amarilla: boolean;
-    alerta_roja: boolean;
-    estado: string;
-}
+import { segundosRestantes, useTimers } from '../../context/TimerContext';
 
 interface Props {
     consumoId: number;
@@ -27,25 +14,12 @@ interface Props {
 }
 
 export function ServicioTimer({ consumoId, showLabel = true, onExpire, onClick, className = '' }: Props) {
-    const [status, setStatus] = useState<TimerData | null>(null);
-    const [timeLeft, setTimeLeft] = useState<number>(0);
-    const timerRef = useRef<any>(null);
+    const { timers, refreshTimers } = useTimers();
+    const status = timers.find(timer => timer.consumo_id === consumoId);
+    const [ahora, setAhora] = useState(Date.now());
+    const expiredRef = useRef(false);
     const [isStarting, setIsStarting] = useState(false);
-
-    const fetchStatus = async () => {
-        try {
-            const res = await api.get(`/consumos/timer?id=${consumoId}`);
-            const data = res.data.data;
-            setStatus(data);
-            setTimeLeft(data.segundos_restantes);
-
-            if (data.vencido && onExpire) {
-                onExpire();
-            }
-        } catch (error) {
-            console.error('Error fetching timer status', error);
-        }
-    };
+    const timeLeft = status ? segundosRestantes(status, ahora) : 0;
 
     const handleStart = async (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -55,7 +29,7 @@ export function ServicioTimer({ consumoId, showLabel = true, onExpire, onClick, 
         try {
             await api.post('/consumos/iniciar-servicio', { consumo_id: consumoId });
             toast.success('Servicio iniciado');
-            fetchStatus();
+            await refreshTimers();
         } catch (error: any) {
             toast.error(error.response?.data?.message || 'Error al iniciar servicio');
         } finally {
@@ -64,33 +38,17 @@ export function ServicioTimer({ consumoId, showLabel = true, onExpire, onClick, 
     };
 
     useEffect(() => {
-        fetchStatus();
-        const syncInterval = setInterval(fetchStatus, 30000);
-
-        return () => {
-            clearInterval(syncInterval);
-            if (timerRef.current) clearInterval(timerRef.current);
-        };
-    }, [consumoId]);
-
+        const tick = () => setAhora(Date.now());
+        tick();
+        const interval = window.setInterval(tick, 1000);
+        document.addEventListener('visibilitychange', tick);
+        return () => { window.clearInterval(interval); document.removeEventListener('visibilitychange', tick); };
+    }, []);
     useEffect(() => {
-        if (timeLeft <= 0 || (status && status.estado === 'PENDIENTE')) return;
-
-        timerRef.current = setInterval(() => {
-            setTimeLeft((prev) => {
-                if (prev <= 1) {
-                    if (timerRef.current) clearInterval(timerRef.current);
-                    fetchStatus();
-                    return 0;
-                }
-                return prev - 1;
-            });
-        }, 1000);
-
-        return () => {
-            if (timerRef.current) clearInterval(timerRef.current);
-        };
-    }, [timeLeft, status?.estado]);
+        const expired = !!status && status.estado !== 'PENDIENTE' && timeLeft <= 0;
+        if (expired && !expiredRef.current) onExpire?.();
+        expiredRef.current = expired;
+    }, [status, timeLeft, onExpire]);
 
     if (!status) return null;
 

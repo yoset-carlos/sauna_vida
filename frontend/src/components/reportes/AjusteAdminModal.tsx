@@ -141,6 +141,10 @@ export default function AjusteAdminModal({ isOpen, onClose, boleta }: AjusteAdmi
             queryClient.invalidateQueries({ queryKey: ['historial-ventas'] });
             queryClient.invalidateQueries({ queryKey: ['boleta', boleta.boleta_id] });
             queryClient.invalidateQueries({ queryKey: ['ajuste-items', boleta.id] });
+            queryClient.invalidateQueries({ queryKey: ['inicio-ventas'] });
+            queryClient.invalidateQueries({ queryKey: ['inicio-graficos'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard-metrics'] });
+            queryClient.invalidateQueries({ queryKey: ['low-stock-alerts'] });
 
             if (imprimir) {
                 setTimeout(() => setTicketId(boleta.boleta_id), 500);
@@ -645,7 +649,7 @@ export default function AjusteAdminModal({ isOpen, onClose, boleta }: AjusteAdmi
 
                                         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                                             {(tarifas || []).map((t: any) => {
-                                                const key = tarifaToKey(t.categoria);
+                                                const key = (t.clave_legacy || tarifaToKey(t.categoria));
                                                 const val = counts[key] || 0;
                                                 const configs: Record<string, any> = {
                                                     cantidad_ninos: { label: 'Niños', icon: Baby, color: 'text-sky-600' },

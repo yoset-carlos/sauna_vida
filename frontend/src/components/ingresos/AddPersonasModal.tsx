@@ -41,7 +41,7 @@ export function AddPersonasModal({ isOpen, onClose, ingresoId, onSuccess, curren
         if (isOpen && currentData && tarifas) {
             const initial: Record<string, number> = {};
             tarifas.forEach((t: any) => {
-                const key = tarifaToKey(t.categoria);
+                const key = (t.clave || tarifaToKey(t.categoria));
                 initial[key] = parseInt(currentData[key] || 0);
             });
             initial['cantidad_candados'] = parseInt(currentData.llaves_entregadas || 0);
@@ -62,7 +62,7 @@ export function AddPersonasModal({ isOpen, onClose, ingresoId, onSuccess, curren
 
         const deltas: Record<string, number> = {};
         tarifas.forEach((t: any) => {
-            const key = tarifaToKey(t.categoria);
+            const key = (t.clave || tarifaToKey(t.categoria));
             const current = parseInt(currentData[key] || 0);
             const delta = (counts[key] || 0) - current;
             if (delta !== 0) deltas[key] = delta;
@@ -94,7 +94,7 @@ export function AddPersonasModal({ isOpen, onClose, ingresoId, onSuccess, curren
     };
 
     const dynamicCategories = (tarifas || []).map((t: any) => ({
-        key: tarifaToKey(t.categoria),
+        key: (t.clave || tarifaToKey(t.categoria)),
         label: t.categoria,
         sub: `S/ ${Number(t.precio).toFixed(2)}`
     }));

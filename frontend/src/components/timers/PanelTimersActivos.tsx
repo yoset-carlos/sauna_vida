@@ -94,7 +94,7 @@ export function PanelTimersActivos() {
                                     </p>
                                     <p className={`text-xs font-black uppercase mb-0.5 text-sauna-green`}>{timer.cliente_nombre}</p>
                                     {!isPendiente && (
-                                        <p className={`text-xs font-bold uppercase text-sauna-ink-muted`}>Fin: {timer.hora_fin_estimada.substring(11, 16)}</p>
+                                        <p className={`text-xs font-bold uppercase text-sauna-ink-muted`}>Fin: {timer.hora_fin_estimada?.substring(11, 16)}</p>
                                     )}
                                 </div>
                             </div>
@@ -139,7 +139,6 @@ export function PanelTimersActivos() {
                         servicioNombre={extenderNombre}
                         onClose={() => {
                             setExtenderId(null);
-                            refreshTimers();
                         }}
                     />
                 )}

@@ -1,0 +1,9 @@
+{
+  "M03-T06": "PASS",
+  "historicos": 1750,
+  "sha256_logical_rows": "82c82b192171c0bca6233567379850998be50512d28db666b755af81b1cb35b3",
+  "interrupcion": "ensayada tras DDL parcial",
+  "reanudacion": "PASS",
+  "repeticion": "PASS",
+  "restauracion": "PASS"
+}

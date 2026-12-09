@@ -1,6 +1,7 @@
 // frontend/src/api/axios.config.ts
 import axios from 'axios';
 import { useAuthStore } from '../store/useAuthStore';
+import { queryClient } from './queryClient';
 
 // En producción la API vive en el mismo dominio que el frontend. Usar una
 // ruta relativa evita que un .env.local de XAMPP termine incrustando
@@ -60,6 +61,7 @@ api.interceptors.response.use(
              * redirigir para que la recarga arranque ya sin sesión.
              */
             useAuthStore.getState().logout();
+            queryClient.clear();
             if (window.location.pathname !== '/login') {
                 window.location.href = '/login';
             }

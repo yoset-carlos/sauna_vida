@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Support\Db;
+use App\Support\Anticipos;
 use App\Support\Legacy;
+use App\Support\Rol;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 /**
  * Métricas del panel de control. Solo lectura.
@@ -48,10 +51,14 @@ final class DashboardController extends Controller
                     COALESCE(SUM(monto_plin), 0) as plin,
                     COALESCE(SUM(monto_transferencia), 0) as transferencia,
                     COALESCE(SUM(monto_tarjeta), 0) as tarjeta,
+                    COALESCE(SUM(CASE WHEN total > 0 THEN total ELSE 0 END), 0) as total_ventas,
                     COUNT(*) as total_transacciones
                 FROM boletas
                 WHERE sesion_caja_id = ? AND (anulada = 0 OR anulada IS NULL)
             ", [$sesionActivaId]);
+            $anticipos = Anticipos::porSesion($sesionActivaId);
+            $caja['efectivo'] = (float) $caja['efectivo'] + $anticipos['efectivo'];
+            $caja['yape'] = (float) $caja['yape'] + $anticipos['yape'];
         } else {
             $caja = ['efectivo' => 0, 'yape' => 0, 'plin' => 0, 'transferencia' => 0, 'tarjeta' => 0, 'total_transacciones' => 0];
         }
@@ -66,30 +73,28 @@ final class DashboardController extends Controller
         $cuentas = Db::one("
             SELECT
                 COUNT(*) as cuentas,
-                SUM(total_personas) as personas
+                SUM(COALESCE(personas_detalle,total_personas)) as personas
             FROM ingresos
             WHERE estado = 'ACTIVO'
             AND fecha_ingreso >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
         ");
 
-        $stock = Db::one("
-            SELECT COUNT(*) as bajo_stock
-            FROM productos
-            WHERE controla_stock = 1 AND stock <= stock_minimo AND activo = 1
-        ");
-
         $productosStockBajo = Db::all("
-            SELECT id, nombre, stock, stock_minimo, tipo, ubicacion
+            SELECT id, nombre, stock, stock_minimo, tipo, ubicacion,
+                (SELECT COUNT(*) FROM productos WHERE controla_stock = 1 AND stock <= stock_minimo AND activo = 1) AS total_alertas
             FROM productos
             WHERE controla_stock = 1 AND stock <= stock_minimo AND activo = 1
             ORDER BY stock ASC
             LIMIT 10
         ");
+        $totalAlertas = (int) ($productosStockBajo[0]['total_alertas'] ?? 0);
+        foreach ($productosStockBajo as &$producto) unset($producto['total_alertas']);
+        unset($producto);
 
         // Lee de `solicitudes_ajustes` (plural). Existe además una tabla
         // `solicitudes_ajuste` (singular) huérfana, a la que BoletasController
         // escribe por error. Ver D-12.
-        $solicitudesPendientes = Db::all("
+        $solicitudesPendientes = Rol::tiene(auth('api')->id(), 'ADMINISTRADOR') ? Db::all("
             SELECT
                 sa.id,
                 sa.ingreso_id,
@@ -106,25 +111,17 @@ final class DashboardController extends Controller
             WHERE sa.estado = 'PENDIENTE'
             ORDER BY sa.created_at DESC
             LIMIT 10
-        ");
+        ") : [];
 
         $chartData = Db::all("
             SELECT r.tipo, COUNT(*) as cantidad
             FROM servicios_activos sa
             JOIN recursos r ON sa.recurso_id = r.id
-            WHERE DATE(sa.created_at) = ?
+            WHERE sa.created_at >= ? AND sa.created_at < ?
             GROUP BY r.tipo
-        ", [$hoy]);
+        ", [$hoy . ' 00:00:00', date('Y-m-d', strtotime($hoy . ' +1 day')) . ' 00:00:00']);
 
-        if ($sesionActivaId) {
-            $totalVentasReal = (float) Db::col("
-                SELECT COALESCE(SUM(CASE WHEN total > 0 THEN total ELSE 0 END), 0) as total_ventas
-                FROM boletas
-                WHERE sesion_caja_id = ? AND (anulada = 0 OR anulada IS NULL)
-            ", [$sesionActivaId]);
-        } else {
-            $totalVentasReal = 0;
-        }
+        $totalVentasReal = (float) ($caja['total_ventas'] ?? 0);
 
         $totalRealHoy = $totalVentasReal;
 
@@ -157,7 +154,7 @@ final class DashboardController extends Controller
                 'servicios_activos'     => (int) ($servicios['activos'] ?? 0),
                 'cuentas_activas'       => (int) ($cuentas['cuentas'] ?? 0),
                 'personas_dentro'       => (int) ($cuentas['personas'] ?? 0),
-                'alertas_stock'         => (int) ($stock['bajo_stock'] ?? 0),
+                'alertas_stock'         => $totalAlertas,
                 'productos_stock_bajo'  => $productosStockBajo,
                 'solicitudes_pendientes' => $solicitudesPendientes,
                 'ingresos_entradas'     => (float) $desglose['entradas'],
@@ -169,5 +166,19 @@ final class DashboardController extends Controller
             ],
             'chart_data' => $chartData,
         ]);
+    }
+
+    public function ventas(Request $request, ReporteController $reportes): JsonResponse
+    {
+        return $reportes->ventasDiarias($request);
+    }
+
+    public function graficos(Request $request, ReporteController $reportes): JsonResponse
+    {
+        $hoy = date('Y-m-d');
+        $fin = date('Y-m-d', strtotime($hoy . ' +1 day'));
+        $productos = $reportes->productosVendidos(Request::create('/', 'GET', ['inicio' => $hoy, 'fin' => $hoy]))->getData(true)['data'];
+        $horas = Db::all("SELECT HOUR(created_at) AS hora, SUM(total) AS total FROM boletas WHERE created_at >= ? AND created_at < ? AND anulada = 0 GROUP BY HOUR(created_at) ORDER BY hora", [$hoy . ' 00:00:00', $fin . ' 00:00:00']);
+        return Legacy::success(['productos' => $productos, 'horas' => $horas]);
     }
 }

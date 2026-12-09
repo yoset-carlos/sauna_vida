@@ -24,6 +24,12 @@ export interface CabeceraBoleta {
     monto_pagado_inicio?: string | number | null;
     monto_efectivo?: string | number | null;
     monto_yape?: string | number | null;
+    pagos_separados?: number | boolean;
+    efectivo_total_cobrado?: string | number | null;
+    yape_total_cobrado?: string | number | null;
+    comprobante_total?: string | number;
+    pagado_al_ingresar?: string | number;
+    pagado_al_salir?: string | number;
 }
 
 export interface ItemBoleta {
@@ -113,9 +119,11 @@ export function TicketBoleta({ cabecera, items }: Props) {
         num(item.total) || num(item.cantidad) * num(item.precio);
 
     const subtotalItems = items.reduce((acc, item) => acc + importeItem(item), 0);
-    const pagadoInicio = cabecera.pagado_inicio ? num(cabecera.monto_pagado_inicio) : 0;
+    const pagosSeparados = Boolean(Number(cabecera.pagos_separados));
+    const pagadoInicio = pagosSeparados ? num(cabecera.pagado_al_ingresar) : cabecera.pagado_inicio ? num(cabecera.monto_pagado_inicio) : 0;
     const descuento = num(cabecera.descuento);
-    const totalFinal = num(cabecera.total);
+    const totalFinal = pagosSeparados ? num(cabecera.comprobante_total) : num(cabecera.total);
+    const pagadoSalida = num(cabecera.pagado_al_salir);
 
     return (
         <div
@@ -237,7 +245,7 @@ export function TicketBoleta({ cabecera, items }: Props) {
                     </div>
                 )}
 
-                {pagadoInicio > 0 && (
+                {!pagosSeparados && pagadoInicio > 0 && (
                     <div className="flex justify-between">
                         <span>ADELANTO:</span>
                         <span>- {pagadoInicio.toFixed(2)}</span>
@@ -245,24 +253,30 @@ export function TicketBoleta({ cabecera, items }: Props) {
                 )}
 
                 <div className="flex justify-between font-bold text-sm mt-2 pt-1 border-t border-black">
-                    <span>TOTAL A PAGAR:</span>
+                    <span>{pagosSeparados ? 'TOTAL DE LA CUENTA:' : 'TOTAL A PAGAR:'}</span>
                     <span>S/ {totalFinal.toFixed(2)}</span>
                 </div>
+
+                {pagosSeparados && <>
+                    <div className="flex justify-between"><span>PAGADO AL ENTRAR:</span><span>S/ {pagadoInicio.toFixed(2)}</span></div>
+                    <div className="flex justify-between"><span>PAGADO AL SALIR:</span><span>S/ {pagadoSalida.toFixed(2)}</span></div>
+                    <div className="flex justify-between font-bold"><span>SALDO PENDIENTE:</span><span>S/ {Math.max(0, totalFinal - pagadoInicio - pagadoSalida).toFixed(2)}</span></div>
+                </>}
 
                 <div className="mt-2 pt-1 text-2xs border-t border-dotted border-black leading-tight">
                     <div className="flex justify-between font-bold mb-1">
                         <span>MÉTODO DE PAGO:</span>
                     </div>
-                    {num(cabecera.monto_efectivo) > 0 && (
+                    {num(pagosSeparados ? cabecera.efectivo_total_cobrado : cabecera.monto_efectivo) > 0 && (
                         <div className="flex justify-between">
                             <span>EFECTIVO:</span>
-                            <span>{num(cabecera.monto_efectivo).toFixed(2)}</span>
+                            <span>{num(pagosSeparados ? cabecera.efectivo_total_cobrado : cabecera.monto_efectivo).toFixed(2)}</span>
                         </div>
                     )}
-                    {num(cabecera.monto_yape) > 0 && (
+                    {num(pagosSeparados ? cabecera.yape_total_cobrado : cabecera.monto_yape) > 0 && (
                         <div className="flex justify-between">
                             <span>YAPE:</span>
-                            <span>{num(cabecera.monto_yape).toFixed(2)}</span>
+                            <span>{num(pagosSeparados ? cabecera.yape_total_cobrado : cabecera.monto_yape).toFixed(2)}</span>
                         </div>
                     )}
                 </div>

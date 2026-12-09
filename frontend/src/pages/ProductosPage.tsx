@@ -255,6 +255,7 @@ export default function ProductosPage() {
         mutationFn: (id: number) => api.post(`/productos/delete?id=${id}`),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['productos'] });
+            queryClient.invalidateQueries({ queryKey: ['low-stock-alerts'] });
             toast.success('Producto eliminado correctamente');
         },
         onError: (error: any) => {
@@ -955,6 +956,7 @@ export default function ProductosPage() {
                     producto={selectedProducto}
                     onSuccess={() => {
                         queryClient.invalidateQueries({ queryKey: ['productos'] });
+                        queryClient.invalidateQueries({ queryKey: ['low-stock-alerts'] });
                         setIsFormOpen(false);
                     }}
                     categorias={categorias}
@@ -969,6 +971,7 @@ export default function ProductosPage() {
                     producto={selectedProducto}
                     onSuccess={() => {
                         queryClient.invalidateQueries({ queryKey: ['productos'] });
+                        queryClient.invalidateQueries({ queryKey: ['low-stock-alerts'] });
                         setIsAjusteOpen(false);
                     }}
                 />

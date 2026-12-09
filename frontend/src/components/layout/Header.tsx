@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Bell, User, ChevronDown, LogOut, Settings, PackageX, Menu, Wallet } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../api/axios.config';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { clsx } from 'clsx';
@@ -10,6 +10,7 @@ import { useEsAdmin } from '../../hooks/useEsAdmin';
 import { DESTINOS, esCocina } from './navegacion';
 import { SelectorTema } from './SelectorTema';
 import { SelectorLetra } from './SelectorLetra';
+import { useAlertasStock } from '../../hooks/useAlertasStock';
 
 export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
     const { user, currentRole, logout } = useAuthStore();
@@ -18,6 +19,7 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
     const navigate = useNavigate();
     const location = useLocation();
     const esAdmin = useEsAdmin();
+    const queryClient = useQueryClient();
 
     // Cocina no maneja dinero ni stock: ni caja ni alertas de reposición.
     const operaCaja = !esCocina(currentRole?.nombre);
@@ -25,17 +27,7 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
     const notifRef = useRef<HTMLDivElement>(null);
     const profileRef = useRef<HTMLDivElement>(null);
 
-    const { data: lowStockProducts } = useQuery({
-        queryKey: ['low-stock-alerts'],
-        queryFn: async () => {
-            const res = await api.get('/productos');
-            const data = res.data.data;
-            if (!Array.isArray(data)) return [];
-            return data.filter((p: any) => Boolean(Number(p.controla_stock)) && p.stock <= p.stock_minimo);
-        },
-        refetchInterval: 60000,
-        enabled: operaCaja,
-    });
+    const { data: lowStockProducts } = useAlertasStock();
 
     /**
      * Estado de la caja, visible de forma permanente para quien la opera.
@@ -48,7 +40,7 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
     const { data: sesionCaja } = useQuery({
         queryKey: ['caja-sesion'],
         queryFn: async () => (await api.get('/caja/sesion-actual')).data.data,
-        refetchInterval: 60000,
+        refetchInterval: 5000,
         enabled: operaCaja,
     });
 
@@ -72,6 +64,7 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
 
     const handleLogout = () => {
         logout();
+        queryClient.clear();
         navigate('/login');
     };
 

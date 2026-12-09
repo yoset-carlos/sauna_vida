@@ -94,7 +94,7 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
             const res = await api.get('/ingresos/activos');
             return res.data.data.find((i: any) => i.id === initialIngreso.id) || initialIngreso;
         },
-        refetchInterval: 2000,
+        refetchInterval: 5000,
     });
 
     const { data: consumos } = useQuery({
@@ -173,8 +173,14 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
         mutationFn: (data: any) => api.post('/checkout', data, { timeout: 25000 }),
         onSuccess: (res) => {
             queryClient.invalidateQueries({ queryKey: ['activos'] });
+            queryClient.invalidateQueries({ queryKey: ['timers', 'operativos'] });
             queryClient.invalidateQueries({ queryKey: ['caja-sesion'] });
             queryClient.invalidateQueries({ queryKey: ['caja-movimientos'] });
+            queryClient.invalidateQueries({ queryKey: ['inicio-ventas'] });
+            queryClient.invalidateQueries({ queryKey: ['inicio-graficos'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard-metrics'] });
+            queryClient.invalidateQueries({ queryKey: ['low-stock-alerts'] });
+            queryClient.invalidateQueries({ queryKey: ['productos'] });
 
             if (res.data.data.boleta_id) {
                 setBoletaEmitida(res.data.data.boleta_id);
@@ -191,13 +197,18 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
         },
     });
 
+    const keyReturnOperation = useRef<{ ingreso: number; id: string } | null>(null);
     const returnKeyMutation = useMutation({
-        mutationFn: () =>
-            api.post('/ingresos/devolver-llaves', {
-                ingreso_id: ingreso.id,
-                cantidad: 1,
-            }),
+        mutationFn: () => {
+            if (!keyReturnOperation.current || keyReturnOperation.current.ingreso !== initialIngreso.id) {
+                keyReturnOperation.current = { ingreso: initialIngreso.id, id: (globalThis.crypto?.randomUUID?.() || 'llave-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)) };
+            }
+            return api.post('/ingresos/devolver-llaves', {
+                ingreso_id: initialIngreso.id, cantidad: 1, operacion_id: keyReturnOperation.current.id,
+            });
+        },
         onSuccess: () => {
+            keyReturnOperation.current = null;
             queryClient.invalidateQueries({ queryKey: ['ingreso_checkout'] });
             queryClient.invalidateQueries({ queryKey: ['activos'] });
             toast.success('Llave devuelta');
@@ -219,6 +230,9 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
         mutationFn: (id: number) => api.post('/consumos/delete', { id }),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['consumos_checkout'] });
+            queryClient.invalidateQueries({ queryKey: ['timers', 'operativos'] });
+            queryClient.invalidateQueries({ queryKey: ['low-stock-alerts'] });
+            queryClient.invalidateQueries({ queryKey: ['productos'] });
             queryClient.invalidateQueries({ queryKey: ['activos'] });
             queryClient.invalidateQueries({ queryKey: ['ingreso_checkout'] });
             toast.success('Item eliminado de la cuenta');
@@ -674,17 +688,20 @@ export function CheckoutModal({ ingreso: initialIngreso, onClose, initialPayValu
                             </div>
 
                             <div className="p-2.5 max-h-[260px] overflow-y-auto custom-scrollbar space-y-1">
-                                {(tarifas || [])
-                                    .map((t: any) => ({
-                                        l: t.categoria,
-                                        k: tarifaToKey(t.categoria),
-                                        p: parseFloat(t.precio) || 0,
-                                        c: parseInt(ingreso[tarifaToKey(t.categoria)] || 0),
+                                {(ingreso.tarifas_normalizadas
+                                    ? (ingreso.tarifas_aplicadas || []).map((t: any) => ({
+                                        l: t.descripcion, k: 'tarifa_' + t.tarifa_id,
+                                        p: Number(t.precio_unitario), c: Number(t.cantidad),
                                     }))
+                                    : (tarifas || []).map((t: any) => ({
+                                        l: t.categoria, k: (t.clave || tarifaToKey(t.categoria)),
+                                        p: parseFloat(t.precio) || 0,
+                                        c: parseInt(ingreso[(t.clave || tarifaToKey(t.categoria))] || 0),
+                                    })))
                                     .filter((x: LineaPersonas) => x.c > 0)
-                                    .map((item: LineaPersonas) => (
+                                    .map((item: LineaPersonas, indice: number) => (
                                         <div
-                                            key={item.k}
+                                            key={item.k + '-' + indice}
                                             className="px-2.5 py-1.5 flex justify-between items-center gap-3 rounded-xl hover:bg-sauna-control transition-colors text-xs"
                                         >
                                             <div className="flex items-center gap-2.5 min-w-0">
