@@ -139,4 +139,50 @@ class SesionSeguraTest extends TestCase
         $this->assertFalse(DB::table('sessions')->where('id', 'sesion-caducada')->exists());
         $this->assertSame($eventos + 1, DB::table('auth_session_events')->where('user_id', $usuario->id)->count());
     }
+
+    public function test_csrf_no_se_omite_por_sec_fetch_site_same_origin_en_laravel_13(): void
+    {
+        $middleware = new class(app(), app('encrypter')) extends \App\Http\Middleware\VerifyCsrfToken
+        {
+            protected function runningUnitTests(): bool
+            {
+                return false;
+            }
+        };
+
+        $crearSolicitud = function (?string $csrfHeader = null): \Illuminate\Http\Request {
+            $req = \Illuminate\Http\Request::create('/api/pagos', 'POST');
+            $sesion = app('session')->driver('array');
+            $sesion->start();
+            $req->setLaravelSession($sesion);
+            $req->headers->set('Sec-Fetch-Site', 'same-origin');
+            if ($csrfHeader !== null) {
+                $req->headers->set('X-CSRF-TOKEN', $csrfHeader);
+            }
+
+            return $req;
+        };
+
+        // 1. Sin token CSRF pero con Sec-Fetch-Site: same-origin -> debe rechazarse (419).
+        try {
+            $middleware->handle($crearSolicitud(null), fn () => response()->json(['ok' => true]));
+            $this->fail('Debió rechazar la mutación sin token CSRF aunque lleve Sec-Fetch-Site: same-origin.');
+        } catch (\Illuminate\Session\TokenMismatchException) {
+            $this->assertTrue(true);
+        }
+
+        // 2. Con token CSRF inválido y Sec-Fetch-Site: same-origin -> debe rechazarse (419).
+        try {
+            $middleware->handle($crearSolicitud('token-invalido'), fn () => response()->json(['ok' => true]));
+            $this->fail('Debió rechazar la mutación con token CSRF inválido.');
+        } catch (\Illuminate\Session\TokenMismatchException) {
+            $this->assertTrue(true);
+        }
+
+        // 3. Con token CSRF válido de la sesión -> se autoriza.
+        $reqValida = $crearSolicitud(null);
+        $reqValida->headers->set('X-CSRF-TOKEN', $reqValida->session()->token());
+        $respuesta = $middleware->handle($reqValida, fn () => response()->json(['ok' => true]));
+        $this->assertSame(200, $respuesta->getStatusCode());
+    }
 }

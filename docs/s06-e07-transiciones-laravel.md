@@ -94,3 +94,37 @@
 - Restricción en `backend/composer.json` actualizada a `"php": "^8.5"` y workflow `.github/workflows/seguridad-sesiones.yml` alineado a `php-version: '8.5'`.
 - Corregida la deprecación de PHP 8.5 `PDO::MYSQL_ATTR_SSL_CA` → `\Pdo\Mysql::ATTR_SSL_CA` en `backend/config/database.php`.
 - `composer check-platform-reqs` (`19/19` en `8.5.13`), `composer audit --locked` (`0` avisos) y PHPUnit `11.5.58` sobre `PHP 8.5.13`: **198 pruebas, 1123 aserciones, 0 errores, 0 fallos, 0 deprecaciones, 11 omitidas** (`19.54 s`, `24.00 MB`). Detalle completo en `docs/s06-e03-compatibilidad-php85.md` (**E03**).
+
+---
+
+## Fase F06 — Transición Laravel 12.77.0 → Laravel 13.46.0 y PHPUnit 12 (PHP 8.5.13)
+
+### 1. Versiones principales resultantes en `composer.lock`
+
+| Paquete | Antes (F05 / L12) | Después (F06 / L13) | Acción |
+|---|---|---|---|
+| `laravel/framework` | `v12.77.0` | `v13.46.0` | Versión objetivo de S06. |
+| `laravel/tinker` | `v2.11.1` | `v3.2.0` | Requerido (`2.x` solo admite `illuminate/* <= 12`). |
+| `phpunit/phpunit` | `11.5.58` | `12.5.48` | Subida mayor; sin deprecaciones gracias a los atributos `#[DataProvider]` de F04. |
+| `symfony/*` | `v7.4.x / v8.1–8.2` | `v8.2.1` | Resolución automática de Laravel 13. |
+| `brick/math` | `0.14.8` | `1.0.0` | Resolución automática. |
+| `laravel/sanctum` | `v4.5.0` | `v4.5.0` | Compatible sin cambios. |
+| `composer audit --locked` | `0` avisos | `0` avisos | Sin vulnerabilidades. |
+
+### 2. Revisión de excepciones, sesiones, serialización y CSRF (`D06-CA03`, `D06-CA04`, `D01-CA08`)
+
+1. **Excepciones:** `App\Exceptions\Handler` (respuestas JSON 401/403/422/429 y 5xx sin detalle en producción) se mantiene y las pruebas `SeguridadProduccionTest` y `AuthTest` siguen en verde.
+2. **Sesiones y serialización:** sesiones `database` (S04), cifrado de cookies y `Carbon::serializeUsing` sin cambios de comportamiento; `SesionSeguraTest`, `ConcurrenciaSesionTest` y `ContinuidadSesionTest` aprueban.
+3. **CSRF — hallazgo crítico para S04 (`D06-CA04`):**
+   - *Hallazgo:* en Laravel 13 `Illuminate\Foundation\Http\Middleware\VerifyCsrfToken` quedó **deprecado** y pasó a ser un alias de `PreventRequestForgery`. Ese middleware acepta como válida cualquier solicitud con la cabecera `Sec-Fetch-Site: same-origin` **sin comprobar el token CSRF** (`hasValidOrigin()`), lo que debilitaría la garantía de S04 («CSRF real en navegador») para clientes que envían esa cabecera.
+   - *Solución:* `backend/app/Http/Middleware/VerifyCsrfToken.php` ahora extiende `PreventRequestForgery` y sobreescribe `hasValidOrigin()` para devolver siempre `false`, forzando la validación del token en toda mutación. Se conserva la emisión selectiva de la cookie `XSRF-TOKEN` (`IniciarSesionSpa::debeEmitirCookie()`).
+   - *Prueba nueva:* `SesionSeguraTest::test_csrf_no_se_omite_por_sec_fetch_site_same_origin_en_laravel_13` verifica que una mutación con `Sec-Fetch-Site: same-origin` es rechazada (`TokenMismatchException` → 419) sin token y con token inválido, y aceptada con el token válido de la sesión.
+   - La configuración `config/sanctum.php` (`validate_csrf_token`) sigue apuntando a `App\Http\Middleware\VerifyCsrfToken`.
+
+### 3. Evidencia de verificación al cierre de F06 (`D01-CA07`, `D06-CA03`, `D06-CA04`, `D09-CA04`, `D09-CA05`)
+
+- `php artisan --version`: `Laravel Framework 13.46.0`
+- `composer validate --strict`: válido · `composer audit --locked`: `No security vulnerability advisories found.` · `composer check-platform-reqs`: todos en `success` (`php 8.5.13`).
+- `php vendor/bin/phpunit --display-warnings --display-deprecations --display-phpunit-deprecations` (PHPUnit `12.5.48`, sobre `saunavida_ci` aislada): **199 pruebas, 1126 aserciones, 0 errores, 0 fallos, 0 warnings, 0 deprecaciones, 11 omitidas** (`25.96 s`, `28 MB`).
+- Controles S01–S05 (`probar-archivos-publicos.mjs`, `probar-almacenamiento.mjs`, `validate-session-storage.mjs`, `generar-permisos.php --check` con 95 códigos) y `npm run lint --prefix frontend`: en verde (`0`).
+- **Pendiente de F09:** Playwright HTTPS (`e2e/05-sesiones.spec.ts`) con el servidor real de Laravel 13 para confirmar CSRF real en navegador.
