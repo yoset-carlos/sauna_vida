@@ -5,20 +5,18 @@
     "keywords": ["laravel", "framework"],
     "license": "MIT",
     "require": {
-        "php": "^8.1",
-        "guzzlehttp/guzzle": "^7.2",
-        "laravel/framework": "^10.10",
-        "laravel/sanctum": "^3.3",
-        "laravel/tinker": "^2.8"
+        "php": "^8.2",
+        "guzzlehttp/guzzle": "^7.8",
+        "laravel/framework": "^11.0",
+        "laravel/sanctum": "^4.0",
+        "laravel/tinker": "^2.9"
     },
     "require-dev": {
-        "fakerphp/faker": "^1.9.1",
-        "laravel/pint": "^1.0",
-        "laravel/sail": "^1.18",
-        "mockery/mockery": "^1.4.4",
-        "nunomaduro/collision": "^7.0",
-        "phpunit/phpunit": "^10.1",
-        "spatie/laravel-ignition": "^2.0"
+        "fakerphp/faker": "^1.23",
+        "laravel/pint": "^1.24",
+        "mockery/mockery": "^1.6",
+        "nunomaduro/collision": "^8.1",
+        "phpunit/phpunit": "^10.5"
     },
     "autoload": {
         "psr-4": {
@@ -59,6 +57,45 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-8xww-thk8-8pd2": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-72qz-99bg-gc1h": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-9k58-88tz-n56v": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-t3j2-z489-s8s7": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-3hwq-8887-7jyg": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-5dj2-fd25-jhbd": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-wc5q-4dzj-9kcd": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-xdzw-wz88-g4fr": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-h3t8-9js4-fnmt": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-7567-ypy7-f3yn": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-sr9t-nhyt-2gqs": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-sgm8-1xcp-bj7c": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-16fm-tg19-kz9f": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-4zx3-v5y3-4kd2": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-c3qv-pyjx-rn63": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-zqv1-wb2k-m778": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-6gnv-zb3x-x4nv": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-nrwf-drgv-dtyn": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-7fhc-d1t3-wccc": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-4wqj-2k6d-zyg3": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-3x2y-3rbt-8qtd": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-xggw-63vc-6cjz": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-zz6c-99qn-3hnd": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-2jm5-zg8t-gmsk": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-gzfy-jkc7-87gz": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-z7tc-rpn4-1cc2": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-ttj4-387d-f4dg": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-ckqv-7yzv-gvdp": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-qvhs-ry2j-51w5": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-nbbk-znnv-3y2b": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-273f-gxck-7gpy": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-yxbx-3c9s-cjt9": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-d5tc-s1qs-h781": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-m5cs-t1y6-qpcs": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)",
+                "PKSA-mdq4-51ck-6kdq": "Transicion intermedia local F03 (Laravel 11 EOL); se retira en F04 (Laravel 12.77+)"
+            }
         }
     },
     "minimum-stability": "stable",
