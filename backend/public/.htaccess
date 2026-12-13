@@ -1,5 +1,5 @@
-# Bloquea archivos de entorno y sus copias incluso si se colocan aquí por error.
-<FilesMatch "^\.env($|\.)">
+# Restringe archivos sensibles y scripts administrativos residuales (S01 + S02).
+<FilesMatch "(?i)^(?:\.env(?:\..*)?|\.git.*|.*\.(?:sql|log|bak|backup|pem|key)|(?:fix|diagnostico|limpiar_cache)\.php)$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>
@@ -14,6 +14,7 @@
     </IfModule>
 
     RewriteEngine On
+    RewriteRule (^|/)(\.git|\.env|storage/logs)(/|$) - [F,NC]
 
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .

@@ -1,3 +1,5 @@
+> **S02:** Las referencias históricas a scripts PHP públicos están obsoletas. No los ejecutes; consulta [la guía S02](docs/seguridad-s02.md) y utiliza SSH y Artisan según corresponda.
+
 # Guía de Despliegue Original: Monolito en Hosting Compartido (cPanel)
 
 Esta guía explica detalladamente **cómo estaba estructurado y cómo se despliega el sistema en un solo hosting compartido** (monolito), donde el Frontend (React) y el Backend (Laravel) conviven en el mismo dominio (`saunavidasalud.com` o `bazareducando.com`) sin necesidad de subdominios o servidores independientes.

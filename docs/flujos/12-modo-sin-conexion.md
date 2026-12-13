@@ -1,3 +1,5 @@
+> **S02:** Las referencias históricas a scripts PHP públicos están obsoletas. No los ejecutes; consulta [la guía S02](docs/seguridad-s02.md) y utiliza SSH y Artisan según corresponda.
+
 # Flujo 12 — Modo sin conexión y contingencia
 
 **El local tiene internet inestable.** Todo lo de este documento es deliberado, no

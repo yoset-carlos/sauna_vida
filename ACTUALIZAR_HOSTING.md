@@ -1,3 +1,5 @@
+> **S02:** Las referencias históricas a scripts PHP públicos están obsoletas. No los ejecutes; consulta [la guía S02](docs/seguridad-s02.md) y utiliza SSH y Artisan según corresponda.
+
 # Qué subir al hosting
 
 Comparación entre **lo que hay hoy en GitHub** (`origin/main`, commit `9f76cb7d`) y **lo que
