@@ -1,10 +1,10 @@
 import React, { useState, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import api from '../../api/axios';
-import { Boton } from '../../ui';
+import { Boton, Insignia, cx } from '../../ui';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useConfirmarOperacion } from '../../context/ConfirmacionOperativaContext';
-import { CreditCard, Smartphone, Banknote, X, CheckCircle2, Loader2, Key, User, Trash2, Plus, AlertCircle } from 'lucide-react';
+import { CreditCard, Smartphone, Banknote, X, CheckCircle2, Loader2, KeyRound, User, Trash2, Plus, AlertCircle, Package, Zap, Receipt, Coins, ShoppingBag } from 'lucide-react';
 import TicketPago from './TicketPago';
 import DevolucionModal from './DevolucionModal';
 
@@ -133,6 +133,16 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
     React.useEffect(() => {
         cargarDatos();
     }, [visita.id]);
+
+    React.useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && !selectedAlquiler && !pagoRealizado && !loading) {
+                onClose();
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [selectedAlquiler, pagoRealizado, loading, onClose]);
 
     const handleRegistrarMulta = async () => {
         if (!multaData.monto || !multaData.descripcion) {
@@ -316,75 +326,119 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
     };
 
     return ReactDOM.createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-emerald-950/40 animate-fade-in">
-            <div className="bg-white max-w-5xl w-full rounded-[2.5rem] border border-emerald-100 shadow-[0_30px_100px_rgba(15,23,42,0.15)] overflow-hidden animate-slide-up flex flex-col max-h-[85vh]">
+        <div className="fixed inset-0 z-modal flex items-center justify-center p-4 bg-emerald-950/40 animate-fade-in" onClick={onClose}>
+            <div className="bg-white max-w-5xl w-full rounded-[2.5rem] border border-gray-200 shadow-[0_30px_100px_rgba(15,23,42,0.18)] overflow-hidden animate-zoom-in flex flex-col max-h-[88vh]" onClick={(e) => e.stopPropagation()}>
 
                 {/* Header */}
-                <div className="p-3 sm:p-4 border-b border-emerald-50 flex justify-between items-center bg-gray-50/50">
-                    <div className="flex gap-5 items-center">
-                        <div className="w-12 h-12 bg-emerald-700 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-emerald-700/20">
-                            <Key size={22} />
+                <div className="p-3 sm:p-4 border-b border-gray-200 flex justify-between items-center bg-gray-50/80">
+                    <div className="flex gap-4 items-center min-w-0">
+                        <div className="w-12 h-12 shrink-0 bg-emerald-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-emerald-600/20">
+                            <Receipt size={22} />
                         </div>
-                        <div>
-                            <h2 className="text-xl sm:text-2xl font-black text-emerald-950 tracking-tight">Liquidar Cuenta</h2>
-                            <p className="text-emerald-600 font-bold uppercase tracking-widest text-[9px] flex items-center gap-2">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                                {visitaState.llaves.length > 1 ? 'Llaves N° ' : 'Llave N° '}
-                                {visitaState.llaves.map(ll => ll.numero).sort((a, b) => a - b).join(', ')}
-                            </p>
+                        <div className="min-w-0">
+                            <h2 className="text-xl sm:text-2xl font-black text-emerald-950 tracking-tight leading-tight">Liquidar Cuenta</h2>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                {visitaState.llaves.length > 0 ? (
+                                    <Insignia
+                                        tono="editar"
+                                        tamano="sm"
+                                        icono={<KeyRound size={11} aria-hidden="true" />}
+                                    >
+                                        {visitaState.llaves.length > 1 ? 'Llaves N° ' : 'Llave N° '}
+                                        {visitaState.llaves.map(ll => ll.numero).sort((a, b) => a - b).join(', ')}
+                                    </Insignia>
+                                ) : (
+                                    <Insignia tono="neutro" tamano="sm">Sin llave asignada</Insignia>
+                                )}
+                            </div>
                         </div>
                     </div>
-                    <button onClick={onClose} className="w-10 h-10 flex items-center justify-center hover:bg-emerald-100 rounded-xl text-emerald-300 hover:text-emerald-700 transition-colors">
-                        <X size={24} />
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Cerrar"
+                        className="w-10 h-10 shrink-0 flex items-center justify-center bg-white border border-gray-200 hover:bg-rose-50 hover:border-rose-200 rounded-xl text-gray-400 hover:text-rose-500 transition-colors active:scale-95"
+                    >
+                        <X size={20} />
                     </button>
                 </div>
 
                 <div className="flex-1 overflow-hidden flex flex-col lg:flex-row">
 
                     {/* COLUMN 1: Items and Info */}
-                    <div className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-5 custom-scrollbar bg-white border-r border-emerald-50">
+                    <div className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-5 custom-scrollbar bg-white border-r border-gray-200">
                         <div className="space-y-4">
                             {/* Client Header */}
-                            <div className="flex items-center gap-3 p-3 rounded-2xl bg-emerald-50/50 border border-emerald-100">
-                                <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-emerald-600 shadow-sm border border-emerald-100">
+                            <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-sky-50/50 border border-sky-200/80">
+                                <div className="w-10 h-10 shrink-0 bg-white rounded-xl flex items-center justify-center text-sky-600 shadow-sm border border-sky-200">
                                     <User size={18} />
                                 </div>
                                 <div className="min-w-0">
                                     <p className="text-emerald-950 font-black text-base leading-none truncate">{visitaState.cliente.nombre}</p>
-                                    <p className="text-emerald-500 text-[10px] font-black uppercase tracking-widest mt-1">DNI: {visitaState.cliente.dni}</p>
+                                    <p className="text-sky-700 text-[10px] font-black uppercase tracking-widest mt-1">
+                                        {visitaState.cliente.dni ? `DNI: ${visitaState.cliente.dni}` : 'Sin DNI registrado'}
+                                    </p>
                                 </div>
                             </div>
 
                             {/* Section: Account Summary */}
                             <section className="space-y-3">
                                 <div className="flex justify-between items-center px-1">
-                                    <h3 className="text-[10px] font-black text-emerald-900/40 uppercase tracking-[0.2em]">Consumos</h3>
+                                    <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] flex items-center gap-2">
+                                        <ShoppingBag size={12} className="text-violet-600" aria-hidden="true" />
+                                        Consumos ({consumos.length})
+                                    </h3>
                                 </div>
 
-                                <div className="bg-gray-50/50 rounded-2xl border border-emerald-100 overflow-hidden">
+                                <div className="bg-gray-50/60 rounded-2xl border border-gray-200 overflow-hidden">
                                     {fetching ? (
                                         <div className="p-6 flex flex-col items-center gap-2">
                                             <Loader2 className="animate-spin text-emerald-600" size={20} />
-                                            <p className="text-[9px] uppercase font-black text-emerald-900/40 tracking-widest">Cargando...</p>
+                                            <p className="text-[9px] uppercase font-black text-gray-400 tracking-widest">Cargando...</p>
                                         </div>
                                     ) : (
-                                        <div className="divide-y divide-emerald-100">
+                                        <div className="divide-y divide-gray-200/70">
                                             {consumos.length > 0 ? (
                                                 consumos.map((c: Consumo) => {
+                                                    const nombreItem = c.producto?.nombre || c.servicio?.nombre || c.descripcion || '';
                                                     const esEntrada = ['Entrada Adulto', 'Entrada Niño'].includes(c.servicio?.nombre || '');
+                                                    const esMulta = nombreItem.toLowerCase().includes('multa') || (!c.producto && !c.servicio);
+                                                    const esProducto = Boolean(c.producto);
+
+                                                    const chipClase = esEntrada
+                                                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                                        : esMulta
+                                                            ? 'bg-rose-50 border-rose-200 text-rose-600'
+                                                            : esProducto
+                                                                ? 'bg-amber-50 border-amber-200 text-amber-600'
+                                                                : 'bg-violet-50 border-violet-200 text-violet-600';
+
+                                                    const precioClase = esEntrada
+                                                        ? 'text-emerald-950'
+                                                        : esMulta
+                                                            ? 'text-rose-700'
+                                                            : esProducto
+                                                                ? 'text-amber-700'
+                                                                : 'text-violet-700';
+
                                                     return (
-                                                        <div key={c.id} className="p-3 flex justify-between items-center hover:bg-white transition-colors group">
-                                                            <div className="min-w-0 flex-1">
-                                                                <p className={`text-xs font-black truncate ${esEntrada ? 'text-emerald-950' : 'text-emerald-700'}`}>
-                                                                    {c.producto?.nombre || c.servicio?.nombre || c.descripcion}
-                                                                </p>
-                                                                <p className="text-sm font-bold mt-0.5 text-gray-400">
-                                                                    {c.cantidad} x S/ {parseFloat(c.precio_unitario || "0").toFixed(2)}
-                                                                </p>
+                                                        <div key={c.id} className="p-3 flex justify-between items-center gap-3 hover:bg-white transition-colors group">
+                                                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                                <span className={cx('w-8 h-8 rounded-xl border flex items-center justify-center shrink-0', chipClase)}>
+                                                                    {esEntrada ? <User size={14} /> : esMulta ? <AlertCircle size={14} /> : esProducto ? <Package size={14} /> : <Zap size={14} />}
+                                                                </span>
+                                                                <div className="min-w-0 flex-1">
+                                                                    <p className="text-xs font-black truncate text-emerald-950">
+                                                                        {nombreItem}
+                                                                    </p>
+                                                                    <p className="text-xs font-bold mt-0.5 text-gray-500 tabular-nums">
+                                                                        {c.cantidad} × S/ {parseFloat(c.precio_unitario || "0").toFixed(2)}
+                                                                    </p>
+                                                                </div>
                                                             </div>
                                                             <div className="flex items-center gap-3 shrink-0">
                                                                 <div className="text-right">
-                                                                    <span className={`text-xs font-black ${esEntrada ? 'text-emerald-950' : 'text-emerald-600'}`}>
+                                                                    <span className={cx('text-xs font-black tabular-nums', precioClase)}>
                                                                         S/ {parseFloat(c.subtotal || "0").toFixed(2)}
                                                                     </span>
                                                                 </div>
@@ -404,9 +458,9 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                                     );
                                                 })
                                             ) : (
-                                                <div className="p-8 text-center opacity-30">
-                                                    <Trash2 size={24} className="mx-auto mb-2" />
-                                                    <p className="text-[9px] uppercase tracking-widest font-black italic">Sin movimientos</p>
+                                                <div className="p-8 text-center opacity-40">
+                                                    <Trash2 size={24} className="mx-auto mb-2 text-gray-400" />
+                                                    <p className="text-[9px] uppercase tracking-widest font-black italic text-gray-500">Sin movimientos</p>
                                                 </div>
                                             )}
                                         </div>
@@ -417,17 +471,25 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                     </div>
 
                     {/* COLUMN 2: Mandatory Actions (Keys & Rentals) */}
-                    <div className="w-full lg:w-[340px] bg-gray-50/50 p-4 sm:p-5 flex flex-col border-r border-emerald-50 overflow-y-auto custom-scrollbar">
+                    <div className="w-full lg:w-[340px] bg-gray-50/70 p-4 sm:p-5 flex flex-col border-r border-gray-200 overflow-y-auto custom-scrollbar">
                         <div className="space-y-6">
                             {/* RECOJO DE LLAVES */}
                             <div className="space-y-3">
-                                <label className="text-[10px] font-black text-emerald-900/40 uppercase tracking-[0.2em] ml-2 flex justify-between items-center">
-                                    Recojo de Llaves
-                                    <span className={`px-2 py-0.5 rounded-full text-[8px] ${llavesDevueltas.length === visitaState.llaves.length ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}`}>
+                                <div className="flex justify-between items-center px-1">
+                                    <label className="text-[10px] font-black text-emerald-950 uppercase tracking-[0.2em] flex items-center gap-1.5">
+                                        <KeyRound size={13} className="text-amber-600" aria-hidden="true" />
+                                        Recojo de Llaves
+                                    </label>
+                                    <Insignia
+                                        tono={llavesDevueltas.length === visitaState.llaves.length ? 'crear' : 'editar'}
+                                        punto
+                                        tamano="sm"
+                                        clase="tabular-nums"
+                                    >
                                         {llavesDevueltas.length} de {visitaState.llaves.length}
-                                    </span>
-                                </label>
-                                <div className="flex flex-wrap gap-2 p-4 bg-white rounded-2xl border border-gray-200/60 shadow-sm">
+                                    </Insignia>
+                                </div>
+                                <div className="flex flex-wrap gap-2 p-4 bg-white rounded-2xl border border-amber-200/70 shadow-sm">
                                     {visitaState.llaves.map((ll) => {
                                         const isReturned = llavesDevueltas.includes(ll.id);
                                         const isPerdida = ll.estado === 'perdido';
@@ -438,16 +500,19 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                                     type="button"
                                                     disabled={isPerdida}
                                                     onClick={() => setLlavesDevueltas(prev => isReturned ? prev.filter(id => id !== ll.id) : [...prev, ll.id])}
-                                                    className={`w-full h-14 rounded-xl border-2 transition-all flex flex-col items-center justify-center relative active:scale-95 ${isPerdida
-                                                        ? 'bg-rose-50 text-rose-500 border-rose-200 opacity-80 cursor-not-allowed'
-                                                        : isReturned
-                                                        ? 'bg-emerald-500 text-white border-emerald-400 shadow-md'
-                                                        : 'bg-gray-50 text-gray-400 border-gray-100 hover:border-emerald-500 hover:text-emerald-600'}`}
+                                                    className={cx(
+                                                        'w-full h-14 rounded-xl border-2 transition-all flex flex-col items-center justify-center relative active:scale-95',
+                                                        isPerdida
+                                                            ? 'bg-rose-50 text-rose-500 border-rose-200 opacity-80 cursor-not-allowed'
+                                                            : isReturned
+                                                                ? 'bg-emerald-600 text-white border-emerald-700 shadow-md shadow-emerald-600/20'
+                                                                : 'bg-amber-50/70 text-amber-800 border-amber-300 hover:bg-amber-100 hover:border-amber-400',
+                                                    )}
                                                 >
-                                                    <Key size={isReturned ? 14 : 12} className={isReturned ? 'mb-0.5' : 'mb-0.5 opacity-40'} />
-                                                    <span className="text-base font-black leading-none">{ll.numero}</span>
+                                                    <KeyRound size={13} className="mb-0.5" />
+                                                    <span className="text-base font-black leading-none tabular-nums">{ll.numero}</span>
                                                     {isReturned && (
-                                                        <div className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-white text-emerald-500 rounded-full border-2 border-emerald-500 flex items-center justify-center shadow-sm">
+                                                        <div className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-white text-emerald-600 rounded-full border-2 border-emerald-600 flex items-center justify-center shadow-sm">
                                                             <CheckCircle2 size={10} />
                                                         </div>
                                                     )}
@@ -528,10 +593,22 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                             )}
 
                             {/* Hints */}
-                            <div className="flex flex-col gap-1.5 px-2">
-                                {alquileresActivos.length > 0 && <p className="text-[9px] font-black text-rose-500 uppercase flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></div>Hay prendas sin devolver</p>}
-                                {llavesDevueltas.length !== visitaState.llaves.length && <p className="text-[9px] font-black text-rose-500 uppercase flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></div>Faltan llaves</p>}
-                            </div>
+                            {(alquileresActivos.length > 0 || llavesDevueltas.length !== visitaState.llaves.length) && (
+                                <div className="flex flex-col gap-2">
+                                    {alquileresActivos.length > 0 && (
+                                        <p className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-[10px] font-black text-rose-700 uppercase tracking-wider flex items-center gap-2">
+                                            <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse shrink-0" />
+                                            Hay prendas sin devolver
+                                        </p>
+                                    )}
+                                    {llavesDevueltas.length !== visitaState.llaves.length && (
+                                        <p className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[10px] font-black text-amber-800 uppercase tracking-wider flex items-center gap-2">
+                                            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
+                                            Confirma el recojo de llaves
+                                        </p>
+                                    )}
+                                </div>
+                            )}
 
                             {/* Botón de Rotura - Prominente */}
                             {can('multas.modificar') && (
@@ -580,28 +657,28 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                         <div className="flex-1 space-y-5">
                             {/* Selector de Medio de Pago */}
                             <div className="space-y-2.5">
-                                <label className="text-[10px] font-black text-emerald-900/40 uppercase tracking-[0.2em] ml-2">Método de Pago</label>
-                                <div className="bg-gray-100 p-1 rounded-2xl flex relative overflow-hidden border border-gray-200 shadow-inner">
+                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] ml-1">Método de Pago</label>
+                                <div className="bg-gray-200/60 p-1.5 rounded-2xl flex gap-1 relative overflow-hidden border border-gray-200 shadow-inner">
                                     <SegmentedOption
                                         active={medioPago === 'efectivo'}
                                         onClick={() => !solicitudIniciada && setMedioPago('efectivo')}
-                                        icon={<Banknote size={14} />}
+                                        icon={<Banknote size={15} />}
                                         label="Efectivo"
                                         color="emerald"
                                     />
                                     <SegmentedOption
                                         active={medioPago === 'yape'}
                                         onClick={() => !solicitudIniciada && setMedioPago('yape')}
-                                        icon={<Smartphone size={14} />}
+                                        icon={<Smartphone size={15} />}
                                         label="Yape/Plin"
-                                        color="sky"
+                                        color="violet"
                                     />
                                     <SegmentedOption
                                         active={medioPago === 'mixto'}
                                         onClick={() => !solicitudIniciada && setMedioPago('mixto')}
-                                        icon={<CreditCard size={14} />}
+                                        icon={<CreditCard size={15} />}
                                         label="Mixto"
-                                        color="violet"
+                                        color="sky"
                                     />
                                 </div>
                             </div>
@@ -609,28 +686,34 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                             {/* Payment Inputs */}
                             <div className="space-y-4">
                                 {medioPago === 'mixto' ? (
-                                    <div className="grid grid-cols-1 gap-2.5">
+                                    <div className="grid grid-cols-1 gap-3">
                                         <div className="space-y-1">
-                                            <label className="text-[9px] font-black text-gray-400 uppercase ml-2">Efectivo</label>
-                                            <input disabled={solicitudIniciada} type="number" step="0.01" className="w-full bg-white border border-emerald-100 rounded-xl py-2.5 px-4 text-emerald-950 font-black text-base outline-none" placeholder="0.00" value={montoEfectivo} onChange={e => setMontoEfectivo(e.target.value)} />
+                                            <label className="text-[10px] font-black text-emerald-700 uppercase tracking-wider ml-1 flex items-center gap-1.5">
+                                                <Banknote size={12} /> Efectivo (S/)
+                                            </label>
+                                            <input disabled={solicitudIniciada} type="number" step="0.01" className="w-full bg-white border border-emerald-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 rounded-xl py-2.5 px-4 text-emerald-950 font-black text-base outline-none tabular-nums transition-all" placeholder="0.00" value={montoEfectivo} onChange={e => setMontoEfectivo(e.target.value)} />
                                         </div>
                                         <div className="space-y-1">
-                                            <label className="text-[9px] font-black text-gray-400 uppercase ml-2">Yape</label>
-                                            <input disabled={solicitudIniciada} type="number" step="0.01" className="w-full bg-white border border-emerald-100 rounded-xl py-2.5 px-4 text-emerald-950 font-black text-base outline-none" placeholder="0.00" value={montoYape} onChange={e => setMontoYape(e.target.value)} />
+                                            <label className="text-[10px] font-black text-violet-700 uppercase tracking-wider ml-1 flex items-center gap-1.5">
+                                                <Smartphone size={12} /> Yape / Plin (S/)
+                                            </label>
+                                            <input disabled={solicitudIniciada} type="number" step="0.01" className="w-full bg-white border border-violet-200 focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10 rounded-xl py-2.5 px-4 text-emerald-950 font-black text-base outline-none tabular-nums transition-all" placeholder="0.00" value={montoYape} onChange={e => setMontoYape(e.target.value)} />
                                         </div>
                                     </div>
                                 ) : (
-                                    <div className="space-y-2">
-                                        <div className="flex justify-between items-center px-1">
-                                            <label className="text-[9px] font-black text-gray-400 uppercase ml-2">{medioPago === 'yape' ? 'Total Yape' : 'Recibido'}</label>
+                                    <div className="space-y-2.5">
+                                        <div className="flex flex-col gap-2">
+                                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-wider ml-1">
+                                                {medioPago === 'yape' ? 'Total Yape / Plin' : 'Monto recibido'}
+                                            </label>
                                             {medioPago === 'efectivo' && (
-                                                <div className="flex flex-wrap gap-2">
+                                                <div className="flex flex-wrap gap-1.5">
                                                     {[10, 20, 50, 100].map(v => (
                                                         <button
                                                             key={v}
                                                             type="button"
                                                             onClick={() => setMontoRecibido(v.toString())}
-                                                            className="px-4 py-3 bg-white text-base font-black border-2 border-emerald-100 rounded-2xl text-emerald-700 hover:bg-emerald-700 hover:text-white hover:border-emerald-700 transition-all active:scale-90 shadow-sm flex-1 min-w-[70px]"
+                                                            className="px-3 py-2.5 bg-white text-sm font-black border-2 border-gray-200 rounded-xl text-gray-700 hover:bg-sky-600 hover:text-white hover:border-sky-600 transition-all active:scale-90 shadow-sm flex-1 min-w-[60px] tabular-nums"
                                                         >
                                                             S/ {v}
                                                         </button>
@@ -638,14 +721,15 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                                     <button
                                                         type="button"
                                                         onClick={() => setMontoRecibido(montoTotal.toFixed(2))}
-                                                        className="px-4 py-3 bg-emerald-500 text-white text-xs font-black border-2 border-emerald-400 rounded-2xl hover:bg-emerald-600 transition-all active:scale-95 shadow-md flex-1 min-w-[80px] uppercase tracking-widest"
+                                                        className="px-3 py-2.5 bg-emerald-600 text-white text-[11px] font-black border-2 border-emerald-600 rounded-xl hover:bg-emerald-700 transition-all active:scale-95 shadow-sm flex-1 min-w-[74px] uppercase tracking-widest"
                                                     >
                                                         Exacto
                                                     </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => setMontoRecibido('')}
-                                                        className="px-3 py-3 bg-rose-50 text-xs font-black border-2 border-rose-100 rounded-2xl text-rose-500 hover:bg-rose-500 hover:text-white hover:border-rose-500 transition-all active:scale-90 shadow-sm"
+                                                        aria-label="Limpiar monto"
+                                                        className="px-3 py-2.5 bg-rose-50 text-xs font-black border-2 border-rose-200 rounded-xl text-rose-600 hover:bg-rose-500 hover:text-white hover:border-rose-500 transition-all active:scale-90 shadow-sm"
                                                     >
                                                         X
                                                     </button>
@@ -653,10 +737,15 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                             )}
                                         </div>
                                         <div className="relative">
-                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-300 font-black text-base">S/</span>
+                                            <span className={cx('absolute left-3.5 top-1/2 -translate-y-1/2 font-black text-base', medioPago === 'yape' ? 'text-violet-500' : 'text-emerald-600')}>S/</span>
                                             <input disabled={solicitudIniciada}
                                                 type="number"
-                                                className="w-full bg-white border border-emerald-100 rounded-xl py-3 pl-8 pr-8 text-xl font-black text-emerald-950 focus:ring-2 focus:ring-emerald-600/20 outline-none"
+                                                className={cx(
+                                                    'w-full bg-white border rounded-xl py-3 pl-9 pr-4 text-xl font-black text-emerald-950 outline-none tabular-nums transition-all focus:ring-4',
+                                                    medioPago === 'yape'
+                                                        ? 'border-violet-200 focus:border-violet-500 focus:ring-violet-500/10'
+                                                        : 'border-emerald-200 focus:border-emerald-500 focus:ring-emerald-500/10',
+                                                )}
                                                 placeholder="0.00"
                                                 value={montoRecibido}
                                                 onChange={e => setMontoRecibido(e.target.value)}
@@ -666,48 +755,54 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                 )}
 
                                 {/* Indicador Dinámico de Vuelto/Saldo */}
-                                {montoTotal > 0 && (
-                                    <div className={`p-4 rounded-3xl border-2 transition-all duration-500 shadow-sm ${
-                                        Math.abs(vuelto) < 0.01 && parseFloat(montoRecibido) > 0 ? 'bg-emerald-50 border-emerald-200' :
-                                        vuelto > 0 ? 'bg-emerald-50 border-emerald-200' :
-                                        vuelto < 0 && parseFloat(montoRecibido) > 0 ? 'bg-rose-50 border-rose-200' :
-                                        'bg-gray-50 border-gray-200/50'
-                                    }`}>
-                                        <div className="flex justify-between items-center px-1">
-                                            <div className="flex flex-col">
-                                                <span className={`text-[10px] font-black uppercase tracking-[0.2em] ${
-                                                    Math.abs(vuelto) < 0.01 && parseFloat(montoRecibido) > 0 ? 'text-emerald-600' :
-                                                    vuelto > 0 ? 'text-emerald-700' :
-                                                    vuelto < 0 && parseFloat(montoRecibido) > 0 ? 'text-rose-600' :
-                                                    'text-gray-400'
-                                                }`}>
-                                                    {Math.abs(vuelto) < 0.01 && parseFloat(montoRecibido) > 0 ? '✨ Pago Exacto' :
-                                                     vuelto > 0 ? (medioPago === 'yape' ? 'Verificado' : 'Vuelto') :
-                                                     vuelto < 0 && parseFloat(montoRecibido) > 0 ? 'Falta' :
-                                                     'Pendiente'}
+                                {montoTotal > 0 && (() => {
+                                    const recibidoNum = parseFloat(montoRecibido) || 0;
+                                    const esExacto = Math.abs(vuelto) < 0.01 && recibidoNum > 0;
+                                    const hayVuelto = vuelto > 0;
+                                    const falta = vuelto < 0 && recibidoNum > 0;
+
+                                    const cajaClase = esExacto
+                                        ? 'bg-emerald-50 border-emerald-200'
+                                        : hayVuelto
+                                            ? (medioPago === 'yape' ? 'bg-violet-50 border-violet-200' : 'bg-sky-50 border-sky-200')
+                                            : falta
+                                                ? 'bg-rose-50 border-rose-200'
+                                                : 'bg-white border-gray-200';
+
+                                    const textoClase = esExacto
+                                        ? 'text-emerald-700'
+                                        : hayVuelto
+                                            ? (medioPago === 'yape' ? 'text-violet-700' : 'text-sky-700')
+                                            : falta
+                                                ? 'text-rose-700'
+                                                : 'text-gray-400';
+
+                                    return (
+                                        <div className={cx('p-4 rounded-2xl border-2 transition-all duration-300 shadow-sm', cajaClase)}>
+                                            <div className="flex justify-between items-center px-1">
+                                                <span className={cx('text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-1.5', textoClase)}>
+                                                    {esExacto && <><CheckCircle2 size={14} /> Pago Exacto</>}
+                                                    {hayVuelto && (medioPago === 'yape'
+                                                        ? <><CheckCircle2 size={14} /> Verificado</>
+                                                        : <><Coins size={14} /> Vuelto</>)}
+                                                    {falta && <><AlertCircle size={14} /> Falta</>}
+                                                    {!esExacto && !hayVuelto && !falta && 'Pendiente'}
                                                 </span>
-                                            </div>
-                                            <div className="flex flex-col items-end">
-                                                <span className={`text-2xl font-black tracking-tighter font-mono ${
-                                                    Math.abs(vuelto) < 0.01 && parseFloat(montoRecibido) > 0 ? 'text-emerald-700' :
-                                                    vuelto > 0 ? 'text-emerald-700' :
-                                                    vuelto < 0 && parseFloat(montoRecibido) > 0 ? 'text-rose-700' :
-                                                    'text-gray-300'
-                                                }`}>
+                                                <span className={cx('text-2xl font-black tracking-tight tabular-nums', textoClase)}>
                                                     S/ {Math.abs(vuelto).toFixed(2)}
                                                 </span>
                                             </div>
                                         </div>
-                                    </div>
-                                )}
+                                    );
+                                })()}
                             </div>
                         </div>
 
                         {/* TOTAL Y BOTONES */}
                         <div className="mt-4 space-y-3 pt-3 border-t border-gray-200">
-                            <div className="flex justify-between items-center px-2">
-                                <span className="text-[11px] font-black text-emerald-900/40 uppercase tracking-widest leading-none">Total</span>
-                                <span className="text-3xl font-black text-emerald-950 tracking-tighter leading-none">S/ {montoTotal.toFixed(2)}</span>
+                            <div className="flex justify-between items-center px-1">
+                                <span className="text-[11px] font-black text-gray-500 uppercase tracking-widest leading-none">Total</span>
+                                <span className="text-3xl font-black text-emerald-950 tracking-tighter leading-none tabular-nums">S/ {montoTotal.toFixed(2)}</span>
                             </div>
 
                             <div className="flex flex-col gap-2">
@@ -715,7 +810,7 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                     form="cobro-form"
                                     type="submit"
                                     disabled={pagoEnDuda || loading || alquileresActivos.length > 0 || llavesDevueltas.length + visitaState.llaves.filter(l => l.estado === 'perdido').length !== visitaState.llaves.length || !isPaymentValid()}
-                                    className="w-full bg-emerald-700 hover:bg-emerald-600 disabled:bg-gray-200 disabled:text-gray-400 text-white font-black py-4 rounded-2xl shadow-xl shadow-emerald-700/10 transition-all flex items-center justify-center gap-2 active:scale-95 text-base"
+                                    className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 text-white font-black py-4 rounded-2xl shadow-lg shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 active:scale-95 text-base"
                                 >
                                     {loading ? <Loader2 className="animate-spin" /> : <> <CheckCircle2 size={18} /> <span>Finalizar</span> </>}
                                 </button>
@@ -724,7 +819,7 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                     type="button"
                                     onClick={() => procesarPago('parcial')}
                                     disabled={pagoEnDuda || loading || montoTotal === 0 || !isPaymentValid()}
-                                    className="w-full text-gray-400 hover:text-emerald-700 font-bold py-1 text-[9px] uppercase tracking-widest transition-all"
+                                    className="w-full text-sky-600 hover:text-sky-700 disabled:text-gray-300 font-bold py-1 text-[10px] uppercase tracking-widest transition-all"
                                 >
                                     Registrar pago parcial
                                 </button>
@@ -734,7 +829,7 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                         type="button"
                                         onClick={handleCondonarYFinalizar}
                                         disabled={pagoEnDuda || loading || alquileresActivos.length > 0 || llavesDevueltas.length + visitaState.llaves.filter(l => l.estado === 'perdido').length !== visitaState.llaves.length}
-                                        className="w-full text-amber-600 hover:text-amber-700 disabled:text-gray-300 font-black py-1 text-[9px] uppercase tracking-widest transition-all"
+                                        className="w-full text-amber-600 hover:text-amber-700 disabled:text-gray-300 font-black py-1 text-[10px] uppercase tracking-widest transition-all"
                                     >
                                         Condonar saldo y finalizar
                                     </button>
@@ -775,24 +870,28 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
 
 const SegmentedOption = ({ active, onClick, icon, label, color }: { active: boolean, onClick: () => void, icon: React.ReactNode, label: string, color: 'emerald' | 'sky' | 'violet' }) => {
     const colors = {
-        emerald: active ? 'bg-white text-emerald-600 shadow-md' : 'text-gray-400 hover:text-gray-600',
-        sky: active ? 'bg-white text-emerald-700 shadow-md' : 'text-gray-400 hover:text-gray-600',
-        violet: active ? 'bg-white text-violet-600 shadow-md' : 'text-gray-400 hover:text-gray-600',
+        emerald: active
+            ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
+            : 'text-emerald-700 hover:bg-white/80',
+        sky: active
+            ? 'bg-sky-600 text-white shadow-md shadow-sky-600/20'
+            : 'text-sky-700 hover:bg-white/80',
+        violet: active
+            ? 'bg-violet-600 text-white shadow-md shadow-violet-600/20'
+            : 'text-violet-700 hover:bg-white/80',
     };
 
     return (
         <button
             type="button"
+            aria-pressed={active}
             onClick={onClick}
-            className={`flex-1 flex flex-col items-center justify-center py-4 rounded-3xl transition-all duration-300 relative z-10 ${colors[color]}`}
+            className={`flex-1 flex flex-col items-center justify-center py-3 rounded-xl transition-all duration-200 relative active:scale-95 ${colors[color]}`}
         >
-            <div className={`mb-1 transition-transform duration-500 ${active ? 'scale-110' : 'scale-90 opacity-60'}`}>
+            <div className={`mb-1 transition-transform duration-300 ${active ? 'scale-110' : 'opacity-80'}`}>
                 {icon}
             </div>
-            <span className={`text-[9px] font-black uppercase tracking-widest transition-all ${active ? 'opacity-100' : 'opacity-60'}`}>{label}</span>
-            {active && (
-                <div className="absolute inset-0 bg-white rounded-2xl -z-10 shadow-[0_4px_12px_rgba(0,0,0,0.05)]"></div>
-            )}
+            <span className="text-[10px] font-black uppercase tracking-widest">{label}</span>
         </button>
     );
 };

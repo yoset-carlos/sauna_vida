@@ -76,8 +76,8 @@ const ClientesModulo = ({ onNuevoIngreso, focoBuscador }: ClientesModuloProps) =
                             onKeyDown={handleBuscadorKeyDown}
                             className="w-full h-11 bg-white border border-emerald-200 rounded-2xl pl-12 pr-20 text-emerald-900 text-sm font-bold focus:outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-200/20 transition-all placeholder:text-gray-400"
                         />
-                        {/* Con una sola coincidencia, Enter abre el cobro directamente. */}
-                        {searchTerm && (
+                        {/* Con una sola coincidencia en Cuentas Activas, Enter abre el cobro directamente. */}
+                        {searchTerm && activeTab === 'activas' && (
                             <kbd className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[9px] font-black uppercase bg-emerald-50 border border-emerald-200 rounded px-2 py-1 text-emerald-600">
                                 Enter
                             </kbd>
@@ -130,26 +130,28 @@ const ClientesModulo = ({ onNuevoIngreso, focoBuscador }: ClientesModuloProps) =
                         </div>
                     )}
 
-                    {/* Cuántas tarjetas por fila. Se recuerda entre sesiones. */}
-                    <div className="hidden md:flex items-center gap-1.5 bg-emerald-50/50 p-1.5 rounded-[2rem] border border-emerald-100 shrink-0">
-                        <Columns size={18} className="text-emerald-600 ml-2" />
-                        <span className="text-[10px] font-black text-emerald-700 uppercase tracking-widest mr-1">Columnas</span>
-                        {OPCIONES_COLUMNAS.map((opcion) => (
-                            <button
-                                key={opcion}
-                                onClick={() => setColumnas(opcion)}
-                                aria-label={`Ver en ${opcion} columnas`}
-                                aria-pressed={columnas === opcion}
-                                className={`w-9 h-9 flex items-center justify-center rounded-2xl text-sm font-black transition-all ${
-                                    columnas === opcion
-                                    ? 'bg-emerald-600 text-white shadow-md'
-                                    : 'text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100'
-                                }`}
-                            >
-                                {opcion}
-                            </button>
-                        ))}
-                    </div>
+                    {/* Cuántas tarjetas por fila (solo aplica a Cuentas Activas). Se recuerda entre sesiones. */}
+                    {activeTab === 'activas' && (
+                        <div className="hidden md:flex items-center gap-1.5 bg-emerald-50/50 p-1.5 rounded-[2rem] border border-emerald-100 shrink-0">
+                            <Columns size={18} className="text-emerald-600 ml-2" />
+                            <span className="text-[10px] font-black text-emerald-700 uppercase tracking-widest mr-1">Columnas</span>
+                            {OPCIONES_COLUMNAS.map((opcion) => (
+                                <button
+                                    key={opcion}
+                                    onClick={() => setColumnas(opcion)}
+                                    aria-label={`Ver en ${opcion} columnas`}
+                                    aria-pressed={columnas === opcion}
+                                    className={`w-9 h-9 flex items-center justify-center rounded-2xl text-sm font-black transition-all ${
+                                        columnas === opcion
+                                        ? 'bg-emerald-600 text-white shadow-md'
+                                        : 'text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100'
+                                    }`}
+                                >
+                                    {opcion}
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -157,7 +159,7 @@ const ClientesModulo = ({ onNuevoIngreso, focoBuscador }: ClientesModuloProps) =
                 y esos pixeles muertos eran los que forzaban el scroll con una sola fila. */}
             <div>
                 {activeTab === 'activas' && <VisitasActivas searchTerm={termino} columnas={columnas} cobroSignal={cobroSignal} />}
-                {activeTab === 'finalizadas' && can('clientes.ver_historial') && <VisitasFinalizadas searchTerm={termino} columnas={columnas} />}
+                {activeTab === 'finalizadas' && can('clientes.ver_historial') && <VisitasFinalizadas searchTerm={termino} />}
             </div>
         </div>
     );

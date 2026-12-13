@@ -64,15 +64,31 @@ class ServicioClienteController extends Controller
 
     /**
      * Listar historial de visitas finalizadas (personas que ya cancelaron su cuenta).
+     * Si se envía `buscar`, busca sobre todo el historial (nombre, DNI o N.° de llave).
      */
-    public function visitasFinalizadas()
+    public function visitasFinalizadas(Request $request)
     {
+        $buscar = trim((string) $request->query('buscar', ''));
+
+        $query = Visita::with(['cliente', 'consumos.producto:id,nombre,descripcion,precio,unidades_por_paquete,categoria,requiere_preparacion,es_alquiler,activo', 'consumos.servicio', 'llaves', 'pagos'])
+            ->withSum('consumos', 'subtotal')
+            ->withSum('pagos', 'monto_total')
+            ->where('estado', 'completado');
+
+        if ($buscar !== '') {
+            $like = '%' . addcslashes($buscar, '%_\\') . '%';
+            $query->where(function ($q) use ($like) {
+                $q->whereHas('cliente', function ($cq) use ($like) {
+                    $cq->where('nombre', 'like', $like)
+                        ->orWhere('dni', 'like', $like);
+                })->orWhereHas('llaves', function ($lq) use ($like) {
+                    $lq->where('numero', 'like', $like);
+                });
+            });
+        }
+
         return response()->json(
-            Visita::with(['cliente', 'consumos.producto:id,nombre,descripcion,precio,unidades_por_paquete,categoria,requiere_preparacion,es_alquiler,activo', 'consumos.servicio', 'llaves', 'pagos'])
-                ->withSum('consumos', 'subtotal')
-                ->withSum('pagos', 'monto_total')
-                ->where('estado', 'completado')
-                ->orderBy('fecha_salida', 'desc')
+            $query->orderBy('fecha_salida', 'desc')
                 ->take(50)
                 ->get()
         );

@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import api from '../../api/axios';
 import { usePermissions } from '../../hooks/usePermissions';
-import { X, User as UserIcon, Search, Loader2, CheckCircle2, AlertCircle, Zap, Plus, Minus, Gift } from 'lucide-react';
+import { X, UserPlus, User, Smile, Search, Loader2, CheckCircle2, AlertCircle, Droplets, Plus, Minus, Gift } from 'lucide-react';
+import { cx } from '../../ui';
 import ComandaTicket from './ComandaTicket';
 import IngresoLlaves, { Llave } from './ingreso/IngresoLlaves';
 import IngresoConsumos, { Item } from './ingreso/IngresoConsumos';
@@ -300,32 +301,53 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
     const adultos = parseInt(formData.cantidad_adultos?.toString() || '0') || 0;
     const ninos = parseInt(formData.cantidad_ninos?.toString() || '0') || 0;
 
-    const etiqueta = "text-[9px] font-black text-emerald-800/50 uppercase tracking-[0.2em] mb-1 block";
+    const etiqueta = "text-[9px] font-black text-gray-500 uppercase tracking-[0.2em] mb-1 block";
 
-    const contador = (campo: 'cantidad_adultos' | 'cantidad_ninos', texto: string, valor: number) => (
-        <div>
-            <span className={etiqueta}>{texto}</span>
-            <div className="flex items-center bg-white border border-emerald-100 rounded-xl h-12 px-1">
-                <button
-                    type="button"
-                    aria-label={`Quitar ${texto.toLowerCase()}`}
-                    onClick={() => ajustarPersonas(campo, -1)}
-                    className="w-9 h-9 flex items-center justify-center rounded-lg text-emerald-500 hover:bg-emerald-50 hover:text-emerald-700 transition-colors active:scale-90"
-                >
-                    <Minus size={15} />
-                </button>
-                <span className="w-8 text-center text-lg font-black text-emerald-950 tabular-nums">{valor}</span>
-                <button
-                    type="button"
-                    aria-label={`Agregar ${texto.toLowerCase()}`}
-                    onClick={() => ajustarPersonas(campo, 1)}
-                    className="w-9 h-9 flex items-center justify-center rounded-lg text-emerald-500 hover:bg-emerald-50 hover:text-emerald-700 transition-colors active:scale-90"
-                >
-                    <Plus size={15} />
-                </button>
+    const contador = (
+        campo: 'cantidad_adultos' | 'cantidad_ninos',
+        texto: string,
+        valor: number,
+        acento: 'adulto' | 'nino',
+    ) => {
+        const esNino = acento === 'nino';
+        return (
+            <div>
+                <span className={cx(etiqueta, 'flex items-center gap-1')}>
+                    {esNino
+                        ? <Smile size={11} className="text-sky-500" aria-hidden="true" />
+                        : <User size={11} className="text-emerald-600" aria-hidden="true" />}
+                    {texto}
+                </span>
+                <div className={cx(
+                    'flex items-center bg-white border rounded-xl h-12 px-1',
+                    esNino ? 'border-sky-200' : 'border-emerald-200',
+                )}>
+                    <button
+                        type="button"
+                        aria-label={`Quitar ${texto.toLowerCase()}`}
+                        onClick={() => ajustarPersonas(campo, -1)}
+                        className="w-9 h-9 flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 hover:text-rose-600 transition-colors active:scale-90"
+                    >
+                        <Minus size={15} />
+                    </button>
+                    <span className="w-8 text-center text-lg font-black text-emerald-950 tabular-nums">{valor}</span>
+                    <button
+                        type="button"
+                        aria-label={`Agregar ${texto.toLowerCase()}`}
+                        onClick={() => ajustarPersonas(campo, 1)}
+                        className={cx(
+                            'w-9 h-9 flex items-center justify-center rounded-lg transition-colors active:scale-90',
+                            esNino
+                                ? 'text-sky-600 hover:bg-sky-50 hover:text-sky-700'
+                                : 'text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700',
+                        )}
+                    >
+                        <Plus size={15} />
+                    </button>
+                </div>
             </div>
-        </div>
-    );
+        );
+    };
 
     return ReactDOM.createPortal(
         <div
@@ -339,22 +361,22 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
             >
                 {/* Cabecera y datos del cliente en una sola franja, para dejar el cuerpo
                     entero al tablero de llaves, que es lo que se usa en cada ingreso. */}
-                <header className="shrink-0 bg-emerald-50/60 border-b border-emerald-100">
+                <header className="shrink-0 bg-gray-50/80 border-b border-gray-200">
                     <div className="px-5 pt-4 pb-3 flex items-center justify-between">
                         <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 bg-emerald-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-emerald-600/25">
-                                <UserIcon size={18} />
+                            <div className="w-10 h-10 bg-emerald-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-emerald-600/20">
+                                <UserPlus size={18} />
                             </div>
                             <div>
                                 <h2 className="text-lg font-black text-emerald-950 tracking-tight leading-none">Nuevo ingreso</h2>
-                                <p className="text-emerald-600/60 font-black uppercase tracking-[0.2em] text-[9px] mt-1">Registro de acceso</p>
+                                <p className="text-gray-500 font-black uppercase tracking-[0.2em] text-[9px] mt-1">Registro de acceso</p>
                             </div>
                         </div>
                         <button
                             type="button"
                             onClick={onClose}
                             aria-label="Cerrar"
-                            className="w-9 h-9 flex items-center justify-center bg-white border border-emerald-100 hover:bg-rose-50 hover:border-rose-200 rounded-xl text-emerald-400 hover:text-rose-500 transition-colors"
+                            className="w-9 h-9 flex items-center justify-center bg-white border border-gray-200 hover:bg-rose-50 hover:border-rose-200 rounded-xl text-gray-400 hover:text-rose-500 transition-colors"
                         >
                             <X size={16} />
                         </button>
@@ -364,13 +386,13 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                         <div>
                             <span className={etiqueta}>DNI o llave</span>
                             <div className="relative group">
-                                <Search className={`absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors ${searchingDni ? 'text-emerald-600 animate-pulse' : 'text-emerald-300 group-focus-within:text-emerald-600'}`} size={15} />
+                                <Search className={`absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors ${searchingDni ? 'text-sky-600 animate-pulse' : 'text-gray-400 group-focus-within:text-sky-600'}`} size={15} />
                                 <input
                                     type="text"
                                     autoFocus
                                     maxLength={12}
                                     inputMode="numeric"
-                                    className="w-full h-12 bg-white border border-emerald-100 rounded-xl pl-10 pr-3 text-emerald-950 font-black tabular-nums placeholder-emerald-200 focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 transition-all text-sm"
+                                    className="w-full h-12 bg-white border border-gray-200 rounded-xl pl-10 pr-3 text-emerald-950 font-black tabular-nums placeholder:text-gray-300 focus:outline-none focus:border-sky-400 focus:ring-4 focus:ring-sky-500/10 transition-all text-sm"
                                     placeholder="Buscar"
                                     value={formData.dni}
                                     onChange={(e) => setFormData({ ...formData, dni: e.target.value })}
@@ -393,7 +415,7 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                                         setFormData(prev => ({ ...prev, dni: '', nombre: '' }));
                                         document.getElementById('client-name-input')?.focus();
                                     }}
-                                    className="text-[8px] font-black text-emerald-500 uppercase tracking-widest hover:text-emerald-700 transition-colors mb-1"
+                                    className="text-[8px] font-black text-sky-600 uppercase tracking-widest hover:text-sky-800 transition-colors mb-1"
                                 >
                                     Sin DNI
                                 </button>
@@ -401,7 +423,7 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                             <input
                                 id="client-name-input"
                                 type="text"
-                                className="w-full h-12 bg-white border border-emerald-100 rounded-xl px-3.5 text-emerald-950 font-black placeholder-emerald-200 focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 transition-all uppercase text-sm"
+                                className="w-full h-12 bg-white border border-gray-200 rounded-xl px-3.5 text-emerald-950 font-black placeholder:text-gray-300 focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 transition-all uppercase text-sm"
                                 placeholder="Nombre del cliente"
                                 value={formData.nombre}
                                 onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
@@ -409,8 +431,8 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                             />
                         </div>
 
-                        {contador('cantidad_adultos', 'Adultos', adultos)}
-                        {contador('cantidad_ninos', 'Niños', ninos)}
+                        {contador('cantidad_adultos', 'Adultos', adultos, 'adulto')}
+                        {contador('cantidad_ninos', 'Niños', ninos, 'nino')}
 
                         <div className="col-span-2 lg:col-span-1 flex gap-2">
                             {can('visitas.autorizar_cortesia') && (
@@ -418,10 +440,10 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                                     type="button"
                                     aria-pressed={formData.is_invitado}
                                     onClick={() => setFormData({ ...formData, is_invitado: !formData.is_invitado })}
-                                    className={`h-12 px-3 rounded-xl border-2 transition-all flex items-center gap-2 ${
+                                    className={`h-12 px-3 rounded-xl border-2 transition-all flex items-center gap-2 active:scale-95 ${
                                         formData.is_invitado
-                                            ? 'bg-emerald-600 border-emerald-700 text-white shadow-md shadow-emerald-600/25'
-                                            : 'bg-white border-emerald-100 text-emerald-600 hover:border-emerald-300'
+                                            ? 'bg-violet-600 border-violet-700 text-white shadow-md shadow-violet-600/25'
+                                            : 'bg-white border-violet-200 text-violet-700 hover:bg-violet-50 hover:border-violet-300'
                                     }`}
                                 >
                                     <Gift size={16} />
@@ -432,13 +454,13 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                                 type="button"
                                 aria-pressed={formData.is_solo_ducha}
                                 onClick={alternarSoloDucha}
-                                className={`h-12 px-3 rounded-xl border-2 transition-all flex items-center gap-2 ${
+                                className={`h-12 px-3 rounded-xl border-2 transition-all flex items-center gap-2 active:scale-95 ${
                                     formData.is_solo_ducha
-                                        ? 'bg-emerald-950 border-emerald-900 text-white shadow-md shadow-emerald-950/25'
-                                        : 'bg-white border-emerald-100 text-emerald-600 hover:border-emerald-300'
+                                        ? 'bg-sky-600 border-sky-700 text-white shadow-md shadow-sky-600/25'
+                                        : 'bg-white border-sky-200 text-sky-700 hover:bg-sky-50 hover:border-sky-300'
                                 }`}
                             >
-                                <Zap size={16} />
+                                <Droplets size={16} />
                                 <span className="text-[10px] font-black uppercase tracking-widest">Sólo ducha</span>
                             </button>
                         </div>
@@ -452,7 +474,7 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                                     placeholder="Motivo de la cortesía (ej. invitado de gerencia, compensación autorizada...)"
                                     value={formData.motivo_cortesia}
                                     onChange={(e) => setFormData({ ...formData, motivo_cortesia: e.target.value })}
-                                    className="w-full h-11 bg-emerald-50/70 border border-emerald-200 rounded-xl px-4 text-xs font-bold text-emerald-950 placeholder:text-emerald-600/60 focus:outline-none focus:border-emerald-500"
+                                    className="w-full h-11 bg-violet-50/70 border border-violet-200 rounded-xl px-4 text-xs font-bold text-emerald-950 placeholder:text-violet-500/70 focus:outline-none focus:border-violet-500"
                                 />
                             </div>
                         )}
@@ -482,7 +504,7 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                         />
                     </div>
 
-                    <aside className="w-full lg:w-[340px] shrink-0 lg:border-l border-emerald-100 bg-emerald-50/40 lg:overflow-y-auto custom-scrollbar p-4 space-y-4 min-h-0">
+                    <aside className="w-full lg:w-[340px] shrink-0 lg:border-l border-gray-200 bg-gray-50/70 lg:overflow-y-auto custom-scrollbar p-4 space-y-4 min-h-0">
                         <IngresoConsumos
                             items={allItems}
                             consumos={formData.consumos}
@@ -512,9 +534,9 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                     </aside>
                 </div>
 
-                <footer className="shrink-0 px-5 py-3.5 border-t border-emerald-100 bg-white flex items-center gap-4">
+                <footer className="shrink-0 px-5 py-3.5 border-t border-gray-200 bg-white flex items-center gap-4">
                     <div className="shrink-0">
-                        <p className="text-[8px] font-black text-emerald-800/40 uppercase tracking-[0.2em]">Total</p>
+                        <p className="text-[8px] font-black text-gray-500 uppercase tracking-[0.2em]">Total</p>
                         <p className="text-2xl font-black text-emerald-950 tracking-tight tabular-nums leading-none">S/ {total.toFixed(2)}</p>
                     </div>
                     <button

@@ -497,7 +497,7 @@ const DashboardPage = () => {
 
                         {/* ══ BANDA 1 — ANALÍTICA Y AVANCE DEL NEGOCIO ══ */}
                         <section className="flex flex-col gap-3 shrink-0">
-                            <TituloBanda titulo="Rendimiento y hora pico" nota="avance del día" />
+                            <TituloBanda titulo="Rendimiento y hora pico" nota="avance del día" tono="crear" />
                             <Suspense
                                 fallback={
                                     <div className="h-56 rounded-3xl border border-emerald-100 bg-white flex items-center justify-center text-xs font-bold text-emerald-600 animate-pulse">
@@ -528,12 +528,13 @@ const DashboardPage = () => {
                         <section className="flex flex-col gap-3 shrink-0">
                             <TituloBanda
                                 titulo="Ahora mismo"
-                                nota="pide acción"
+                                nota="pide acción en sala y barra"
+                                tono="stock"
                                 contador={duchasActivas.length + pendientesBarra}
                             />
 
                             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                                <div className={`lg:col-span-7 ${duchasActivas.length > 0 || pendientesBarra > 0 ? 'h-[320px]' : 'h-[200px]'} overflow-hidden relative rounded-[2rem] bg-white border border-emerald-200 shadow-sm hover:shadow-md transition-all`}>
+                                <div className={`group lg:col-span-7 ${duchasActivas.length > 0 || pendientesBarra > 0 ? 'h-[330px]' : 'h-[220px]'} overflow-hidden relative rounded-3xl bg-white border border-t-4 border-sky-200 border-t-sky-500 shadow-sm hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-xl hover:shadow-sky-900/10 transition-all duration-300`}>
                                     <PanelDuchas
                                         duchas={duchasActivas}
                                         onFinalizar={handleFinalizarDucha}
@@ -543,7 +544,7 @@ const DashboardPage = () => {
                                     />
                                 </div>
 
-                                <div className={`lg:col-span-5 ${duchasActivas.length > 0 || pendientesBarra > 0 ? 'h-[320px]' : 'h-[200px]'} overflow-hidden relative rounded-[2rem] bg-white border border-amber-200 shadow-sm hover:shadow-md transition-all`}>
+                                <div className={`group lg:col-span-5 ${duchasActivas.length > 0 || pendientesBarra > 0 ? 'h-[330px]' : 'h-[220px]'} overflow-hidden relative rounded-3xl bg-white border border-t-4 border-amber-200 border-t-amber-500 shadow-sm hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-xl hover:shadow-amber-900/10 transition-all duration-300`}>
                                     <PanelPedidosBarra
                                         pedidos={stats?.pedidos_pendientes ?? []}
                                         onEntregar={handleEntregar}
@@ -554,9 +555,9 @@ const DashboardPage = () => {
 
                         {/* ══ BANDA 3 — CÓMO VA EL DÍA ══ */}
                         <section className="flex flex-col gap-3 shrink-0">
-                            <TituloBanda titulo="Cómo va el día" nota="operación y stock" />
+                            <TituloBanda titulo="Cómo va el día" nota="servicios, barra, ropero y stock" tono="historial" />
 
-                            <div className="rounded-[2rem] overflow-hidden bg-white border border-emerald-200 shadow-sm grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-emerald-100">
+                            <div className={`grid grid-cols-1 md:grid-cols-2 ${can('reportes.ver_ventas') ? 'xl:grid-cols-4' : 'xl:grid-cols-3'} gap-5`}>
                                 <ColumnaServicios servicios={stats?.servicios_breakdown ?? []} />
 
                                 <Permitir permiso={"reportes.ver_ventas"}><ColumnaVentasBarra
@@ -568,7 +569,10 @@ const DashboardPage = () => {
 
                                 <ColumnaAlquileres alquileres={stats?.alquileres_resumen ?? []} />
 
-                                <ColumnaInventario alertas={stats?.alertas_stock_detalle ?? []} />
+                                <ColumnaInventario
+                                    alertas={stats?.alertas_stock_detalle ?? []}
+                                    onIrInventario={can('productos.ver') ? () => setActiveTab('inventario') : undefined}
+                                />
                             </div>
                         </section>
 
