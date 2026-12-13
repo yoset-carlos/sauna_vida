@@ -65,7 +65,6 @@ class ClienteIngresoController extends Controller
                     $url = env('FACTILIZA_URL').$identifier;
 
                     $response = \Illuminate\Support\Facades\Http::withToken($token)
-                        ->withoutVerifying()
                         ->get($url);
 
                     if ($response->successful()) {

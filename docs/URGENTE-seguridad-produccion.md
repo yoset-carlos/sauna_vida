@@ -1,3 +1,5 @@
+> **Procedimiento histórico, sustituido por S01:** no ejecutar los pasos de rotación de este documento. La rotación de APP_KEY requiere inventario de cifrado y recuperación comprobada; MySQL y Factiliza se rotan por etapas y con autorización. Consultar [seguridad S01](seguridad-s01.md) y [diagnóstico S01](diagnostico-s01-credenciales.md). No se ha comprobado el estado actual del servidor.
+
 # ⚠️ Acciones de seguridad en producción
 
 **Fecha:** 16 de agosto de 2026

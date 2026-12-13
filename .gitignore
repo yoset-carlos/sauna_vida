@@ -1,0 +1,24 @@
+# Configuración privada; las plantillas sí se pueden versionar.
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Credenciales y respaldos nuevos. No elimina archivos ya rastreados.
+*.pem
+*.key
+*.p12
+*.pfx
+auth.json
+*.sql
+*.sql.gz
+*.dump
+*.bak
+*.backup
+
+# Archivos generados y estado local.
+node_modules/
+dist/
+.runtime/
+.phpunit.result.cache
+*.log
