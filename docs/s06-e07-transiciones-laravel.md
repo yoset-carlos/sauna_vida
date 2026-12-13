@@ -86,3 +86,11 @@
 - `composer check-platform-reqs`: `19/19` requisitos en `success` (PHP `8.3.30`)
 - `php vendor/bin/phpunit --display-warnings --display-deprecations --display-phpunit-deprecations` (sobre `saunavida_ci` aislada): **198 pruebas, 1123 aserciones, 0 errores, 0 fallos, 0 warnings, 0 deprecaciones, 11 omitidas** (`23.87 s`, `56 MB`).
 - Controles S01–S05 (`probar-archivos-publicos.mjs`, `probar-almacenamiento.mjs`, `validate-session-storage.mjs`, `generar-permisos.php --check`) y `npm run lint --prefix frontend`: todos en verde (`0`).
+
+---
+
+## Fase F05 — Transición PHP 8.3.30 → PHP 8.5.13 sobre Laravel 12.77.0
+
+- Restricción en `backend/composer.json` actualizada a `"php": "^8.5"` y workflow `.github/workflows/seguridad-sesiones.yml` alineado a `php-version: '8.5'`.
+- Corregida la deprecación de PHP 8.5 `PDO::MYSQL_ATTR_SSL_CA` → `\Pdo\Mysql::ATTR_SSL_CA` en `backend/config/database.php`.
+- `composer check-platform-reqs` (`19/19` en `8.5.13`), `composer audit --locked` (`0` avisos) y PHPUnit `11.5.58` sobre `PHP 8.5.13`: **198 pruebas, 1123 aserciones, 0 errores, 0 fallos, 0 deprecaciones, 11 omitidas** (`19.54 s`, `24.00 MB`). Detalle completo en `docs/s06-e03-compatibilidad-php85.md` (**E03**).

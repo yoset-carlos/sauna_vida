@@ -35,7 +35,7 @@ jobs:
           persist-credentials: false
       - uses: shivammathur/setup-php@ec406be512d7077f68eed36e63f4d91bc006edc4
         with:
-          php-version: '8.3'
+          php-version: '8.5'
           extensions: pdo_mysql, mbstring
           coverage: none
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
