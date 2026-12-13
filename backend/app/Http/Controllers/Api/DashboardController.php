@@ -380,7 +380,7 @@ class DashboardController extends Controller
                         'visitaId' => $c->visita_id,
                         'clienteNombre' => $c->visita->cliente->nombre ?? 'Cliente',
                         'llave' => $c->visita->llaves->first()->numero ?? 'N/A',
-                        'startTime' => ($c->inicio_tiempo && $c->inicio_tiempo instanceof \Carbon\Carbon) ? $c->inicio_tiempo->timestamp * 1000 : null,
+                        'startTime' => ($c->inicio_tiempo instanceof \Carbon\CarbonInterface) ? $c->inicio_tiempo->timestamp * 1000 : null,
                         'duration' => ($c->servicio->duracion_minutos ?? 15) * 60
                     ];
                 }),

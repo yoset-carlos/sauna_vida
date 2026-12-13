@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Cliente;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\SaunaVidaTestCase;
 
 /**
@@ -82,7 +83,7 @@ class EndpointsRotosTest extends SaunaVidaTestCase
         $this->assertContains($cliente->id, $ids);
     }
 
-    /** @dataProvider filtrosDeClientes */
+    #[DataProvider('filtrosDeClientes')]
     public function test_los_filtros_de_clientes_responden(string $consulta): void
     {
         $this->comoAdmin()->getJson("/api/clientes?{$consulta}")

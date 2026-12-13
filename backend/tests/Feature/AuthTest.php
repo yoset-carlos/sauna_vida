@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Support\Facades\RateLimiter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\SaunaVidaTestCase;
 
 /**
@@ -149,13 +150,13 @@ class AuthTest extends SaunaVidaTestCase
 
     // ── Control de rol ───────────────────────────────────────────────────────
 
-    /** @dataProvider rutasSoloDeAdministrador */
+    #[DataProvider('rutasSoloDeAdministrador')]
     public function test_recepcion_no_alcanza_las_rutas_de_administrador(string $ruta): void
     {
         $this->comoRecepcion()->getJson($ruta)->assertStatus(403);
     }
 
-    /** @dataProvider rutasSoloDeAdministrador */
+    #[DataProvider('rutasSoloDeAdministrador')]
     public function test_administrador_si_alcanza_esas_rutas(string $ruta): void
     {
         $this->comoAdmin()->getJson($ruta)->assertOk();

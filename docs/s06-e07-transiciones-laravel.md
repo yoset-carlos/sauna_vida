@@ -49,3 +49,40 @@
   - `node scripts/validate-session-storage.mjs`: OK (`0`)
   - `php scripts/generar-permisos.php --check`: `Catálogo PHP y TypeScript coincidentes (95 códigos)` (`0`)
   - `npm run lint --prefix frontend`: OK (`0`)
+
+---
+
+## Fase F04 — Transición Laravel 11.57.2 → Laravel 12.77.0 y Carbon 3 (PHP 8.3.30)
+
+### 1. Versiones principales resultantes en `composer.lock`
+
+| Paquete | Antes (F03 / L11) | Después (F04 / L12) | Acción |
+|---|---|---|---|
+| `laravel/framework` | `v11.57.2` | `v12.77.0` | Actualización mayor a Laravel 12 con soporte de seguridad vigente. |
+| `laravel/sanctum` | `v4.4.0` | `v4.5.0` | Actualización menor compatible con Laravel 12. |
+| `nesbot/carbon` | `3.15.2` | `3.15.2` | Verificación integral de Carbon 3 y zona `America/Lima`. |
+| `nunomaduro/collision` | `v8.5.0` | `v8.9.6` | Actualización compatible con Laravel 12 y PHPUnit 11. |
+| `phpunit/phpunit` | `10.5.67` | `11.5.58` | Subida a PHPUnit 11 eliminando las anotaciones docblock deprecadas. |
+| `config.audit.ignore` | `35` IDs temporales de L11 | **Eliminado (`0` ignorados)** | `composer audit --locked` arroja **0 vulnerabilidades** en todo el árbol. |
+
+### 2. Revisiones de compatibilidad, Carbon 3 y soluciones aplicadas (`D01-CA05`, `D01-CA06`, `D05-CA01..03`)
+
+1. **Retiro completo de `config.audit.ignore`:**
+   - Al pasar a `laravel/framework v12.77.0`, se eliminó la excepción temporal de F03 en `backend/composer.json`. `composer audit --locked` reporta `No security vulnerability advisories found` (bajada de **98 avisos en F02 a 0 avisos reales y 0 ignorados en F04**).
+2. **Verificación de Carbon 3, zona horaria `America/Lima` y temporizadores (`D05-CA01..03`):**
+   - `backend/config/app.php` mantiene `'timezone' => 'America/Lima'`.
+   - `Illuminate\Support\Carbon::serializeUsing(...)` en `AppServiceProvider` probado bajo `error_reporting(E_ALL)`: serializa en formato `Y-m-d H:i:s` sin avisos ni deprecaciones, preservando el contrato JSON con React.
+   - `isoFormat('ddd')` en español y `timestamp * 1000` (entero en ms para temporizadores de ducha de 15 min) verificados sin desviación.
+   - En `backend/app/Http/Controllers/Api/DashboardController.php` (`duchas_activas`), se generalizó la comprobación `instanceof \Carbon\Carbon` a `instanceof \Carbon\CarbonInterface` para admitir indistintamente instancias mutables e inmutables de Carbon 3.
+   - Verificado que no existen llamadas `diffIn*` afectadas por el cambio de signo/flotantes de Carbon 3 ni usos de `HasUuids` afectados por el cambio a UUIDv7 de Laravel 12, y que `config/filesystems.php` conserva `'root' => storage_path('app')` explícito en el disco `local`.
+3. **Eliminación de deprecaciones en PHPUnit 11 (preparación para PHPUnit 12 en F06):**
+   - Migradas las 3 anotaciones docblock `@dataProvider` en `tests/Feature/AuthTest.php` y `tests/Feature/EndpointsRotosTest.php` al atributo nativo `#[DataProvider('...')]`, dejando `0` deprecaciones de PHPUnit.
+
+### 3. Evidencia de verificación al cierre de F04 (`D01-CA05`, `D01-CA06`, `D09-CA04`)
+
+- `php artisan --version`: `Laravel Framework 12.77.0`
+- `composer validate --strict`: `./composer.json is valid` (`0`)
+- `composer audit --locked`: `No security vulnerability advisories found.` (`0`)
+- `composer check-platform-reqs`: `19/19` requisitos en `success` (PHP `8.3.30`)
+- `php vendor/bin/phpunit --display-warnings --display-deprecations --display-phpunit-deprecations` (sobre `saunavida_ci` aislada): **198 pruebas, 1123 aserciones, 0 errores, 0 fallos, 0 warnings, 0 deprecaciones, 11 omitidas** (`23.87 s`, `56 MB`).
+- Controles S01–S05 (`probar-archivos-publicos.mjs`, `probar-almacenamiento.mjs`, `validate-session-storage.mjs`, `generar-permisos.php --check`) y `npm run lint --prefix frontend`: todos en verde (`0`).
