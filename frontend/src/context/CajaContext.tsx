@@ -1,3 +1,4 @@
+import { usePermissions } from '../hooks/usePermissions';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import api, { esCancelado, esFalloDeRed } from '../api/axios';
 import { useAuth } from './AuthContext';
@@ -14,7 +15,7 @@ interface Caja {
 }
 
 /** De dónde sale la cifra que se está mostrando. */
-export type OrigenDato = 'fresco' | 'desactualizado' | 'cacheado' | 'vacio';
+export type OrigenDato = 'fresco' | 'desactualizado' | 'cacheado' | 'vacio' | 'restringido';
 
 interface CajaContextType {
     caja: Caja | null;
@@ -62,6 +63,8 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
     const [visitasActivasCount, setVisitasActivasCount] = useState(0);
     const [cuentasActivasCount, setCuentasActivasCount] = useState(0);
     const [lastUpdate, setLastUpdate] = useState(Date.now());
+    const { can } = usePermissions();
+    const puedeBalance = can('caja.ver_balance');
     const { user } = useAuth(); // Escuchamos cambios en la autenticación
 
     // Para cortar el refresco anterior y descartar respuestas que llegan tarde.
@@ -114,7 +117,7 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
 
         const [rEstado, rBalance, rVisitas] = await Promise.allSettled([
             api.get('/caja/estado', { signal: control.signal }),
-            api.get('/caja/balance', { signal: control.signal }),
+            puedeBalance ? api.get('/caja/balance', { signal: control.signal }) : Promise.resolve({ data: { restringido: true } }),
             api.get('/visitas/activas', { signal: control.signal }),
         ]);
 
@@ -168,7 +171,7 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
         );
         // Estable a propósito: todo lo que consulta viene de refs, así que los oyentes
         // registrados una sola vez nunca trabajan con un closure viejo.
-    }, [user?.id]);
+    }, [user?.id, puedeBalance]);
 
     /**
      * Política del balance, que es el dato delicado.
@@ -183,6 +186,10 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
     function aplicarBalance(resultado: PromiseSettledResult<any>, cajaVigente: Caja | null) {
         if (resultado.status === 'fulfilled') {
             const datos = resultado.value.data;
+            if (datos?.restringido) {
+                setBalanceServidor(0); setBalanceActualizadoEn(null); setOrigenBalance('restringido');
+                return;
+            }
             if (typeof datos?.balance === 'number') {
                 setBalanceServidor(datos.balance);
                 setBalanceActualizadoEn(Date.now());

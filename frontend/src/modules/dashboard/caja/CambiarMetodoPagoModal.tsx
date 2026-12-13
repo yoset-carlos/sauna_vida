@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, CreditCard, Info } from 'lucide-react';
 import api from '../../../api/axios';
-import { Boton, Modal, cx } from '../../../ui';
+import { Boton, Campo, Modal, cx } from '../../../ui';
 import type { CobroACorregir } from './CorregirCobroModal';
 
 /**
@@ -32,6 +32,7 @@ const CambiarMetodoPagoModal = ({ cobro, onCerrar, onExito }: Props) => {
     const [yape, setYape] = useState('');
     const [guardando, setGuardando] = useState(false);
     const [error, setError] = useState('');
+    const [motivo, setMotivo] = useState('');
 
     const esMixto = medio === 'mixto';
     const sumaMixto = (Number(efectivo) || 0) + (Number(yape) || 0);
@@ -46,6 +47,7 @@ const CambiarMetodoPagoModal = ({ cobro, onCerrar, onExito }: Props) => {
         setError('');
         try {
             await api.put('/movimientos/cambio-metodo-pago', {
+                motivo,
                 origen_tipo: cobro.origen_tipo || 'manual',
                 origen_id: cobro.origen_id || cobro.id,
                 medio_pago: medio,
@@ -75,7 +77,7 @@ const CambiarMetodoPagoModal = ({ cobro, onCerrar, onExito }: Props) => {
                         tono="stock"
                         icono={<Check size={16} />}
                         cargando={guardando}
-                        disabled={medio === cobro.medio_pago && !esMixto}
+                        disabled={motivo.trim().length < 5 || (medio === cobro.medio_pago && !esMixto)}
                         onClick={guardar}
                     >
                         Guardar
@@ -91,6 +93,7 @@ const CambiarMetodoPagoModal = ({ cobro, onCerrar, onExito }: Props) => {
                     </p>
                 </div>
 
+                <Campo etiqueta="Motivo del cambio" value={motivo} onChange={e => setMotivo(e.target.value)} minLength={5} maxLength={500} placeholder="Explica la corrección del medio de pago" />
                 <div className="grid grid-cols-3 gap-2">
                     {['efectivo', 'yape', 'mixto'].map((m) => (
                         <button

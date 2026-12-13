@@ -1,3 +1,4 @@
+import type { PermissionCode, Rol } from '../types/permisos';
 import { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode } from 'react';
 import api, { inicializarCsrf, cambiarAmbitoSesion, bloquearSesion } from '../api/axios';
 import { Modal, Boton, Campo } from '../ui';
@@ -7,7 +8,8 @@ interface User {
     id: number;
     name: string;
     username: string;
-    rol: string;
+    rol: Rol;
+    permissions: PermissionCode[];
 }
 interface Sesion {
     vence_en: string;

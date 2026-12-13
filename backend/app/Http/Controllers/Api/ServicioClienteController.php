@@ -27,59 +27,9 @@ class ServicioClienteController extends Controller
      */
     public function finalizarVisita(Request $request, $id)
     {
-        $visita = Visita::findOrFail($id);
-
-        if ($visita->estado !== 'activo') {
-            return response()->json(['message' => 'La visita ya no está activa'], 400);
-        }
-
-        // Validar alquileres pendientes (Hito 1.6)
-        $pendientes = $visita->alquileres()->where('estado', 'en uso')->count();
-        if ($pendientes > 0) {
-            return response()->json([
-                'message' => 'No se puede finalizar la visita. Hay ' . $pendientes . ' artículos pendientes de devolución.'
-            ], 422);
-        }
-
-        // No se cerraba una cuenta con saldo pendiente: la visita desaparecía de las
-        // activas, las llaves se liberaban y el faltante no aparecía en ningún control
-        // (el arqueo cuadra porque ese dinero nunca entró).
-        //
-        // `forzar` deja salida para el caso real de una cortesía o una condonación, pero
-        // obliga a que sea un acto deliberado y no un descuido.
-        $saldo = $this->saldoPendiente($visita);
-
-        if ($saldo > 0.01 && ! $request->boolean('forzar')) {
-            return response()->json([
-                'message' => 'La cuenta tiene un saldo pendiente de S/ ' . number_format($saldo, 2)
-                    . '. Cóbralo antes de cerrar, o confirma que se condona.',
-                'saldo_pendiente' => round($saldo, 2),
-            ], 422);
-        }
-
-        return DB::transaction(function () use ($visita) {
-            // Actualizar estado de visita
-            $visita->update([
-                'estado' => 'completado',
-                'fecha_salida' => now(),
-            ]);
-
-            // Liberar las llaves, salvo las reportadas como perdidas: por esas ya se cobró
-            // una multa y físicamente no están. Devolverlas a 'disponible' hacía que
-            // recepción se las asignara al siguiente cliente y no las encontrara.
-            // La reposición se hace a mano desde Configuración → Llaves.
-            $llaveIds = $visita->llaves()->pluck('llave_id');
-            if ($llaveIds->isNotEmpty()) {
-                \App\Models\Llave::whereIn('id', $llaveIds)
-                    ->where('estado', '!=', 'perdido')
-                    ->update(['estado' => 'disponible']);
-            }
-
-            return response()->json([
-                'message' => 'Visita finalizada y llave liberada con éxito',
-                'visita' => $visita
-            ]);
-        });
+        $request->validate(['forzar' => 'sometimes|boolean', 'motivo' => 'sometimes|required|string|min:5|max:500']);
+        $visita = app(\App\Actions\Visitas\FinalizarVisita::class)->ejecutar($request->user(), (int) $id, $request->boolean('forzar'), $request->input('motivo'));
+        return response()->json(['message' => 'Visita finalizada.', 'visita' => $visita]);
     }
 
     /**
@@ -101,7 +51,7 @@ class ServicioClienteController extends Controller
     public function visitasActivas()
     {
         return response()->json(
-            Visita::with(['cliente', 'llaves', 'consumos.producto', 'consumos.servicio'])
+            Visita::with(['cliente', 'llaves', 'consumos.producto:id,nombre,descripcion,precio,unidades_por_paquete,categoria,requiere_preparacion,es_alquiler,activo', 'consumos.servicio'])
                 ->withSum('consumos', 'subtotal')
                 ->withSum('pagos', 'monto_total')
                 ->withCount(['consumos as consumos_pendientes_count' => function($q) {
@@ -118,7 +68,7 @@ class ServicioClienteController extends Controller
     public function visitasFinalizadas()
     {
         return response()->json(
-            Visita::with(['cliente', 'consumos.producto', 'consumos.servicio', 'llaves', 'pagos'])
+            Visita::with(['cliente', 'consumos.producto:id,nombre,descripcion,precio,unidades_por_paquete,categoria,requiere_preparacion,es_alquiler,activo', 'consumos.servicio', 'llaves', 'pagos'])
                 ->withSum('consumos', 'subtotal')
                 ->withSum('pagos', 'monto_total')
                 ->where('estado', 'completado')
@@ -335,84 +285,9 @@ class ServicioClienteController extends Controller
      */
     public function destroy($id)
     {
-        try {
-            $visita = Visita::with(['pagos', 'consumos', 'cliente'])->findOrFail($id);
-            
-            return DB::transaction(function () use ($visita) {
-                
-                // 1. Devolver el stock POR EL KARDEX.
-                //
-                // Antes hacía increment('stock_actual') directo, saltándose
-                // InventarioCostoService. Tres problemas encadenados: no quedaba fila en
-                // movimientos_inventario (el saldo y el kardex se separaban para siempre),
-                // devolvía unidades de consumos que nunca se descontaron, y devolvía
-                // unidades de productos de preparación que no llevan existencias. Cada
-                // cancelación inflaba el inventario.
-                //
-                // Sin salida registrada no hay nada que devolver: esas unidades no salieron.
-                foreach ($visita->consumos as $consumo) {
-                    if (! $consumo->producto_id) {
-                        continue;
-                    }
-
-                    $salida = $this->costoService->buscarSalida('consumo_visita', $consumo->id);
-
-                    if ($salida) {
-                        $this->costoService->revertirSalida(
-                            $salida,
-                            "Cancelación de la visita #{$visita->id}"
-                        );
-                    }
-                }
-
-                // 2. Liberar las llaves
-                $llaveIds = $visita->llaves()->pluck('llave_id');
-                if ($llaveIds->isNotEmpty()) {
-                    \App\Models\Llave::whereIn('id', $llaveIds)->update([
-                        'estado' => 'disponible'
-                    ]);
-                }
-
-                // 3. Eliminar todo físicamente en cascada
-                // Encontrar y eliminar los Movimientos de Caja asociados a los pagos de esta visita
-                // Los movimientos se localizan SOLO por `pago_id`.
-                //
-                // Había un fallback que buscaba por `descripcion LIKE '%nombre del
-                // cliente%'` + monto, sin filtrar por visita: con dos visitas del mismo
-                // cliente y el mismo importe borraba las dos, y con un nombre corto podía
-                // alcanzar a otros clientes. Los históricos sin `pago_id` se repararon con
-                // la migración enlazar_movimientos_de_pago_inicial.
-                $pagoIds = $visita->pagos()->pluck('id');
-
-                if ($pagoIds->isNotEmpty()) {
-                    \App\Models\MovimientoCaja::whereIn('pago_id', $pagoIds)->delete();
-                }
-
-                $cliente = $visita->cliente;
-
-                $visita->llaves()->detach();
-                $visita->alquileres()->delete();
-                $visita->consumos()->delete();
-                $visita->pagos()->delete();
-                $visita->delete();
-
-                // 4. Retirar la ficha del cliente si se queda sin nada.
-                //
-                // Un ingreso sin DNI crea SIEMPRE un cliente nuevo. Al cancelarlo, la
-                // visita se iba pero la ficha se quedaba: así se habían acumulado 215
-                // fichas sin ninguna visita, sin DNI y sin teléfono, que solo hacían
-                // ruido en las búsquedas.
-                $this->retirarClienteSiQuedoVacio($cliente);
-
-                return response()->json([
-                    'message' => 'Cuenta eliminada por completo y stock devuelto con éxito'
-                ]);
-            });
-        } catch (\Exception $e) {
-            return response()->json([
-                'message' => 'No se pudo eliminar: ' . $e->getMessage()
-            ], 500);
-        }
+        request()->validate(['motivo' => 'required|string|min:5|max:500']);
+        $visita = app(\App\Actions\Visitas\CancelarVisita::class)->ejecutar(request()->user(), (int) $id, request()->input('motivo'));
+        return response()->json(['message' => 'Ingreso cancelado sin borrar historial.', 'visita' => $visita]);
     }
 
     /**

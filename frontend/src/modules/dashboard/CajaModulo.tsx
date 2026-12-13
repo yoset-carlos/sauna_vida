@@ -1,3 +1,5 @@
+import { usePermissions } from '../../hooks/usePermissions';
+import { Permitir } from '../../components/Permitir';
 import React, { useState, useEffect } from 'react';
 import api from '../../api/axios';
 import {
@@ -90,6 +92,7 @@ interface ResumenCaja {
 }
 
 const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCierre: () => void, onNuevoIngreso: () => void, onNuevoGasto: () => void }) => {
+    const { can } = usePermissions();
     const { caja, balance, refrescarEstado } = useCaja();
     const [resumen, setResumen] = useState<ResumenCaja | null>(null);
     const [loading, setLoading] = useState(true);
@@ -110,6 +113,7 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
 
     const fetchResumen = async () => {
         try {
+            if (!can('caja.ver_resumen')) { setLoading(false); return; }
             const res = await api.get('/caja/resumen');
             setResumen(res.data);
             cacheData('caja_resumen', res.data);
@@ -234,20 +238,20 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                 </div>
 
                 <div className="flex items-center gap-3">
-                    <button
+                    <Permitir permiso={"caja.ver_historial"}><button
                         onClick={() => setShowHistorial(true)}
                         className="h-12 px-6 rounded-2xl bg-white hover:bg-emerald-50 border border-emerald-100 text-emerald-900 transition-all flex items-center gap-2 font-black uppercase text-[10px] tracking-widest shadow-sm"
                     >
                         <History size={18} />
                         Historial
-                    </button>
-                    <button
+                    </button></Permitir>
+                    <Permitir permiso={"caja.cerrar"}><button
                         onClick={onAbrirCierre}
                         className="h-12 px-8 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white shadow-md transition-all active:scale-95 flex items-center gap-2 font-black uppercase text-[10px] tracking-widest"
                     >
                         <Lock size={18} />
                         Cerrar Turno
-                    </button>
+                    </button></Permitir>
                 </div>
             </div>
 
@@ -273,9 +277,9 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                     <ArrowUpRight className="absolute -right-4 -top-4 w-24 h-24 text-emerald-500/5 group-hover:scale-110 transition-transform duration-700 pointer-events-none" />
                     <div className="flex items-center justify-between mb-1 relative z-10">
                         <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Ingresos Efectivo</p>
-                        <button onClick={onNuevoIngreso} className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center hover:bg-emerald-500 hover:text-white transition-all active:scale-95 shadow-sm relative z-20">
+                        <Permitir permiso={"caja.ingreso_manual"}><button onClick={onNuevoIngreso} className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center hover:bg-emerald-500 hover:text-white transition-all active:scale-95 shadow-sm relative z-20">
                             <Plus size={14} />
-                        </button>
+                        </button></Permitir>
                     </div>
                     <h4 className="text-4xl font-black text-emerald-600 tracking-tighter leading-none mb-2">
                         S/ {(resumen?.desglose?.efectivo ?? 0).toFixed(2)}
@@ -298,9 +302,9 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                     <ArrowDownLeft className="absolute -right-4 -top-4 w-24 h-24 text-rose-500/5 group-hover:scale-110 transition-transform duration-700 pointer-events-none" />
                     <div className="flex items-center justify-between mb-1 relative z-10">
                         <p className="text-[10px] font-black text-rose-500 uppercase tracking-widest">Egresos (Efectivo)</p>
-                        <button onClick={onNuevoGasto} className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-500 flex items-center justify-center hover:bg-rose-500 hover:text-white transition-all active:scale-95 shadow-sm relative z-20">
+                        <Permitir permiso={"caja.egreso_manual"}><button onClick={onNuevoGasto} className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-500 flex items-center justify-center hover:bg-rose-500 hover:text-white transition-all active:scale-95 shadow-sm relative z-20">
                             <Minus size={14} />
-                        </button>
+                        </button></Permitir>
                     </div>
                     <h4 className="text-4xl font-black text-rose-500 tracking-tighter leading-none mb-3">
                         - S/ {resumen?.egresos.toFixed(2)}
@@ -411,16 +415,16 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                                                     </span>
                                                 </div>
                                                 {mov.editable !== false ? (
-                                                    <button
+                                                    <Permitir permiso={"caja.editar_movimiento"}><button
                                                         onClick={() => setSelectedMovimiento({...mov, id: mov.real_id as number})}
                                                         className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 flex items-center justify-center transition-all border border-emerald-100 shadow-sm"
                                                         title="Editar movimiento"
                                                     >
                                                         <Edit2 size={16} />
-                                                    </button>
+                                                    </button></Permitir>
                                                 ) : (
                                                     <>
-                                                        <button
+                                                        <Permitir permiso={"cobros.corregir"}><button
                                                             onClick={() => setCobroACorregir({
                                                                 id: mov.real_id || 0,
                                                                 origen_tipo: mov.origen_tipo,
@@ -435,8 +439,8 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                                                             title="Corregir lo que se le cobró"
                                                         >
                                                             <Undo2 size={16} />
-                                                        </button>
-                                                        <button
+                                                        </button></Permitir>
+                                                        <Permitir permiso={"cobros.cambiar_metodo"}><button
                                                             onClick={() => setCobroCambioPago({
                                                                 id: mov.real_id || 0,
                                                                 origen_tipo: mov.origen_tipo,
@@ -451,7 +455,7 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                                                             title="Cambiar el medio de pago"
                                                         >
                                                             <CreditCard size={16} />
-                                                        </button>
+                                                        </button></Permitir>
                                                     </>
                                                 )}
                                             </div>
@@ -656,12 +660,12 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                                 Recuerde que todos los ingresos de efectivo deben registrarse para el arqueo final.
                             </p>
 
-                            <button
+                            <Permitir permiso={"caja.cerrar"}><button
                                 onClick={onAbrirCierre}
                                 className="w-full h-14 bg-white text-emerald-600 rounded-2xl font-black uppercase text-xs tracking-widest shadow-xl shadow-black/10 hover:shadow-black/20 transition-all active:scale-95 flex items-center justify-center gap-2"
                             >
                                 Iniciar Cierre de Caja
-                            </button>
+                            </button></Permitir>
                         </div>
                     </div>
                 </div>

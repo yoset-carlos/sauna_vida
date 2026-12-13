@@ -23,7 +23,10 @@ class InventarioController extends Controller
      */
     public function index()
     {
-        $productos = Producto::with('inventario')->get()->map(function ($p) {
+        $consulta = Producto::with('inventario');
+        if (request()->boolean('incluir_inactivos')) { $this->authorize('productos.reactivar'); } else { $consulta->where('activo', true); }
+        if (!request()->user()->can('inventario.ver_costos')) $consulta->select(\App\Http\Resources\ProductoResource::CAMPOS_PUBLICOS);
+        $productos = $consulta->get()->map(function ($p) {
             // esAlquiler() y no el flag a secas: los productos antiguos que solo llevan
             // `categoria = 'Alquiler'` ya cuentan como ropero al cargar un consumo, y la
             // tabla del catálogo tiene que decir lo mismo que el resto del sistema.
@@ -32,7 +35,7 @@ class InventarioController extends Controller
             return $p;
         });
 
-        $servicios = \App\Models\Servicio::all()->map(function ($s) {
+        $servicios = \App\Models\Servicio::when(!request()->boolean('incluir_inactivos'), fn ($q) => $q->where('activo', true))->get()->map(function ($s) {
             $s->tipo = 'servicio';
             // Mocking inventario structure for frontend compatibility
             $s->inventario = ['stock_actual' => 'N/A', 'stock_minimo' => 0];
@@ -40,7 +43,7 @@ class InventarioController extends Controller
             return $s;
         });
 
-        return response()->json($productos->concat($servicios));
+        return response()->json($productos->concat($servicios)->map(fn ($item) => (new \App\Http\Resources\ProductoResource($item))->resolve(request())));
     }
 
     /**
@@ -48,6 +51,7 @@ class InventarioController extends Controller
      */
     public function store(Request $request)
     {
+        app(\App\Authorization\CamposCatalogo::class)->crear($request->user(), $request->all());
         $request->validate([
             'tipo' => 'required|in:venta,alquiler,servicio',
             'nombre' => 'required|string|max:255',
@@ -77,7 +81,7 @@ class InventarioController extends Controller
                     'target_id' => $item->id,
                     'precio_anterior' => $item->precio,
                     'precio_nuevo' => $item->precio,
-                    'user_id' => auth()->id() ?? 1,
+                    'user_id' => auth('web')->id(),
                 ]);
 
                 return response()->json(['tipo' => 'servicio', 'data' => $item], 201);
@@ -121,7 +125,7 @@ class InventarioController extends Controller
                 'target_id' => $producto->id,
                 'precio_anterior' => $producto->precio,
                 'precio_nuevo' => $producto->precio,
-                'user_id' => auth()->id() ?? 1,
+                'user_id' => auth('web')->id(),
             ]);
 
             return response()->json(['tipo' => 'producto', 'data' => $producto->load('inventario')], 201);
@@ -130,6 +134,8 @@ class InventarioController extends Controller
 
     public function update(Request $request, $id)
     {
+        $recurso = $request->input('tipo') === 'servicio' ? \App\Models\Servicio::findOrFail($id) : Producto::with('inventario')->findOrFail($id);
+        app(\App\Authorization\CamposCatalogo::class)->actualizar($request->user(), $recurso, $request->all());
         $request->validate([
             'tipo' => 'required|in:venta,alquiler,servicio',
             'nombre' => 'required|string|max:255',
@@ -201,7 +207,7 @@ class InventarioController extends Controller
                     'target_id' => $id,
                     'precio_anterior' => $oldPrecio,
                     'precio_nuevo' => $request->precio,
-                    'user_id' => auth()->id() ?? 1, // Fallback a admin si no hay sesión
+                    'user_id' => auth('web')->id(), // Fallback a admin si no hay sesión
                 ]);
             }
 
@@ -264,19 +270,10 @@ class InventarioController extends Controller
             $query->where('tipo', $request->query('tipo'));
         }
 
-        $movimientos = $query->limit(300)->get()->map(fn ($m) => [
-            'id' => $m->id,
-            'fecha' => $m->created_at,
-            'producto' => $m->producto?->nombre ?? 'Eliminado',
-            'producto_id' => $m->producto_id,
-            'tipo' => $m->tipo,
-            'cantidad' => (int) $m->cantidad,
-            'costo_unitario' => $m->costo_unitario !== null ? (float) $m->costo_unitario : null,
-            'valorizado' => round($m->valorizado(), 2),
-            'stock_resultante' => (int) $m->stock_resultante,
-            'motivo' => $m->motivo,
-            'usuario' => $m->usuario?->name ?? $m->usuario?->username ?? '-',
-        ]);
+        if (!$request->user()->can('inventario.ver_kardex_valorizado')) {
+            $query->select(['id', 'created_at', 'producto_id', 'tipo', 'cantidad', 'stock_resultante', 'motivo', 'usuario_id']);
+        }
+        $movimientos = $query->limit(300)->get()->map(fn ($movimiento) => (new \App\Http\Resources\KardexResource($movimiento))->resolve($request));
 
         return response()->json($movimientos);
     }
@@ -294,6 +291,7 @@ class InventarioController extends Controller
      */
     public function updateStock(Request $request, $id)
     {
+        if ($request->boolean('es_merma')) $this->authorize('inventario.registrar_merma');
         $request->validate([
             'cantidad' => 'required|integer|min:1',
             'tipo' => 'required|in:increment,decrement,set',
@@ -352,73 +350,15 @@ class InventarioController extends Controller
      */
     public function destroy(Request $request, $id)
     {
-        $tipo = $request->query('tipo', 'producto');
-        \Illuminate\Support\Facades\Log::info("Iniciando eliminación de $tipo con ID: $id");
+        $request->validate(['motivo' => 'sometimes|required|string|min:5|max:500']);
+        app(\App\Actions\Inventario\ConservarCatalogo::class)->establecerActivo($request->user(), $request->query('tipo', 'producto'), (int) $id, false, $request->input('motivo', 'Desactivación de catálogo; historial conservado'));
+        return response()->json(['message' => 'Ítem desactivado. Todo su historial se conserva.']);
+    }
 
-        return DB::transaction(function () use ($id, $tipo) {
-            try {
-                if ($tipo === 'servicio') {
-                    $item = \App\Models\Servicio::findOrFail($id);
-                    \Illuminate\Support\Facades\Log::info('Servicio encontrado: '.$item->nombre);
-
-                    // 1. Limpiar referencias en consumos: poner servicio_id a null
-                    $consumosCount = \App\Models\ConsumoVisita::where('servicio_id', $id)->count();
-                    \App\Models\ConsumoVisita::where('servicio_id', $id)->update(['servicio_id' => null]);
-                    \Illuminate\Support\Facades\Log::info("Desvinculados $consumosCount consumos");
-
-                    // 2. Eliminar historial de precios
-                    \App\Models\HistorialPrecio::where('target_id', $id)
-                        ->where('target_type', 'servicio')
-                        ->delete();
-
-                    // 3. Eliminar el servicio
-                    $item->delete();
-                    \Illuminate\Support\Facades\Log::info('Servicio eliminado');
-                } else {
-                    $producto = Producto::findOrFail($id);
-                    \Illuminate\Support\Facades\Log::info('Producto encontrado: '.$producto->nombre);
-
-                    // 1. Limpiar referencias en consumos: poner producto_id a null
-                    $consumosCount = \App\Models\ConsumoVisita::where('producto_id', $id)->count();
-                    \App\Models\ConsumoVisita::where('producto_id', $id)->update(['producto_id' => null]);
-                    \Illuminate\Support\Facades\Log::info("Desvinculados $consumosCount consumos");
-
-                    // 2. Eliminar alquileres relacionados
-                    $alquileresCount = \App\Models\Alquiler::where('producto_id', $id)->count();
-                    \App\Models\Alquiler::where('producto_id', $id)->delete();
-                    \Illuminate\Support\Facades\Log::info("Eliminados $alquileresCount alquileres");
-
-                    // 3. Eliminar detalles de venta relacionados
-                    $ventasCount = \App\Models\VentaDetalle::where('producto_id', $id)->count();
-                    \App\Models\VentaDetalle::where('producto_id', $id)->delete();
-                    \Illuminate\Support\Facades\Log::info("Eliminados $ventasCount detalles de venta");
-
-                    // 4. Eliminar historial de precios
-                    \App\Models\HistorialPrecio::where('target_id', $id)
-                        ->where('target_type', 'producto')
-                        ->delete();
-
-                    // 5. Eliminar inventario
-                    Inventario::where('producto_id', $id)->delete();
-
-                    // 6. Eliminar el producto
-                    $producto->delete();
-                    \Illuminate\Support\Facades\Log::info('Producto eliminado');
-                }
-
-                return response()->json(['message' => ucfirst($tipo).' eliminado correctamente']);
-            } catch (\Exception $e) {
-                \Illuminate\Support\Facades\Log::error("Error eliminando $tipo ($id): ".$e->getMessage());
-
-                // Se relanza para que la transacción REVIERTA. Antes el catch hacía
-                // `return response()->json(..., 500)`, y un return desde el closure de
-                // DB::transaction hace COMMIT: si fallaba el último paso, quedaban
-                // confirmados los cinco anteriores (consumos desvinculados, alquileres y
-                // detalles de venta borrados, inventario borrado) y el producto sobrevivía
-                // sin nada.
-                throw $e;
-            }
-        });
+    public function reactivar(Request $request, int $id)
+    {
+        $item = app(\App\Actions\Inventario\ConservarCatalogo::class)->establecerActivo($request->user(), $request->query('tipo', 'producto'), $id, true, 'Reactivación explícita de catálogo');
+        return response()->json(['message' => 'Ítem reactivado.', 'data' => $item]);
     }
 
     /**
@@ -466,33 +406,15 @@ class InventarioController extends Controller
      */
     public function convertir(Request $request, $id)
     {
-        $request->validate([
-            'desde' => 'required|in:venta,alquiler,servicio',
-            'a' => 'required|in:venta,alquiler,servicio',
-            'nombre' => 'required|string|max:255',
-            'precio' => 'required|numeric|min:0',
-            'categoria' => 'nullable|string',
-            'requiere_preparacion' => 'nullable|boolean',
-            'stock_inicial' => 'nullable|integer|min:0',
-            'duracion_minutos' => 'nullable|integer|min:0',
+        $datos = $request->validate([
+            'desde' => 'required|in:venta,alquiler,servicio', 'a' => 'required|in:venta,alquiler,servicio',
+            'nombre' => 'required|string|max:255', 'precio' => 'required|numeric|min:0',
+            'descripcion' => 'nullable|string', 'categoria' => 'nullable|string',
+            'requiere_preparacion' => 'nullable|boolean', 'stock_inicial' => 'nullable|integer|min:0',
+            'duracion_minutos' => 'nullable|integer|min:0', 'motivo' => 'sometimes|required|string|min:5|max:500',
         ]);
-
-        $desdeServicio = $this->esServicio($request->desde);
-        $aServicio = $this->esServicio($request->a);
-
-        if ($desdeServicio === $aServicio) {
-            return response()->json([
-                'message' => 'Ese cambio de tipo no necesita conversión; use la edición normal.',
-            ], 422);
-        }
-
-        return DB::transaction(function () use ($request, $id, $desdeServicio) {
-            if ($desdeServicio) {
-                return $this->convertirServicioAProducto($request, $id);
-            }
-
-            return $this->convertirProductoAServicio($request, $id);
-        });
+        $item = app(\App\Actions\Inventario\ConservarCatalogo::class)->convertir($request->user(), (int) $id, $datos);
+        return response()->json(['message' => 'Conversión realizada sin alterar referencias históricas.', 'data' => $item]);
     }
 
     /**
@@ -504,93 +426,7 @@ class InventarioController extends Controller
         return $tipo === 'servicio';
     }
 
-    private function convertirProductoAServicio(Request $request, $id)
-    {
-        $producto = Producto::findOrFail($id);
 
-        $servicio = \App\Models\Servicio::create([
-            'nombre' => $request->nombre,
-            'descripcion' => $request->descripcion ?? $producto->descripcion,
-            'precio' => $request->precio,
-            'control_tiempo' => (int) $request->duracion_minutos > 0,
-            'duracion_minutos' => (int) $request->duracion_minutos,
-        ]);
-
-        // El histórico de consumo se conserva: solo cambia de columna.
-        \App\Models\ConsumoVisita::where('producto_id', $id)->update([
-            'producto_id' => null,
-            'servicio_id' => $servicio->id,
-        ]);
-
-        \App\Models\HistorialPrecio::where('target_type', 'producto')
-            ->where('target_id', $id)
-            ->update(['target_type' => 'servicio', 'target_id' => $servicio->id]);
-
-        // Un servicio no tiene stock ni se alquila, así que esto no sobrevive.
-        \App\Models\Alquiler::where('producto_id', $id)->delete();
-        \App\Models\VentaDetalle::where('producto_id', $id)->delete();
-        Inventario::where('producto_id', $id)->delete();
-
-        $producto->delete();
-
-        return response()->json([
-            'message' => 'Convertido a servicio correctamente',
-            'id' => $servicio->id,
-            'tipo' => 'servicio',
-        ]);
-    }
-
-    private function convertirServicioAProducto(Request $request, $id)
-    {
-        $servicio = \App\Models\Servicio::findOrFail($id);
-
-        $producto = Producto::create([
-            'nombre' => $request->nombre,
-            'descripcion' => $request->descripcion ?? $servicio->descripcion,
-            'precio' => $request->precio,
-            'categoria' => $request->categoria ?? 'General',
-            'es_alquiler' => $request->a === 'alquiler',
-            'requiere_preparacion' => $request->requiere_preparacion ?? false,
-        ]);
-
-        // El inventario arranca en cero y el stock entra por el kardex, igual que en
-        // store(): así el saldo del producto es siempre la suma de sus movimientos desde
-        // el primer día. Fijarlo aquí a mano dejaba un saldo que el kardex no explicaba.
-        Inventario::create([
-            'producto_id' => $producto->id,
-            'stock_actual' => 0,
-            'stock_minimo' => 5,
-        ]);
-
-        if ((int) $request->stock_inicial > 0) {
-            $this->costoService->registrarEntrada(
-                $producto,
-                (int) $request->stock_inicial,
-                null,
-                'inicial',
-                null,
-                null,
-                'Stock inicial por conversión de servicio a producto'
-            );
-        }
-
-        \App\Models\ConsumoVisita::where('servicio_id', $id)->update([
-            'servicio_id' => null,
-            'producto_id' => $producto->id,
-        ]);
-
-        \App\Models\HistorialPrecio::where('target_type', 'servicio')
-            ->where('target_id', $id)
-            ->update(['target_type' => 'producto', 'target_id' => $producto->id]);
-
-        $servicio->delete();
-
-        return response()->json([
-            'message' => 'Convertido a producto correctamente',
-            'id' => $producto->id,
-            'tipo' => $producto->esAlquiler() ? 'alquiler' : 'venta',
-        ]);
-    }
 
     /**
      * Estadísticas financieras del inventario.
@@ -613,6 +449,7 @@ class InventarioController extends Controller
      */
     public function getStats()
     {
+        if (!request()->user()->can('inventario.ver_costos')) return response()->json(app(\App\Actions\Inventario\ConsultarStockOperativo::class)->ejecutar());
         // Solo lo que lleva existencias: un café que se arma al momento no tiene unidades
         // que valorizar.
         $productos = Producto::with('inventario')

@@ -1,3 +1,4 @@
+import { usePermissions } from '../../hooks/usePermissions';
 import { sanearImpresion } from '../../utils/impresionSegura';
 import React, { useState, useEffect } from 'react';
 import api from '../../api/axios';
@@ -97,7 +98,8 @@ const ReportesModulo = () => {
 
     // Ganancias: solo el administrador, y el backend responde 403 al resto.
     const { user } = useAuth();
-    const esAdmin = (user as any)?.rol === 'Administrador' || (user as any)?.rol === 'Admin';
+    const { can } = usePermissions();
+    const esAdmin = can('reportes.ver_ganancias');
     const [verGanancias, setVerGanancias] = useState(false);
     const [rangoActivo, setRangoActivo] = useState<{ desde: string; hasta: string } | null>(null);
 

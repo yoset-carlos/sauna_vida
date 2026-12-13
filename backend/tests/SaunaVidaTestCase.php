@@ -45,6 +45,8 @@ abstract class SaunaVidaTestCase extends TestCase
     /** Conteos previos, para verificar que la limpieza fue completa. */
     private array $conteoInicial = [];
 
+    private int $nivelPrevioPrueba = 0;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -59,14 +61,19 @@ abstract class SaunaVidaTestCase extends TestCase
             ['name' => 'QA Recepcionista', 'password' => 'QaPrueba2026!', 'rol' => 'Recepcionista', 'deleted_at' => null]
         );
 
+        $this->nivelPrevioPrueba = DB::transactionLevel();
+        DB::beginTransaction();
         $this->conteoInicial = $this->conteos();
     }
 
     protected function tearDown(): void
     {
-        $this->limpiarDatosDePrueba();
-
-        parent::tearDown();
+        try {
+            $this->limpiarDatosDePrueba();
+        } finally {
+            while (DB::transactionLevel() > $this->nivelPrevioPrueba) DB::rollBack();
+            parent::tearDown();
+        }
     }
 
     /**
@@ -77,8 +84,8 @@ abstract class SaunaVidaTestCase extends TestCase
     protected function usarEscenarioSinCajaAbierta(): void
     {
         $tabla = DB::selectOne("SHOW TABLE STATUS WHERE Name = 'cajas'");
-        if (strtolower($tabla->Engine ?? '') !== 'innodb' || DB::transactionLevel() !== 0) {
-            throw new \RuntimeException('El escenario requiere InnoDB y una conexión sin transacción previa.');
+        if (strtolower($tabla->Engine ?? '') !== 'innodb') {
+            throw new \RuntimeException('El escenario requiere InnoDB.');
         }
         $antes = DB::table('cajas')->where('estado', 'abierta')->orderBy('id')->pluck('estado', 'id')->all();
         DB::beginTransaction();
@@ -253,6 +260,7 @@ abstract class SaunaVidaTestCase extends TestCase
                 ->pluck('visitas.id');
 
             if ($visitaIds->isNotEmpty()) {
+                DB::table('condonaciones_visita')->whereIn('visita_id', $visitaIds)->delete();
                 $pagoIds = DB::table('pagos')->whereIn('visita_id', $visitaIds)->pluck('id');
 
                 DB::table('movimientos_caja')->whereIn('pago_id', $pagoIds)->delete();

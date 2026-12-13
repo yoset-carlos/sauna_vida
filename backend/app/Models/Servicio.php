@@ -10,6 +10,7 @@ class Servicio extends Model
     use HasFactory;
 
     protected $fillable = [
+        'activo',
         'nombre',
         'descripcion',
         'precio',

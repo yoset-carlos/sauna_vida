@@ -9,6 +9,7 @@ use Throwable;
 
 class Handler extends ExceptionHandler
 {
+
     /**
      * Este proyecto es una API pura: no hay vistas Blade, routes/web.php no se usa y no
      * existe ninguna ruta llamada 'login'.
@@ -78,6 +79,7 @@ class Handler extends ExceptionHandler
         'current_password',
         'password',
         'password_confirmation',
+        'confirmacion_password',
     ];
 
     /**

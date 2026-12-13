@@ -1,3 +1,4 @@
+import { Permitir } from '../../../components/Permitir';
 import { Package, Plus, Minus, Edit2, Trash2, History, Clock } from 'lucide-react';
 import {
     estadoStock, llevaStock, costoDe, margenUnitario, margenPct,
@@ -51,9 +52,9 @@ const CatalogoTabla = ({
                         <tr className="border-b border-emerald-100 text-emerald-400 text-[10px] font-black uppercase tracking-widest whitespace-nowrap bg-emerald-50/30">
                             <th className="px-6 py-5">Ítem</th>
                             <th className="px-6 py-5">Tipo</th>
-                            <th className="px-6 py-5 text-right">Costo</th>
+                            <Permitir permiso={"inventario.ver_costos"}><th className="px-6 py-5 text-right">Costo</th></Permitir>
                             <th className="px-6 py-5 text-right">Precio</th>
-                            <th className="px-6 py-5 text-right">Ganancia del stock</th>
+                            <Permitir permiso={"inventario.ver_costos"}><th className="px-6 py-5 text-right">Ganancia del stock</th></Permitir>
                             <th className="px-6 py-5 text-center">Stock</th>
                             <th className="px-6 py-5 text-right">Acciones</th>
                         </tr>
@@ -96,14 +97,14 @@ const FilaItem = ({
                 <td colSpan={7} className="px-6 py-4">
                     <div className="flex flex-wrap items-center justify-between gap-4">
                         <p className="text-sm font-black text-rose-900">
-                            ¿Eliminar «{item.nombre}» de forma permanente?
+                            ¿Desactivar «{item.nombre}» conservando su historial?
                         </p>
                         <div className="flex gap-2">
                             <Boton tono="neutro" variante="suave" tamano="sm" onClick={() => onPedirBorrado(null)}>
                                 Cancelar
                             </Boton>
                             <Boton tono="eliminar" tamano="sm" onClick={() => onBorrar(item)}>
-                                Sí, eliminar
+                                Sí, desactivar
                             </Boton>
                         </div>
                     </div>
@@ -134,17 +135,17 @@ const FilaItem = ({
                 </Insignia>
             </td>
 
-            <td className="px-6 py-4 text-right whitespace-nowrap">
+            <Permitir permiso={"inventario.ver_costos"}><td className="px-6 py-4 text-right whitespace-nowrap">
                 <CeldaCosto item={item} />
-            </td>
+            </td></Permitir>
 
             <td className="px-6 py-4 text-right whitespace-nowrap">
                 <span className="text-base font-black text-emerald-950">S/ {Number(item.precio ?? 0).toFixed(2)}</span>
             </td>
 
-            <td className="px-6 py-4 text-right whitespace-nowrap">
+            <Permitir permiso={"inventario.ver_costos"}><td className="px-6 py-4 text-right whitespace-nowrap">
                 <CeldaGanancia item={item} />
-            </td>
+            </td></Permitir>
 
             <td className="px-6 py-4 text-center whitespace-nowrap">
                 <CeldaStock item={item} estado={estado} />
@@ -154,38 +155,38 @@ const FilaItem = ({
                 <div className="flex items-center justify-end gap-2">
                     {ajustable && (
                         <div className="flex items-center gap-1 mr-2">
-                            <BotonIcono
+                            <Permitir permiso={"inventario.ajustar_stock"}><BotonIcono
                                 tono="eliminar"
                                 titulo="Restar stock"
                                 icono={<Minus size={16} />}
                                 onClick={() => onAjustarStock(item, 'decrement')}
-                            />
-                            <BotonIcono
+                            /></Permitir>
+                            <Permitir permiso={"inventario.ajustar_stock"}><BotonIcono
                                 tono="crear"
                                 titulo="Sumar stock"
                                 icono={<Plus size={16} />}
                                 onClick={() => onAjustarStock(item, 'increment')}
-                            />
+                            /></Permitir>
                         </div>
                     )}
-                    <BotonIcono
+                    <Permitir permiso={tipo === 'servicio' ? 'servicios.editar' : 'productos.editar'}><BotonIcono
                         tono="editar"
                         titulo="Editar ítem"
                         icono={<Edit2 size={16} />}
                         onClick={() => onEditar(item)}
-                    />
-                    <BotonIcono
+                    /></Permitir>
+                    <Permitir permiso={"inventario.ver_kardex"}><BotonIcono
                         tono="historial"
                         titulo="Historial de precios"
                         icono={<History size={16} />}
                         onClick={() => onVerHistorial(item)}
-                    />
-                    <BotonIcono
+                    /></Permitir>
+                    <Permitir permiso={tipo === 'servicio' ? 'servicios.desactivar' : 'productos.desactivar'}><BotonIcono
                         tono="eliminar"
-                        titulo="Eliminar"
+                        titulo="Desactivar"
                         icono={<Trash2 size={16} />}
                         onClick={() => onPedirBorrado(item.id)}
-                    />
+                    /></Permitir>
                 </div>
             </td>
         </tr>

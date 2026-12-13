@@ -1,3 +1,5 @@
+import { usePermissions } from '../../hooks/usePermissions';
+import { Permitir } from '../../components/Permitir';
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useCaja } from '../../context/CajaContext';
@@ -59,6 +61,7 @@ const CargandoModulo = () => (
 
 const DashboardPage = () => {
     const { user, logout } = useAuth();
+    const { can } = usePermissions();
     const {
         abierta, loading: cajaLoading, balance, visitasActivasCount, cuentasActivasCount,
         refrescarEstado, caja, origenBalance, balanceActualizadoEn, efectivoPendienteSync,
@@ -83,7 +86,7 @@ const DashboardPage = () => {
 
     // Las bases antiguas guardaron 'Admin' donde el resto del sistema espera
     // 'Administrador'; se aceptan los dos para no dejar fuera a esos usuarios.
-    const esAdministrador = (user as any)?.rol === 'Administrador' || (user as any)?.rol === 'Admin';
+    const esAdministrador = can('usuarios.ver');
 
     // Salta a Clientes y pide el foco del buscador. Es un contador y no un booleano porque
     // hay que poder re-enfocar aunque el modulo ya este montado (F6 estando ya en Clientes).
@@ -123,8 +126,8 @@ const DashboardPage = () => {
     useEffect(() => {
         if (cajaLoading || pestanaInicialAplicada.current) return;
         pestanaInicialAplicada.current = true;
-        const rol = (user as any)?.rol;
-        if (abierta && rol !== 'Administrador' && rol !== 'Admin') setActiveTab('clientes');
+        const gestionaUsuarios = can('usuarios.ver');
+        if (abierta && !gestionaUsuarios) setActiveTab('clientes');
     }, [cajaLoading, abierta, user]);
 
     /**
@@ -291,7 +294,7 @@ const DashboardPage = () => {
             {/* Background — Verde Menta: color sólido claro, cero costo GPU */}
             <div className="absolute inset-0 bg-superficie-suave"></div>
 
-            {!abierta && activeTab === 'dashboard' && <AperturaCajaModal />}
+            {!abierta && activeTab === 'dashboard' && can('caja.abrir') && <AperturaCajaModal />}
 
             {/* ═══ TOP BAR — Warm Amber Glass Style ═══ */}
             {/* Navbar — Verde Menta Claro con Acento */}
@@ -317,8 +320,8 @@ const DashboardPage = () => {
                         <TabButton icon={<LayoutDashboard size={18} strokeWidth={2.5} />} label="Dashboard" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
                         <TabButton icon={<Users size={18} strokeWidth={2.5} />} label="Clientes" active={activeTab === 'clientes'} onClick={() => setActiveTab('clientes')} />
                         <TabButton icon={<Package size={18} strokeWidth={2.5} />} label="Inventario" active={activeTab === 'inventario'} onClick={() => setActiveTab('inventario')} />
-                        <TabButton icon={<LineChart size={18} strokeWidth={2.5} />} label="Reportes" active={activeTab === 'reportes'} onClick={() => setActiveTab('reportes')} />
-                        <TabButton icon={<Archive size={18} strokeWidth={2.5} />} label="Cajas" active={activeTab === 'cajas'} onClick={() => setActiveTab('cajas')} />
+                        <Permitir permiso={"caja.ver_resumen"}><TabButton icon={<LineChart size={18} strokeWidth={2.5} />} label="Reportes" active={activeTab === 'reportes'} onClick={() => setActiveTab('reportes')} /></Permitir>
+                        <Permitir permiso={"caja.ver_resumen"}><TabButton icon={<Archive size={18} strokeWidth={2.5} />} label="Cajas" active={activeTab === 'cajas'} onClick={() => setActiveTab('cajas')} /></Permitir>
                         {esAdministrador && (
                             <TabButton icon={<UserIcon size={18} strokeWidth={2.5} />} label="Usuarios" active={activeTab === 'usuarios'} onClick={() => setActiveTab('usuarios')} />
                         )}
@@ -349,7 +352,7 @@ const DashboardPage = () => {
                             </div>
                             <div className="flex flex-col justify-center min-w-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                                 <span className="font-black text-[12px] leading-tight capitalize truncate whitespace-nowrap text-emerald-900">{user?.name || 'Administrador'}</span>
-                                <span className="text-[9px] font-black uppercase tracking-widest whitespace-nowrap text-emerald-600">{(user as any)?.rol || 'Recepcionista'}</span>
+                                <span className="text-[9px] font-black uppercase tracking-widest whitespace-nowrap text-emerald-600">{user?.rol || 'Recepcionista'}</span>
                             </div>
                         </div>
                         <button
@@ -374,9 +377,9 @@ const DashboardPage = () => {
                         <QuickAction icon={<Key size={18} strokeWidth={2.5} />} label="Buscar Llave" hotkey="F1" onClick={() => setShowBuscadorLlave(true)} variant="sky" />
                         <QuickAction icon={<ShoppingCart size={18} strokeWidth={2.5} />} label="Venta Rápida" hotkey="F2" onClick={() => setShowVentaDirecta(true)} variant="purple" />
                         <QuickAction icon={<UserPlus size={18} strokeWidth={2.5} />} label="Nuevo Ingreso" hotkey="F3" onClick={() => setShowNuevoIngreso(true)} variant="sky" />
-                        <QuickAction icon={<Banknote size={18} strokeWidth={2.5} />} label="Gasto" hotkey="F4" onClick={() => setShowRegistrarGasto(true)} variant="amber" />
+                        <Permitir permiso={"caja.egreso_manual"}><QuickAction icon={<Banknote size={18} strokeWidth={2.5} />} label="Gasto" hotkey="F4" onClick={() => setShowRegistrarGasto(true)} variant="amber" /></Permitir>
                         <QuickAction icon={<Receipt size={18} strokeWidth={2.5} />} label="Cobrar" hotkey="F6" onClick={irACobrar} variant="emerald" />
-                        <QuickAction icon={<Lock size={18} strokeWidth={2.5} />} label="Cerrar Caja" onClick={() => setShowCierreCaja(true)} variant="rose" />
+                        <Permitir permiso={"caja.cerrar"}><QuickAction icon={<Lock size={18} strokeWidth={2.5} />} label="Cerrar Caja" onClick={() => setShowCierreCaja(true)} variant="rose" /></Permitir>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
@@ -469,12 +472,12 @@ const DashboardPage = () => {
 
                                 <ColumnaServicios servicios={stats?.servicios_breakdown ?? []} />
 
-                                <ColumnaVentasBarra
+                                <Permitir permiso={"reportes.ver_ventas"}><ColumnaVentasBarra
                                     top={stats?.ventas_productos_top ?? []}
                                     total={Number(stats?.ventas_productos_total || 0)}
                                     totalRegistros={stats?.ventas_productos_all?.length || 0}
                                     onVerDetalle={() => setShowVentasAll(true)}
-                                />
+                                /></Permitir>
 
                                 <ColumnaInventario alertas={stats?.alertas_stock_detalle ?? []} />
                             </div>
@@ -512,9 +515,9 @@ const DashboardPage = () => {
 
             {/* Modals */}
             {showNuevoIngreso && <NuevoIngresoModal onClose={() => setShowNuevoIngreso(false)} onSuccess={() => { setShowNuevoIngreso(false); refrescarEstado(); fetchStats(); }} />}
-            {showRegistrarGasto && <RegistrarGastoModal onClose={() => setShowRegistrarGasto(false)} onSuccess={() => { setShowRegistrarGasto(false); refrescarEstado(); fetchStats(); }} />}
-            {showRegistrarIngreso && <RegistrarIngresoModal onClose={() => setShowRegistrarIngreso(false)} onSuccess={() => { setShowRegistrarIngreso(false); refrescarEstado(); fetchStats(); }} />}
-            {showCierreCaja && <CierreCajaModal onClose={() => setShowCierreCaja(false)} onSuccess={() => { setShowCierreCaja(false); refrescarEstado(); }} />}
+            {showRegistrarGasto && <Permitir permiso={"caja.egreso_manual"}><RegistrarGastoModal onClose={() => setShowRegistrarGasto(false)} onSuccess={() => { setShowRegistrarGasto(false); refrescarEstado(); fetchStats(); }} /></Permitir>}
+            {showRegistrarIngreso && <Permitir permiso={"caja.ingreso_manual"}><RegistrarIngresoModal onClose={() => setShowRegistrarIngreso(false)} onSuccess={() => { setShowRegistrarIngreso(false); refrescarEstado(); fetchStats(); }} /></Permitir>}
+            {showCierreCaja && <Permitir permiso={"caja.cerrar"}><CierreCajaModal onClose={() => setShowCierreCaja(false)} onSuccess={() => { setShowCierreCaja(false); refrescarEstado(); }} /></Permitir>}
             {showVentaDirecta && <VentaDirectaModal onClose={() => setShowVentaDirecta(false)} onSuccess={() => { setShowVentaDirecta(false); refrescarEstado(); fetchStats(); }} />}
             {showNuevaDucha && <NuevaDuchaModal onClose={() => setShowNuevaDucha(false)} onSuccess={(nuevaDucha: any) => { setDuchasActivas(prev => [...prev, nuevaDucha]); setShowNuevaDucha(false); refrescarEstado(); fetchStats(); }} />}
             {activeAlert && <DuchaAlertModal ducha={activeAlert} onClose={() => setActiveAlert(null)} />}
@@ -584,8 +587,8 @@ const DashboardPage = () => {
                 <MobileTabButton icon={<LayoutDashboard size={18} />} label="Panel" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
                 <MobileTabButton icon={<Users size={18} />} label="Clientes" active={activeTab === 'clientes'} onClick={() => setActiveTab('clientes')} />
                 <MobileTabButton icon={<Package size={18} />} label="Stock" active={activeTab === 'inventario'} onClick={() => setActiveTab('inventario')} />
-                <MobileTabButton icon={<Archive size={18} />} label="Cajas" active={activeTab === 'cajas'} onClick={() => setActiveTab('cajas')} />
-                <MobileTabButton icon={<LineChart size={18} />} label="Reportes" active={activeTab === 'reportes'} onClick={() => setActiveTab('reportes')} />
+                <Permitir permiso={"caja.ver_resumen"}><MobileTabButton icon={<Archive size={18} />} label="Cajas" active={activeTab === 'cajas'} onClick={() => setActiveTab('cajas')} /></Permitir>
+                <Permitir permiso={"caja.ver_resumen"}><MobileTabButton icon={<LineChart size={18} />} label="Reportes" active={activeTab === 'reportes'} onClick={() => setActiveTab('reportes')} /></Permitir>
                 {esAdministrador && (
                     <MobileTabButton icon={<UserIcon size={18} />} label="Usuarios" active={activeTab === 'usuarios'} onClick={() => setActiveTab('usuarios')} />
                 )}

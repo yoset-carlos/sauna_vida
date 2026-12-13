@@ -35,7 +35,7 @@ class AuthController extends Controller
         $metadatos = $this->sesiones->iniciar($usuario, $request->password, $request->session()->getId());
         RateLimiter::clear($clave);
 
-        return response()->json(['user' => $usuario->fresh()->only(['id', 'name', 'username', 'rol']), 'sesion' => $metadatos]);
+        return response()->json(['user' => (new \App\Http\Resources\UsuarioResource($usuario->fresh()))->resolve($request), 'sesion' => $metadatos]);
     }
 
     public function renovar(Request $request)
@@ -55,7 +55,7 @@ class AuthController extends Controller
         $metadatos = $this->sesiones->renovar($usuario, $request->password, $anterior, $request->session()->getId());
         RateLimiter::clear($clave);
 
-        return response()->json(['user' => $usuario->fresh()->only(['id', 'name', 'username', 'rol']), 'sesion' => $metadatos]);
+        return response()->json(['user' => (new \App\Http\Resources\UsuarioResource($usuario->fresh()))->resolve($request), 'sesion' => $metadatos]);
     }
 
     public function logout(Request $request)
@@ -73,7 +73,7 @@ class AuthController extends Controller
 
     public function cerrarRemota(Request $request, int $id)
     {
-        abort_unless(in_array(strtolower(trim($request->user()->rol)), ['administrador', 'admin']), 403);
+        $this->authorize('sesiones.revocar');
         $this->sesiones->revocar($id, $request->user()->id, 'cierre administrativo');
 
         return response()->json(['message' => 'Sesión revocada.']);
@@ -81,7 +81,7 @@ class AuthController extends Controller
 
     public function conciliacion(Request $request)
     {
-        abort_unless(in_array(strtolower(trim($request->user()->rol)), ['administrador', 'admin']), 403);
+        $this->authorize('usuarios.ver');
         $request->validate(['visita_id' => 'required|integer|min:1']);
 
         return response()->json(['pagos' => \App\Models\Pago::where('visita_id', $request->integer('visita_id'))->get(['id', 'monto_total', 'medio_pago', 'created_at'])]);

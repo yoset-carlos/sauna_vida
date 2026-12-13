@@ -56,6 +56,9 @@ class CorreccionCajaTest extends SaunaVidaTestCase
         $totalAntes = (float) $pago->monto_total;
         $stockAntes = $this->stockDe($producto);
 
+        $permiso = DB::table('permissions')->where('code', 'cobros.corregir')->value('id');
+        $this->recepcionista->permisosAdicionales()->sync([$permiso => ['granted_by' => $this->admin->id, 'granted_at' => now()]]);
+        $this->recepcionista->unsetRelation('permisosAdicionales');
         $respuesta = $this->comoRecepcion()->postJson('/api/correcciones', [
             'origen_tipo' => 'pago',
             'origen_id' => $pago->id,

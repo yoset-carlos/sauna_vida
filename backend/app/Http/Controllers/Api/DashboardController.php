@@ -24,13 +24,18 @@ class DashboardController extends Controller
      */
     public function stats()
     {
+        $usuario = request()->user();
+        $puedeIngresos = $usuario->can('reportes.ver_ingresos');
+        $puedeEgresos = $usuario->can('reportes.ver_egresos');
+        $puedeVentas = $usuario->can('reportes.ver_ventas');
+        $puedeHistoricos = $usuario->can('reportes.ver_historicos');
         $caja = $this->cajaService->getCajaActiva();
         
         // 1. Balance actual (Efectivo en caja)
-        $balance = $caja ? $this->cajaService->calcularBalance($caja) : 0;
+        $balance = $usuario->can('caja.ver_balance') && $caja ? $this->cajaService->calcularBalance($caja) : 0;
 
         // 2. Servicios realizados hoy (Consumos de tipo servicio en visitas terminadas hoy)
-        $serviciosHoy = DB::table('consumos_visitas')
+        $serviciosHoy = DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
             ->whereNotNull('servicio_id')
             ->whereDate('created_at', now()->toDateString())
             ->count();
@@ -65,15 +70,15 @@ class DashboardController extends Controller
             });
 
         // Actividad Reciente (Visitas y Pagos)
-        $visitas_recientes = Visita::with('cliente:id,nombre')
+        $visitas_recientes = Visita::with('cliente:id,nombre')->when(!$puedeHistoricos, fn ($q) => $q->where('estado', 'activo'))
             ->orderBy('updated_at', 'desc')
             ->take(6)
             ->get(['id', 'cliente_id', 'estado', 'created_at', 'updated_at']);
             
-        $pagos_recientes = \App\Models\Pago::with('visita.cliente:id,nombre')
+        $pagos_recientes = $puedeIngresos ? (\App\Models\Pago::when(!$puedeHistoricos, fn ($q) => $q->where('caja_id', $caja?->id ?? -1))->with('visita.cliente:id,nombre')
             ->orderBy('created_at', 'desc')
             ->take(8)
-            ->get(['id', 'visita_id', 'monto_total', 'medio_pago', 'created_at']);
+            ->get(['id', 'visita_id', 'monto_total', 'medio_pago', 'created_at'])) : collect();
 
         $actividad = collect();
         
@@ -100,10 +105,10 @@ class DashboardController extends Controller
         }
 
         // 5. Egresos (Gastos)
-        $egresos_recientes = \App\Models\MovimientoCaja::where('tipo', 'egreso')
+        $egresos_recientes = $puedeEgresos ? (\App\Models\MovimientoCaja::when(!$puedeHistoricos, fn ($q) => $q->where('caja_id', $caja?->id ?? -1))->where('tipo', 'egreso')
             ->orderBy('created_at', 'desc')
             ->take(5)
-            ->get();
+            ->get()) : collect();
 
         foreach($egresos_recientes as $e) {
             $actividad->push([
@@ -117,10 +122,10 @@ class DashboardController extends Controller
         }
 
         // 6. Ventas Directas (POS)
-        $ventas_recientes = \App\Models\Venta::with('cliente:id,nombre')
+        $ventas_recientes = $puedeIngresos ? (\App\Models\Venta::when(!$puedeHistoricos, fn ($q) => $q->where('caja_id', $caja?->id ?? -1))->with('cliente:id,nombre')
             ->orderBy('created_at', 'desc')
             ->take(5)
-            ->get();
+            ->get()) : collect();
 
         foreach($ventas_recientes as $vt) {
             $actividad->push([
@@ -145,12 +150,12 @@ class DashboardController extends Controller
             // Sin filtrar por estado, el gráfico contaba pagos anulados y pendientes como
             // ingresos. Es la primera cifra que ve el dueño al abrir el sistema y no
             // coincidía con el arqueo ni con el acta de turno.
-            $ingresos_visitas = \App\Models\Pago::where('estado', 'completado')
-                ->whereDate('created_at', $date)->sum('monto_total');
-            $ingresos_ventas_directas = \App\Models\Venta::whereDate('created_at', $date)->sum('monto_total');
-            $gastos = \App\Models\MovimientoCaja::where('tipo', 'egreso')
+            $ingresos_visitas = $puedeIngresos ? (\App\Models\Pago::when(!$puedeHistoricos, fn ($q) => $q->where('caja_id', $caja?->id ?? -1))->where('estado', 'completado')
+                ->whereDate('created_at', $date)->sum('monto_total')) : 0;
+            $ingresos_ventas_directas = $puedeIngresos ? (\App\Models\Venta::when(!$puedeHistoricos, fn ($q) => $q->where('caja_id', $caja?->id ?? -1))->whereDate('created_at', $date)->sum('monto_total')) : 0;
+            $gastos = $puedeEgresos ? (\App\Models\MovimientoCaja::when(!$puedeHistoricos, fn ($q) => $q->where('caja_id', $caja?->id ?? -1))->where('tipo', 'egreso')
                 ->whereDate('created_at', $date)
-                ->sum('monto');
+                ->sum('monto')) : 0;
 
             $grafico_ingresos->push([
                 'name' => now()->subDays($i)->isoFormat('ddd'), // Mie, Jue, Vie...
@@ -163,18 +168,18 @@ class DashboardController extends Controller
         // 8. Datos para Gráfico de Categorías (Top productos/servicios hoy)
         $grafico_categorias = collect();
         
-        $cat_servicios = DB::table('consumos_visitas')
+        $cat_servicios = $puedeVentas ? (DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
             ->whereNotNull('servicio_id')
             ->whereDate('created_at', now()->toDateString())
-            ->sum('subtotal');
+            ->sum('subtotal')) : 0;
             
-        $cat_productos_visitas = DB::table('consumos_visitas')
+        $cat_productos_visitas = $puedeVentas ? (DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
             ->whereNotNull('producto_id')
             ->whereDate('created_at', now()->toDateString())
-            ->sum('subtotal');
+            ->sum('subtotal')) : 0;
             
-        $cat_ventas_directas = \App\Models\Venta::whereDate('created_at', now()->toDateString())
-            ->sum('monto_total');
+        $cat_ventas_directas = $puedeVentas ? (\App\Models\Venta::when(!$puedeHistoricos, fn ($q) => $q->where('caja_id', $caja?->id ?? -1))->whereDate('created_at', now()->toDateString())
+            ->sum('monto_total')) : 0;
 
         $grafico_categorias = [
             ['name' => 'Servicios', 'value' => (float)$cat_servicios],
@@ -182,7 +187,7 @@ class DashboardController extends Controller
         ];
 
         // 9. Desglose detallado para paneles inferiores
-        $servicios_breakdown = DB::table('consumos_visitas')
+        $servicios_breakdown = DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
             ->join('servicios', 'consumos_visitas.servicio_id', '=', 'servicios.id')
             ->whereNotNull('consumos_visitas.servicio_id')
             ->whereDate('consumos_visitas.created_at', now()->toDateString())
@@ -213,22 +218,22 @@ class DashboardController extends Controller
         });
 
 
-        $ventas_prod_visitas = DB::table('consumos_visitas')
+        $ventas_prod_visitas = $puedeVentas ? (DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
             ->join('productos', 'consumos_visitas.producto_id', '=', 'productos.id')
             ->join('visitas', 'consumos_visitas.visita_id', '=', 'visitas.id')
             ->join('clientes', 'visitas.cliente_id', '=', 'clientes.id')
             ->whereNotNull('consumos_visitas.producto_id')
             ->whereDate('consumos_visitas.created_at', now()->toDateString())
             ->select('productos.nombre', 'consumos_visitas.subtotal', 'clientes.nombre as cliente_nombre')
-            ->get();
+            ->get()) : collect();
 
-        $ventas_prod_directas = DB::table('venta_detalles')
+        $ventas_prod_directas = $puedeVentas ? (DB::table('venta_detalles')
             ->join('ventas', 'venta_detalles.venta_id', '=', 'ventas.id')
             ->join('productos', 'venta_detalles.producto_id', '=', 'productos.id')
             ->leftJoin('clientes', 'ventas.cliente_id', '=', 'clientes.id')
             ->whereDate('ventas.created_at', now()->toDateString())
             ->select('productos.nombre', 'venta_detalles.subtotal', DB::raw("COALESCE(clientes.nombre, 'Venta Directa') as cliente_nombre"))
-            ->get();
+            ->get()) : collect();
 
         $all_merged_ventas = $ventas_prod_visitas->concat($ventas_prod_directas)
             ->groupBy('nombre')
@@ -245,9 +250,9 @@ class DashboardController extends Controller
 
         $ventas_productos_total = $all_merged_ventas->sum('total');
 
-        $resumen_caja = $caja ? $this->cajaService->obtenerResumen($caja) : null;
+        $resumen_caja = $usuario->can('caja.ver_resumen') && $caja ? $this->cajaService->obtenerResumen($caja) : null;
 
-        return response()->json([
+        return response()->json((new \App\Http\Resources\DashboardResource([
             'balance' => $balance,
             'ingresos_caja_actual' => $resumen_caja ? (float)$resumen_caja['ingresos_ventas'] : 0,
             'egresos_caja_actual' => $resumen_caja ? (float)$resumen_caja['egresos'] : 0,
@@ -267,7 +272,7 @@ class DashboardController extends Controller
                 ->join('visitas', 'llave_visita.visita_id', '=', 'visitas.id')
                 ->where('visitas.estado', 'activo')
                 ->count(),
-            'pedidos_pendientes' => \App\Models\ConsumoVisita::with(['producto', 'servicio', 'visita.cliente', 'visita.llaves'])
+            'pedidos_pendientes' => \App\Models\ConsumoVisita::with(['producto:id,nombre,descripcion,precio,unidades_por_paquete,categoria,requiere_preparacion,es_alquiler,activo', 'servicio', 'visita.cliente', 'visita.llaves'])
                 ->where('estado', 'pendiente')
                 ->whereHas('visita', function($q) {
                     $q->where('estado', 'activo');
@@ -299,6 +304,6 @@ class DashboardController extends Controller
                         'duration' => ($c->servicio->duracion_minutos ?? 15) * 60
                     ];
                 }),
-        ]);
+        ]))->resolve(request()));
     }
 }

@@ -270,7 +270,7 @@ class IngresoYConsumoTest extends SaunaVidaTestCase
         $producto = $this->crearProductoDePrueba(stock: 10);
 
         // `forzar` porque la visita tiene la entrada sin cobrar y finalizar ya lo bloquea.
-        $this->comoAdmin()->postJson("/api/visitas/{$visita->id}/finalizar", ['forzar' => true])
+        $this->comoAdmin()->postJson("/api/visitas/{$visita->id}/finalizar", ['forzar' => true, 'motivo' => 'QA-TEST condonación autorizada'])
             ->assertOk();
 
         $this->comoAdmin()->postJson('/api/consumos', [
@@ -325,7 +325,7 @@ class IngresoYConsumoTest extends SaunaVidaTestCase
 
         $this->assertSame(16, $this->stockDe($producto));
 
-        $this->comoAdmin()->deleteJson("/api/consumos/{$consumoId}")->assertOk();
+        $this->comoAdmin()->deleteJson("/api/consumos/{$consumoId}", ['motivo' => 'QA-TEST corrección autorizada', 'reposicion_fisica' => true])->assertOk();
 
         $this->assertSame(20, $this->stockDe($producto));
 

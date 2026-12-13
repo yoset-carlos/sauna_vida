@@ -1,3 +1,4 @@
+import { usePermissions } from '../../../hooks/usePermissions';
 import { Users, TrendingUp, Wallet, Key } from 'lucide-react';
 import TarjetaIndicador from './TarjetaIndicador';
 import { hace, horaDe } from '../../../utils/tiempoRelativo';
@@ -56,11 +57,12 @@ const ResumenIndicadores = ({
     balanceActualizadoEn = null,
     efectivoPendienteSync = 0,
 }: Props) => {
+    const { can } = usePermissions();
     const comparativa = compararConAyer(ingresosHoy, ingresosAyer);
 
     // Sin cifra fiable se pinta un guion: un "S/ 0" se lee como caja vacía y es mentira.
     const balanceDudoso = origenBalance !== 'fresco';
-    const valorCaja = origenBalance === 'vacio' ? '—' : `S/ ${balance.toFixed(0)}`;
+    const valorCaja = origenBalance === 'restringido' ? 'Sin permiso' : origenBalance === 'vacio' ? '—' : `S/ ${balance.toFixed(0)}`;
     const subtextoCaja = efectivoPendienteSync > 0
         ? `Incluye S/ ${efectivoPendienteSync.toFixed(2)} sin sincronizar`
         : `Apertura: S/ ${montoApertura}`;
@@ -76,8 +78,8 @@ const ResumenIndicadores = ({
             />
             <TarjetaIndicador
                 etiqueta="Ingresos del día"
-                valor={`S/ ${ingresosHoy.toFixed(0)}`}
-                subtexto={comparativa.texto}
+                valor={can('caja.ver_resumen') ? `S/ ${ingresosHoy.toFixed(0)}` : 'Sin permiso'}
+                subtexto={can('caja.ver_resumen') ? (can('reportes.ver_historicos') ? comparativa.texto : 'Turno actual') : 'Consulta con el administrador'}
                 tonoSubtexto={comparativa.tono}
                 icono={<TrendingUp size={20} />}
                 tono="crear"
@@ -85,10 +87,10 @@ const ResumenIndicadores = ({
             <TarjetaIndicador
                 etiqueta="Caja actual"
                 valor={valorCaja}
-                subtexto={subtextoCaja}
+                subtexto={can('caja.ver_balance') ? subtextoCaja : 'Consulta con el administrador'}
                 icono={<Wallet size={20} />}
                 tono="historial"
-                desactualizado={balanceDudoso}
+                desactualizado={can('caja.ver_balance') && balanceDudoso}
                 avisoDesactualizado={`sin confirmar · ${hace(balanceActualizadoEn)}`}
                 tituloAviso={balanceActualizadoEn ? `Último dato del servidor: ${horaDe(balanceActualizadoEn)}` : 'Todavía sin respuesta del servidor'}
             />

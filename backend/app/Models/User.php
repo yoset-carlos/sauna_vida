@@ -11,6 +11,12 @@ use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
+    public function permisosAdicionales(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(PermisoAsignable::class, 'user_permissions', 'user_id', 'permission_id')
+            ->withPivot(['granted_by', 'granted_at']);
+    }
+
     /**
      * SoftDeletes: dar de baja a un trabajador no borra su fila, porque las cajas, ventas
      * e historial de precios apuntan a ella con claves foráneas RESTRICT. Así el nombre

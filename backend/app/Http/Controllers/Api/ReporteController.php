@@ -31,6 +31,7 @@ class ReporteController extends Controller
             return response()->json(['message' => 'No hay registros de caja'], 404);
         }
 
+        $this->authorize('ver', $caja);
         return $this->generateFullReport($caja);
     }
 
@@ -45,6 +46,7 @@ class ReporteController extends Controller
             return response()->json(['message' => 'Caja no encontrada'], 404);
         }
 
+        $this->authorize('ver', $caja);
         return $this->generateFullReport($caja);
     }
 
@@ -67,7 +69,7 @@ class ReporteController extends Controller
             ->get();
 
         // 3. Detalle de consumos realizados en esta sesión
-        $consumosRaw = DB::table('consumos_visitas')
+        $consumosRaw = DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
             ->join('visitas', 'consumos_visitas.visita_id', '=', 'visitas.id')
             ->leftJoin('productos', 'consumos_visitas.producto_id', '=', 'productos.id')
             ->leftJoin('servicios', 'consumos_visitas.servicio_id', '=', 'servicios.id')
@@ -286,7 +288,7 @@ class ReporteController extends Controller
             ->get();
 
         // 3. Detalle de consumos realizados
-        $consumosRaw = DB::table('consumos_visitas')
+        $consumosRaw = DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
             ->leftJoin('productos', 'consumos_visitas.producto_id', '=', 'productos.id')
             ->leftJoin('servicios', 'consumos_visitas.servicio_id', '=', 'servicios.id')
             ->whereBetween('consumos_visitas.created_at', [$desde, $hasta])
@@ -460,11 +462,17 @@ class ReporteController extends Controller
      */
     public function inventoryReport(Request $request)
     {
+        $usuario = $request->user();
+        $puedeCostos = $usuario->can('reportes.ver_ganancias');
+        $puedeHistoricos = $usuario->can('reportes.ver_historicos');
+        $cajaActual = app(\App\Services\CajaService::class)->getCajaActiva();
         $desde = $request->query('desde', now()->startOfWeek()->format('Y-m-d')) . ' 00:00:00';
         $hasta = $request->query('hasta', now()->endOfWeek()->format('Y-m-d')) . ' 23:59:59';
 
+        if (!$usuario->can('reportes.ver_ventas')) return response()->json(['rango' => ['desde' => $desde, 'hasta' => $hasta], 'stock_status' => app(\App\Actions\Inventario\ConsultarEstadoStock::class)->ejecutar()]);
+
         // 1. Productos más vendidos
-        $consumosTop = DB::table('consumos_visitas')
+        $consumosTop = DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')->when(!$puedeHistoricos, fn ($q) => $q->whereIn('consumos_visitas.visita_id', DB::table('visitas')->where('caja_id', $cajaActual?->id ?? -1)->select('id')))
             ->leftJoin('productos', 'consumos_visitas.producto_id', '=', 'productos.id')
             ->whereBetween('consumos_visitas.created_at', [$desde, $hasta])
             ->whereNotNull('consumos_visitas.producto_id')
@@ -472,21 +480,21 @@ class ReporteController extends Controller
                 'productos.nombre',
                 DB::raw('SUM(consumos_visitas.cantidad) as vendidos'),
                 DB::raw('SUM(consumos_visitas.subtotal) as ingresos'),
-                DB::raw('SUM(consumos_visitas.cantidad * COALESCE(consumos_visitas.costo_unitario, 0)) as costo'),
-                DB::raw('SUM(CASE WHEN consumos_visitas.costo_unitario IS NULL THEN 1 ELSE 0 END) as lineas_sin_costo'),
+                $puedeCostos ? DB::raw('SUM(consumos_visitas.cantidad * COALESCE(consumos_visitas.costo_unitario, 0)) as costo') : DB::raw('NULL as costo'),
+                $puedeCostos ? DB::raw('SUM(CASE WHEN consumos_visitas.costo_unitario IS NULL THEN 1 ELSE 0 END) as lineas_sin_costo') : DB::raw('NULL as lineas_sin_costo'),
                 DB::raw("'producto' as tipo")
             )
             ->groupBy('productos.id', 'productos.nombre');
 
-        $ventasTop = DB::table('venta_detalles')
+        $ventasTop = DB::table('venta_detalles')->when(!$puedeHistoricos, fn ($q) => $q->whereIn('venta_detalles.venta_id', DB::table('ventas')->where('caja_id', $cajaActual?->id ?? -1)->select('id')))
             ->leftJoin('productos', 'venta_detalles.producto_id', '=', 'productos.id')
             ->whereBetween('venta_detalles.created_at', [$desde, $hasta])
             ->select(
                 'productos.nombre',
                 DB::raw('SUM(venta_detalles.cantidad) as vendidos'),
                 DB::raw('SUM(venta_detalles.subtotal) as ingresos'),
-                DB::raw('SUM(venta_detalles.cantidad * COALESCE(venta_detalles.costo_unitario, 0)) as costo'),
-                DB::raw('SUM(CASE WHEN venta_detalles.costo_unitario IS NULL THEN 1 ELSE 0 END) as lineas_sin_costo'),
+                $puedeCostos ? DB::raw('SUM(venta_detalles.cantidad * COALESCE(venta_detalles.costo_unitario, 0)) as costo') : DB::raw('NULL as costo'),
+                $puedeCostos ? DB::raw('SUM(CASE WHEN venta_detalles.costo_unitario IS NULL THEN 1 ELSE 0 END) as lineas_sin_costo') : DB::raw('NULL as lineas_sin_costo'),
                 DB::raw("'producto' as tipo")
             )
             ->groupBy('productos.id', 'productos.nombre');
@@ -528,7 +536,7 @@ class ReporteController extends Controller
             ->select(
                 'movimientos_inventario.created_at',
                 'movimientos_inventario.cantidad',
-                'movimientos_inventario.costo_unitario',
+                $puedeCostos ? 'movimientos_inventario.costo_unitario' : DB::raw('NULL as costo_unitario'),
                 'movimientos_inventario.motivo',
                 'productos.nombre as producto',
                 'users.name as usuario'
@@ -549,35 +557,14 @@ class ReporteController extends Controller
             ->values()
             ->all();
 
-        // 3. Stock Actual vs Mínimo
-        $stockStatus = DB::table('productos')
-            ->join('inventario', 'productos.id', '=', 'inventario.producto_id')
-            ->where('productos.requiere_preparacion', false)
-            ->select(
-                'productos.nombre',
-                'inventario.stock_actual',
-                'inventario.stock_minimo'
-            )
-            ->get()
-            ->map(function($s) {
-                $status = 'OK';
-                if ($s->stock_actual <= 0) $status = 'AGOTADO';
-                elseif ($s->stock_actual <= $s->stock_minimo) $status = 'REPONER';
-                
-                return [
-                    'producto' => $s->nombre,
-                    'actual' => $s->stock_actual,
-                    'minimo' => $s->stock_minimo,
-                    'status' => $status
-                ];
-            });
+        $stockStatus = app(\App\Actions\Inventario\ConsultarEstadoStock::class)->ejecutar();
 
-        return response()->json([
+        return response()->json((new \App\Http\Resources\ReporteInventarioResource([
             'rango' => ['desde' => $desde, 'hasta' => $hasta],
             'top_sellers' => $topSellers,
             'bajas' => $bajas,
             'stock_status' => $stockStatus,
             'total_perdida' => collect($bajas)->sum('costo')
-        ]);
+        ]))->resolve($request));
     }
 }
