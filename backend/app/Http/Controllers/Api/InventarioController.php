@@ -517,13 +517,8 @@ class InventarioController extends Controller
             fn ($p) => (int) ($p->inventario?->stock_actual ?? 0) <= 0
         )->count();
 
-        // Costos y márgenes solo para quien puede verlos. El frontend ya los ocultaba, pero
-        // la ruta vive fuera del grupo `rol:Administrador` y cualquier token los leía.
-        $esAdmin = in_array(
-            strtolower((string) (auth()->user()->rol ?? '')),
-            ['administrador', 'admin'],
-            true
-        );
+        // Costos y márgenes solo para quien tiene el permiso inventario.ver_costos.
+        $esAdmin = request()->user()->can('inventario.ver_costos');
 
         $cifrasDeCosto = [
             // `valor_total` conserva el nombre y el significado ya documentados: lo que

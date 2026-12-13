@@ -1,7 +1,8 @@
 import { sanearImpresion } from '../../utils/impresionSegura';
 import React, { useState, useEffect } from 'react';
 import api from '../../api/axios';
-import { Printer, X, Loader2, TrendingUp, CheckSquare, Square, FileText } from 'lucide-react';
+import { Printer, Loader2, TrendingUp, TrendingDown, CheckSquare, Square, FileText, User, Clock, Wallet, Scale, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Boton, Insignia, Modal, Tabs, cx } from '../../ui';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { filasConteo, type DesgloseEfectivo } from '../../utils/denominaciones';
@@ -65,6 +66,8 @@ interface PrintSections {
     productos: boolean;
     metodos: boolean;
 }
+
+type Detalle = 'cobros' | 'gastos' | 'productos' | 'visitas';
 
 interface ActaCierreModalProps {
     cajaId: number;
@@ -504,65 +507,51 @@ interface PrintOptionsModalProps {
 }
 
 const PrintOptionsModal = ({ action, sections, onToggle, onConfirm, onCancel }: PrintOptionsModalProps) => (
-    <div className="fixed inset-0 z-[600] bg-emerald-950/40 flex items-center justify-center p-4 animate-fade-in">
-        <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-sm overflow-hidden">
-            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-                <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center border border-emerald-100">
-                        {action === 'print' ? <Printer size={16} className="text-emerald-600" /> : <FileText size={16} className="text-emerald-600" />}
-                    </div>
-                    <div>
-                        <p className="text-sm font-black text-gray-800">{action === 'print' ? 'Imprimir 80mm' : 'Exportar PDF 80mm'}</p>
-                        <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">Selecciona las secciones a incluir</p>
-                    </div>
-                </div>
-                <button onClick={onCancel} className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center transition-all">
-                    <X size={14} />
-                </button>
-            </div>
-            <div className="p-5 space-y-2">
-                {SECTION_LABELS.map(({ key, label }) => (
-                    <button
-                        key={key}
-                        onClick={() => onToggle(key)}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl border transition-all text-left ${
-                            sections[key]
-                                ? 'border-emerald-200 bg-emerald-50/50 text-emerald-700'
-                                : 'border-gray-100 bg-gray-50/50 text-gray-500'
-                        }`}
-                    >
-                        {sections[key] ? (
-                            <CheckSquare size={16} className="text-emerald-500 shrink-0" />
-                        ) : (
-                            <Square size={16} className="text-gray-300 shrink-0" />
-                        )}
-                        <span className="text-xs font-black uppercase tracking-wide">{label}</span>
-                    </button>
-                ))}
-            </div>
-            <div className="px-5 pb-5 flex gap-3">
-                <button
-                    onClick={onCancel}
-                    className="flex-1 py-3 rounded-xl border border-gray-200 text-gray-500 text-xs font-black uppercase tracking-wider hover:bg-gray-50 transition-all"
-                >
-                    Cancelar
-                </button>
-                <button
-                    onClick={onConfirm}
-                    className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider transition-all active:scale-95 shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2"
-                >
-                    {action === 'print' ? <Printer size={14} /> : <FileText size={14} />}
+    <Modal
+        nivel="modalAlto"
+        ancho="sm"
+        onCerrar={onCancel}
+        tono="crear"
+        titulo={action === 'print' ? 'Imprimir 80 mm' : 'Exportar PDF 80 mm'}
+        subtitulo="Elige qué secciones incluir"
+        icono={action === 'print' ? <Printer size={20} /> : <FileText size={20} />}
+        pie={
+            <>
+                <Boton tono="neutro" variante="suave" onClick={onCancel}>Cancelar</Boton>
+                <Boton tono="crear" icono={action === 'print' ? <Printer size={16} /> : <FileText size={16} />} onClick={onConfirm}>
                     {action === 'print' ? 'Imprimir' : 'Descargar'}
+                </Boton>
+            </>
+        }
+    >
+        <div className="space-y-2">
+            {SECTION_LABELS.map(({ key, label }) => (
+                <button
+                    key={key}
+                    type="button"
+                    onClick={() => onToggle(key)}
+                    aria-pressed={sections[key]}
+                    className={cx(
+                        'w-full flex items-center gap-3 px-4 py-3 rounded-xl border transition-all text-left active:scale-[0.98]',
+                        sections[key]
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                            : 'border-gray-200 bg-white text-gray-500 hover:border-emerald-200 hover:bg-emerald-50/40',
+                    )}
+                >
+                    {sections[key]
+                        ? <CheckSquare size={18} className="text-emerald-600 shrink-0" />
+                        : <Square size={18} className="text-gray-300 shrink-0" />}
+                    <span className="text-sm font-bold">{label}</span>
                 </button>
-            </div>
+            ))}
         </div>
-    </div>
+    </Modal>
 );
-
 // ─── Main Component ───────────────────────────────────────────────────────────
 const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
     const [data, setData] = useState<ActaData | null>(null);
     const [loading, setLoading] = useState(true);
+    const [detalle, setDetalle] = useState<Detalle>('cobros');
     const [printOptionsOpen, setPrintOptionsOpen] = useState(false);
     const [printAction, setPrintAction] = useState<'print' | 'pdf'>('print');
     const [printSections, setPrintSections] = useState<PrintSections>({
@@ -622,18 +611,66 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
 
     if (loading) {
         return (
-            <div className="fixed inset-0 z-[500] bg-emerald-950/40 flex items-center justify-center">
-                <div className="bg-white p-12 rounded-[2.5rem] flex flex-col items-center gap-4">
-                    <Loader2 className="w-12 h-12 animate-spin text-[#059669]" />
-                    <p className="font-black text-[10px] uppercase tracking-[0.3em] text-gray-400">Generando Acta...</p>
+            <Modal onCerrar={onClose} ancho="sm" tono="crear" titulo="Reporte de caja" icono={<FileText size={20} />}>
+                <div className="py-10 flex flex-col items-center gap-4">
+                    <Loader2 className="w-10 h-10 animate-spin text-emerald-500" />
+                    <p className="text-sm font-semibold text-gray-500 animate-pulse">Generando reporte…</p>
                 </div>
-            </div>
+            </Modal>
         );
     }
 
-    if (!data) return null;
+    if (!data) {
+        return (
+            <Modal onCerrar={onClose} ancho="sm" tono="eliminar" titulo="Reporte de caja" icono={<AlertTriangle size={20} />}
+                pie={<Boton tono="neutro" variante="suave" onClick={onClose}>Cerrar</Boton>}>
+                <p className="text-sm font-medium text-gray-600">No se pudo cargar el reporte de este turno. Inténtalo de nuevo.</p>
+            </Modal>
+        );
+    }
 
     const { caja_info, pagos_metodo, ventas_total, egresos_total, balance_actual } = data;
+    const n = (v: unknown) => parseFloat(String(v ?? '0')) || 0;
+    const money = (v: unknown) => `S/ ${n(v).toFixed(2)}`;
+    const hora = (iso: string | null) => iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--';
+    const fechaLarga = new Date(caja_info.fecha_apertura).toLocaleDateString('es-PE', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+    const abierta = caja_info.estado === 'abierta';
+    const minutos = caja_info.fecha_cierre
+        ? Math.max(0, Math.round((new Date(caja_info.fecha_cierre).getTime() - new Date(caja_info.fecha_apertura).getTime()) / 60000))
+        : null;
+    const duracion = minutos === null ? 'en curso' : minutos >= 60 ? `${Math.floor(minutos / 60)} h ${minutos % 60} min` : `${minutos} min`;
+
+    const tieneArqueo = caja_info.saldo_fisico !== null && caja_info.saldo_fisico !== undefined;
+    const dif = n(caja_info.diferencia);
+    const estadoDif = dif === 0
+        ? { texto: 'Caja cuadrada', clase: 'bg-emerald-50 border-emerald-200 text-emerald-700', icono: <CheckCircle2 size={20} /> }
+        : dif < 0
+            ? { texto: `Faltante de ${money(Math.abs(dif))}`, clase: 'bg-rose-50 border-rose-200 text-rose-700', icono: <AlertTriangle size={20} /> }
+            : { texto: `Sobrante de ${money(dif)}`, clase: 'bg-amber-50 border-amber-200 text-amber-700', icono: <AlertTriangle size={20} /> };
+
+    const totalCobrado = (data.pagos_dia ?? []).reduce((a, p) => a + p.monto, 0);
+    const totalEgresos = (data.egresos_detalle ?? []).reduce((a, e) => a + n(e.monto), 0);
+    const totalMetodos = pagos_metodo.reduce((a, p) => a + n(p.total), 0);
+    const filas = filasConteo(caja_info.desglose_efectivo);
+
+    const pestanas = [
+        { id: 'cobros' as Detalle, etiqueta: 'Cobros', conteo: data.pagos_dia?.length ?? 0, tono: 'crear' as const },
+        { id: 'gastos' as Detalle, etiqueta: 'Gastos', conteo: data.egresos_detalle?.length ?? 0, tono: 'eliminar' as const },
+        { id: 'productos' as Detalle, etiqueta: 'Productos', conteo: data.consumos_resumen?.length ?? 0, tono: 'editar' as const },
+        { id: 'visitas' as Detalle, etiqueta: 'Visitas', tono: 'stock' as const },
+    ];
+
+    const colorMetodo = (m: string) => {
+        const k = m.toLowerCase();
+        if (k === 'efectivo') return { barra: 'bg-emerald-500', texto: 'text-emerald-700', fondo: 'bg-emerald-50 border-emerald-200' };
+        if (k === 'yape') return { barra: 'bg-violet-500', texto: 'text-violet-700', fondo: 'bg-violet-50 border-violet-200' };
+        return { barra: 'bg-amber-500', texto: 'text-amber-700', fondo: 'bg-amber-50 border-amber-200' };
+    };
+
+    const vacio = (texto: string) => (
+        <div className="py-10 text-center text-sm font-medium text-gray-500">{texto}</div>
+    );
+    const thBase = 'px-4 py-3 text-xs font-bold uppercase tracking-wider text-gray-500';
 
     return (
         <>
@@ -647,314 +684,213 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
                 />
             )}
 
-            <div className="fixed inset-0 z-[400] bg-emerald-950/40 flex items-center justify-center p-4">
-                <div className="bg-white w-full max-w-4xl rounded-[2.5rem] shadow-2xl overflow-hidden animate-fade-in flex flex-col max-h-[90vh]">
-                    {/* Header Toolbar */}
-                    <div className="p-6 border-b border-gray-100 flex items-center justify-between">
-                        <button onClick={onClose} className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center text-gray-400 hover:bg-rose-50 hover:text-rose-500 transition-all">
-                            <X size={20} />
-                        </button>
-                        <div className="flex gap-3">
-                            <button
-                                onClick={() => openOptions('print')}
-                                className="flex items-center gap-2 bg-[#022c22] hover:bg-black text-white px-5 py-2.5 rounded-xl font-black uppercase text-[10px] tracking-widest transition-all active:scale-95 shadow-lg shadow-gray-200"
-                            >
-                                <Printer size={14} /> Imprimir
-                            </button>
-                            <button
-                                onClick={() => openOptions('pdf')}
-                                className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-black uppercase text-[10px] tracking-widest transition-all active:scale-95 shadow-lg shadow-emerald-500/20"
-                            >
-                                <TrendingUp size={14} /> PDF
-                            </button>
-                        </div>
+            <Modal
+                onCerrar={onClose}
+                ancho="lg"
+                tono="crear"
+                icono={<FileText size={20} />}
+                titulo={`Turno #${String(caja_info.id).padStart(5, '0')}`}
+                subtitulo={<span className="capitalize">{fechaLarga}</span>}
+                pie={
+                    <>
+                        <Boton tono="neutro" variante="suave" onClick={onClose}>Cerrar</Boton>
+                        <Boton tono="historial" variante="suave" icono={<FileText size={16} />} onClick={() => openOptions('pdf')}>PDF</Boton>
+                        <Boton tono="crear" icono={<Printer size={16} />} onClick={() => openOptions('print')}>Imprimir</Boton>
+                    </>
+                }
+            >
+                <div className="space-y-6">
+                    {/* Quién, cuándo y cuánto duró */}
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-semibold text-gray-600">
+                        {abierta ? <Insignia tono="crear" punto>Abierta</Insignia> : <Insignia tono="neutro">Cerrada</Insignia>}
+                        <span className="flex items-center gap-1.5"><User size={15} className="text-gray-400" /> {caja_info.admin_name}</span>
+                        <span className="flex items-center gap-1.5 tabular-nums">
+                            <Clock size={15} className="text-gray-400" />
+                            {hora(caja_info.fecha_apertura)} → {abierta ? 'en curso' : hora(caja_info.fecha_cierre)}
+                            <span className="text-gray-400">· {duracion}</span>
+                        </span>
                     </div>
 
-                    {/* Content Area */}
-                    <div className="flex-1 overflow-y-auto p-10 custom-scrollbar">
-                        <div className="max-w-3xl mx-auto space-y-10">
-                            {/* Title & Info */}
-                            <div className="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-gray-100 pb-8 gap-6">
-                                <div>
-                                    <h1 className="text-4xl font-black text-[#022c22] tracking-tighter">SAUNA VIDA</h1>
-                                    <p className="text-sm font-bold text-gray-400 uppercase tracking-widest mt-1">Sistema de Gestión</p>
+                    {/* Cuadre: lee de izquierda a derecha como una cuenta */}
+                    <section className="space-y-3">
+                        <h4 className="text-sm font-black text-emerald-950">Cuadre del turno</h4>
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 items-stretch">
+                            {[
+                                { et: 'Monto inicial', val: money(caja_info.monto_inicial), signo: '', fondo: 'from-sky-50', borde: 'hover:border-sky-300', texto: 'text-sky-800', chip: 'bg-sky-100 text-sky-700', ico: <Wallet size={18} /> },
+                                { et: 'Ventas', val: money(ventas_total), signo: '+', fondo: 'from-emerald-50', borde: 'hover:border-emerald-300', texto: 'text-emerald-800', chip: 'bg-emerald-100 text-emerald-700', ico: <TrendingUp size={18} /> },
+                                { et: 'Gastos', val: money(egresos_total), signo: '−', fondo: 'from-rose-50', borde: 'hover:border-rose-300', texto: 'text-rose-800', chip: 'bg-rose-100 text-rose-700', ico: <TrendingDown size={18} /> },
+                                { et: 'Saldo teórico', val: money(balance_actual), signo: '=', fondo: 'from-violet-50', borde: 'hover:border-violet-300', texto: 'text-violet-800', chip: 'bg-violet-100 text-violet-700', ico: <Scale size={18} /> },
+                            ].map((c, i) => (
+                                <div
+                                    key={c.et}
+                                    style={{ animationDelay: `${i * 60}ms`, animationFillMode: 'backwards' }}
+                                    className={cx(
+                                        'group animate-slide-up relative rounded-2xl border border-gray-100 bg-gradient-to-br to-white p-4 shadow-sm',
+                                        'transition-all duration-300 hover:-translate-y-1 hover:shadow-lg', c.fondo, c.borde,
+                                    )}
+                                >
+                                    <div className="flex items-center justify-between mb-2">
+                                        <div className={cx('w-9 h-9 rounded-xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6', c.chip)}>{c.ico}</div>
+                                        {c.signo && <span className="text-2xl font-black text-gray-300">{c.signo}</span>}
+                                    </div>
+                                    <p className="text-xs font-bold text-gray-500">{c.et}</p>
+                                    <p className={cx('text-xl font-black tabular-nums tracking-tight mt-0.5', c.texto)}>{c.val}</p>
                                 </div>
-                                <div className="text-right">
-                                    <p className="text-xs font-black text-gray-300 uppercase tracking-widest leading-none mb-1">Acta de Cierre</p>
-                                    <p className="text-5xl font-black text-[#022c22] tracking-tighter">#{String(caja_info.id).padStart(5, '0')}</p>
+                            ))}
+                        </div>
+                    </section>
+
+                    {/* Arqueo: el resultado importante, con color de semáforo */}
+                    {tieneArqueo && (
+                        <section className="space-y-3">
+                            <h4 className="text-sm font-black text-emerald-950">Arqueo de efectivo</h4>
+                            <div className={cx('rounded-2xl border p-4 flex items-center gap-4 animate-fade-in', estadoDif.clase)}>
+                                <div className="shrink-0">{estadoDif.icono}</div>
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-base font-black">{estadoDif.texto}</p>
+                                    <p className="text-sm font-medium opacity-80 tabular-nums">
+                                        Esperado {money(balance_actual)} · Contado {money(caja_info.saldo_fisico)}
+                                    </p>
                                 </div>
                             </div>
-
-                            {/* Datos de Operación */}
-                            <section className="space-y-4">
-                                <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#059669]">
-                                    <span className="w-1 h-5 bg-[#059669] rounded-full"></span>
-                                    Datos de Operación
-                                </h3>
-                                <div className="grid grid-cols-2 lg:grid-cols-4 gap-8 bg-gray-50/50 p-6 rounded-3xl border border-gray-100">
-                                    <div>
-                                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">FECHA:</p>
-                                        <p className="text-sm font-black text-[#022c22]">{new Date(caja_info.fecha_apertura).toLocaleDateString('es-PE')}</p>
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">APERTURA:</p>
-                                        <p className="text-sm font-black text-[#022c22]">{new Date(caja_info.fecha_apertura).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ({caja_info.admin_name})</p>
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">CIERRE:</p>
-                                        <p className="text-sm font-black text-[#022c22]">
-                                            {caja_info.fecha_cierre ? new Date(caja_info.fecha_cierre).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--'} ({caja_info.admin_name})
-                                        </p>
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">ESTADO:</p>
-                                        <span className={`px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${caja_info.estado === 'abierta' ? 'bg-[#059669]/10 text-[#059669]' : 'bg-sky-50 text-sky-600'}`}>
-                                            {caja_info.estado}
-                                        </span>
-                                    </div>
-                                </div>
-                            </section>
-
-                            {/* Resumen Financiero */}
-                            <section className="space-y-4">
-                                <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#059669]">
-                                    <span className="w-1 h-5 bg-[#059669] rounded-full"></span>
-                                    Resumen Financiero (Cuadre)
-                                </h3>
-                                <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden">
-                                    <table className="w-full text-left">
-                                        <thead>
-                                            <tr className="bg-gray-50/50 text-[9px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100">
-                                                <th className="px-6 py-4">Concepto</th>
-                                                <th className="px-6 py-4 text-center text-[#059669]">Ingresos (+)</th>
-                                                <th className="px-6 py-4 text-center text-rose-400">Egresos (-)</th>
-                                                <th className="px-6 py-4 text-right">Saldo</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-gray-100">
-                                            <tr>
-                                                <td className="px-6 py-4 text-base font-black text-[#022c22]">Saldo Inicial (Base)</td>
-                                                <td className="px-6 py-4 text-center text-base font-black text-[#022c22]">S/ {parseFloat(caja_info.monto_inicial as any).toFixed(2)}</td>
-                                                <td className="px-6 py-4 text-center text-gray-300">-</td>
-                                                <td className="px-6 py-4 text-right text-base font-black text-[#022c22]">S/ {parseFloat(caja_info.monto_inicial as any).toFixed(2)}</td>
-                                            </tr>
-                                            <tr>
-                                                <td className="px-6 py-4 text-base font-black text-[#022c22]">Ventas / Otros Ingresos</td>
-                                                <td className="px-6 py-4 text-center text-base font-black text-[#059669]">S/ {parseFloat(ventas_total as any).toFixed(2)}</td>
-                                                <td className="px-6 py-4 text-center text-gray-300">-</td>
-                                                <td className="px-6 py-4 text-right text-base font-black text-[#022c22]">S/ {parseFloat(ventas_total as any).toFixed(2)}</td>
-                                            </tr>
-                                            <tr>
-                                                <td className="px-6 py-4 text-base font-black text-[#022c22]">Egresos / Gastos</td>
-                                                <td className="px-6 py-4 text-center text-gray-300">-</td>
-                                                <td className="px-6 py-4 text-center text-base font-black text-rose-500">S/ {parseFloat(egresos_total as any).toFixed(2)}</td>
-                                                <td className="px-6 py-4 text-right text-base font-black text-rose-500">- S/ {parseFloat(egresos_total as any).toFixed(2)}</td>
-                                            </tr>
-                                            <tr className="bg-[#022c22] text-white">
-                                                <td className="px-6 py-5 text-sm font-black uppercase tracking-widest">Saldo Teórico (Sistema)</td>
-                                                <td colSpan={2}></td>
-                                                <td className="px-6 py-5 text-right text-xl font-black">S/ {parseFloat(balance_actual as any).toFixed(2)}</td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </section>
-
-                            {/*
-                              * Arqueo. Sigue el estilo local de este archivo (hex a mano)
-                              * a propósito: migrarlo a los tokens del sistema es un trabajo
-                              * aparte, y media tabla en cada estilo se vería peor.
-                              */}
-                            {caja_info.saldo_fisico !== null && caja_info.saldo_fisico !== undefined && (
-                                <section className="space-y-4">
-                                    <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-400">Arqueo de Efectivo</h3>
-                                    <div className="rounded-3xl border border-gray-100 overflow-hidden">
-                                        <table className="w-full text-left">
-                                            <tbody className="divide-y divide-gray-100">
-                                                <tr>
-                                                    <td className="px-6 py-4 text-base font-black text-[#022c22]">Efectivo Contado (Físico)</td>
-                                                    <td className="px-6 py-4 text-right text-base font-black text-[#022c22]">S/ {parseFloat(caja_info.saldo_fisico as any).toFixed(2)}</td>
-                                                </tr>
-                                                <tr>
-                                                    <td className="px-6 py-4 text-base font-black text-[#022c22]">Diferencia (Sobrante/Faltante)</td>
-                                                    <td className={`px-6 py-4 text-right text-base font-black ${(caja_info.diferencia || 0) < 0 ? 'text-rose-500' : 'text-[#059669]'}`}>
-                                                        S/ {parseFloat((caja_info.diferencia || 0) as any).toFixed(2)}
-                                                    </td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
-                                    </div>
-
-                                    {filasConteo(caja_info.desglose_efectivo).length > 0 && (
-                                        <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
-                                            {filasConteo(caja_info.desglose_efectivo).map(fila => (
-                                                <div key={fila.centimos} className="px-3 py-2 rounded-2xl border border-gray-100 text-center">
-                                                    <span className="block text-[9px] font-black uppercase tracking-widest text-gray-400">
-                                                        S/ {fila.etiqueta} × {fila.cantidad}
-                                                    </span>
-                                                    <span className="block text-sm font-black text-[#022c22]">{fila.subtotal.toFixed(2)}</span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </section>
-                            )}
-
-                            {/* Cobros */}
-                            {data.pagos_dia && data.pagos_dia.length > 0 && (
-                                <section className="space-y-4">
-                                    <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#059669]">
-                                        <span className="w-1 h-5 bg-[#059669] rounded-full"></span>
-                                        Registro de Boletas / Cobros ({data.pagos_dia.length} operaciones)
-                                    </h3>
-                                    <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden">
-                                        <table className="w-full text-left">
-                                            <thead>
-                                                <tr className="bg-gray-50/50 text-[9px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100">
-                                                    <th className="px-5 py-4">N°</th>
-                                                    <th className="px-5 py-4">Hora</th>
-                                                    <th className="px-5 py-4">Cliente / Concepto</th>
-                                                    <th className="px-5 py-4 text-center">Método</th>
-                                                    <th className="px-5 py-4 text-right">Monto</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-gray-100">
-                                                {data.pagos_dia.map((p, i) => (
-                                                    <tr key={i} className="hover:bg-gray-50/30 transition-colors">
-                                                        <td className="px-5 py-3.5 text-xs font-black text-gray-300">{String(i + 1).padStart(3, '0')}</td>
-                                                        <td className="px-5 py-3.5 text-xs font-bold text-gray-500 tabular-nums">{p.hora}</td>
-                                                        <td className="px-5 py-3.5 text-sm font-black text-[#022c22]">{p.cliente}</td>
-                                                        <td className="px-5 py-3.5 text-center">
-                                                            <span className={`text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg ${p.metodo === 'efectivo' ? 'bg-emerald-50 text-emerald-600' : p.metodo === 'yape' ? 'bg-violet-50 text-violet-600' : 'bg-amber-50 text-amber-600'}`}>{p.metodo}</span>
-                                                        </td>
-                                                        <td className="px-5 py-3.5 text-right text-sm font-black text-[#059669] tabular-nums">+S/ {p.monto.toFixed(2)}</td>
-                                                    </tr>
-                                                ))}
-                                                <tr className="bg-[#059669]/5">
-                                                    <td colSpan={4} className="px-5 py-4 text-sm font-black text-[#022c22] uppercase tracking-widest">Total Cobrado</td>
-                                                    <td className="px-5 py-4 text-right text-lg font-black text-[#059669] tabular-nums">S/ {data.pagos_dia.reduce((acc, p) => acc + p.monto, 0).toFixed(2)}</td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </section>
-                            )}
-
-                            {/* Egresos */}
-                            {data.egresos_detalle && data.egresos_detalle.length > 0 && (
-                                <section className="space-y-4">
-                                    <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-rose-500">
-                                        <span className="w-1 h-5 bg-rose-500 rounded-full"></span>
-                                        Detalle de Egresos / Gastos ({data.egresos_detalle.length} salidas)
-                                    </h3>
-                                    <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden">
-                                        <table className="w-full text-left">
-                                            <thead>
-                                                <tr className="bg-gray-50/50 text-[9px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100">
-                                                    <th className="px-5 py-4">N°</th>
-                                                    <th className="px-5 py-4">Hora</th>
-                                                    <th className="px-5 py-4">Descripción</th>
-                                                    <th className="px-5 py-4 text-right">Monto</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-gray-100">
-                                                {data.egresos_detalle.map((e, i) => (
-                                                    <tr key={i} className="hover:bg-gray-50/30 transition-colors">
-                                                        <td className="px-5 py-3.5 text-xs font-black text-gray-300">{String(i + 1).padStart(3, '0')}</td>
-                                                        <td className="px-5 py-3.5 text-xs font-bold text-gray-500 tabular-nums">{new Date(e.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
-                                                        <td className="px-5 py-3.5 text-sm font-bold text-[#022c22]">{e.descripcion}</td>
-                                                        <td className="px-5 py-3.5 text-right text-sm font-black text-rose-500 tabular-nums">-S/ {parseFloat(e.monto as any).toFixed(2)}</td>
-                                                    </tr>
-                                                ))}
-                                                <tr className="bg-rose-50/50">
-                                                    <td colSpan={3} className="px-5 py-4 text-sm font-black text-[#022c22] uppercase tracking-widest">Total Egresos</td>
-                                                    <td className="px-5 py-4 text-right text-lg font-black text-rose-500 tabular-nums">-S/ {data.egresos_detalle.reduce((acc, e) => acc + parseFloat(e.monto as any), 0).toFixed(2)}</td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </section>
-                            )}
-
-                            {/* Visitas */}
-                            {data.visitas_resumen && (
-                                <section className="space-y-4">
-                                    <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#059669]">
-                                        <span className="w-1 h-5 bg-[#059669] rounded-full"></span>
-                                        Resumen de Visitas
-                                    </h3>
-                                    <div className="grid grid-cols-3 gap-4">
-                                        <div className="flex flex-col items-center justify-center p-6 rounded-3xl bg-sky-50 border border-sky-100">
-                                            <p className="text-3xl font-black text-[#022c22] tracking-tighter">{data.visitas_resumen.total_visitas || 0}</p>
-                                            <p className="text-[10px] font-black text-sky-500 uppercase tracking-[0.2em] mt-1">Visitas Totales</p>
-                                        </div>
-                                        <div className="flex flex-col items-center justify-center p-6 rounded-3xl bg-emerald-50 border border-emerald-100">
-                                            <p className="text-3xl font-black text-[#022c22] tracking-tighter">{data.visitas_resumen.adultos || 0}</p>
-                                            <p className="text-[10px] font-black text-emerald-500 uppercase tracking-[0.2em] mt-1">Adultos</p>
-                                        </div>
-                                        <div className="flex flex-col items-center justify-center p-6 rounded-3xl bg-amber-50 border border-amber-100">
-                                            <p className="text-3xl font-black text-[#022c22] tracking-tighter">{data.visitas_resumen.ninos || 0}</p>
-                                            <p className="text-[10px] font-black text-amber-500 uppercase tracking-[0.2em] mt-1">Niños</p>
-                                        </div>
-                                    </div>
-                                </section>
-                            )}
-
-                            {/* Productos */}
-                            <section className="space-y-4">
-                                <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#059669]">
-                                    <span className="w-1 h-5 bg-[#059669] rounded-full"></span>
-                                    Resumen por Productos / Servicios
-                                </h3>
-                                <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden">
-                                    <table className="w-full text-left">
-                                        <thead>
-                                            <tr className="bg-gray-50/50 text-[9px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100">
-                                                <th className="px-6 py-4">Ítem</th>
-                                                <th className="px-6 py-4 text-center">Cant.</th>
-                                                <th className="px-6 py-4 text-right">Monto Total</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-gray-100">
-                                            {data.consumos_resumen?.map((c, i) => (
-                                                <tr key={i} className="hover:bg-gray-50/30 transition-colors">
-                                                    <td className="px-6 py-4 text-sm font-black text-[#022c22]">{c.item || 'Sin nombre'}</td>
-                                                    <td className="px-6 py-4 text-center text-xs font-bold text-gray-500">x{c.total_cantidad}</td>
-                                                    <td className="px-6 py-4 text-right text-sm font-black text-[#022c22]">S/ {parseFloat(c.total_monto).toFixed(2)}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </section>
-
-                            {/* Métodos de Pago */}
-                            <section className="space-y-4">
-                                <h3 className="flex items-center gap-3 text-xs font-black uppercase tracking-[0.2em] text-[#059669]">
-                                    <span className="w-1 h-5 bg-[#059669] rounded-full"></span>
-                                    Desglose por Método de Pago
-                                </h3>
-                                <div className="grid grid-cols-2 gap-4">
-                                    {pagos_metodo.map((p, i) => (
-                                        <div key={i} className="flex flex-col items-center justify-center p-6 rounded-3xl bg-[#059669]/5 border border-[#059669]/10">
-                                            <p className="text-[10px] font-black text-[#059669] uppercase tracking-[0.3em] mb-2">{p.medio_pago}</p>
-                                            <p className="text-3xl font-black text-[#022c22] tracking-tighter">S/ {parseFloat(p.total).toFixed(2)}</p>
+                            {filas.length > 0 && (
+                                <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
+                                    {filas.map((fila) => (
+                                        <div key={fila.centimos} className="px-3 py-2 rounded-xl border border-gray-100 bg-white text-center hover:border-emerald-300 hover:shadow-sm transition-all">
+                                            <span className="block text-xs font-semibold text-gray-500">S/ {fila.etiqueta} × {fila.cantidad}</span>
+                                            <span className="block text-sm font-black text-emerald-950 tabular-nums">{fila.subtotal.toFixed(2)}</span>
                                         </div>
                                     ))}
-                                    {pagos_metodo.length === 0 && (
-                                        <div className="col-span-2 p-10 text-center bg-gray-50 rounded-3xl text-gray-400 font-bold uppercase text-[10px] tracking-widest">
-                                            No se registraron movimientos
-                                        </div>
-                                    )}
                                 </div>
-                            </section>
-                        </div>
-                    </div>
+                            )}
+                            {caja_info.observaciones && (
+                                <p className="text-sm font-medium text-gray-600 italic bg-gray-50 border border-gray-100 rounded-xl px-4 py-3">«{caja_info.observaciones}»</p>
+                            )}
+                        </section>
+                    )}
 
-                    {/* Bottom Decorator */}
-                    <div className="h-2 bg-[#059669]"></div>
+                    {/* Método de pago: barra proporcional */}
+                    <section className="space-y-3">
+                        <h4 className="text-sm font-black text-emerald-950">Cómo se pagó</h4>
+                        {pagos_metodo.length === 0 ? vacio('No se registraron cobros') : (
+                            <div className="space-y-3">
+                                {pagos_metodo.map((p) => {
+                                    const c = colorMetodo(p.medio_pago);
+                                    const pct = totalMetodos > 0 ? (n(p.total) / totalMetodos) * 100 : 0;
+                                    return (
+                                        <div key={p.medio_pago} className={cx('rounded-2xl border p-4 transition-all hover:shadow-md', c.fondo)}>
+                                            <div className="flex items-center justify-between mb-2">
+                                                <span className={cx('text-sm font-black capitalize', c.texto)}>{p.medio_pago}</span>
+                                                <span className={cx('text-lg font-black tabular-nums', c.texto)}>{money(p.total)}</span>
+                                            </div>
+                                            <div className="h-2 rounded-full bg-white/80 overflow-hidden">
+                                                <div className={cx('h-full rounded-full transition-all duration-700', c.barra)} style={{ width: `${pct}%` }} />
+                                            </div>
+                                            <p className="text-xs font-semibold text-gray-500 mt-1.5">{pct.toFixed(0)}% del total cobrado</p>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </section>
+
+                    {/* Detalle en pestañas: se ve una cosa a la vez en vez de un scroll interminable */}
+                    <section className="space-y-3">
+                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                            <h4 className="text-sm font-black text-emerald-950">Detalle</h4>
+                            <Tabs pestanas={pestanas} activa={detalle} onCambiar={setDetalle} />
+                        </div>
+
+                        <div key={detalle} className="rounded-2xl border border-gray-100 overflow-hidden animate-fade-in">
+                            {detalle === 'cobros' && (
+                                !data.pagos_dia?.length ? vacio('Sin cobros en este turno') : (
+                                    <table className="w-full text-left">
+                                        <thead><tr className="bg-gray-50 border-b border-gray-100">
+                                            <th className={thBase}>Hora</th><th className={thBase}>Cliente</th>
+                                            <th className={cx(thBase, 'text-center')}>Medio</th><th className={cx(thBase, 'text-right')}>Monto</th>
+                                        </tr></thead>
+                                        <tbody className="divide-y divide-gray-100">
+                                            {data.pagos_dia.map((p, i) => (
+                                                <tr key={i} className="hover:bg-emerald-50/40 transition-colors">
+                                                    <td className="px-4 py-3 text-sm font-semibold text-gray-500 tabular-nums">{p.hora}</td>
+                                                    <td className="px-4 py-3 text-sm font-bold text-emerald-950">{p.cliente}</td>
+                                                    <td className="px-4 py-3 text-center">
+                                                        <Insignia tamano="sm" tono={p.metodo === 'efectivo' ? 'crear' : p.metodo === 'yape' ? 'historial' : 'editar'}>{p.metodo}</Insignia>
+                                                    </td>
+                                                    <td className="px-4 py-3 text-right text-sm font-black text-emerald-700 tabular-nums">+ {money(p.monto)}</td>
+                                                </tr>
+                                            ))}
+                                            <tr className="bg-emerald-50/60">
+                                                <td colSpan={3} className="px-4 py-3 text-sm font-black text-emerald-950">Total cobrado</td>
+                                                <td className="px-4 py-3 text-right text-base font-black text-emerald-700 tabular-nums">{money(totalCobrado)}</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                )
+                            )}
+
+                            {detalle === 'gastos' && (
+                                !data.egresos_detalle?.length ? vacio('Sin gastos en este turno') : (
+                                    <table className="w-full text-left">
+                                        <thead><tr className="bg-gray-50 border-b border-gray-100">
+                                            <th className={thBase}>Hora</th><th className={thBase}>Descripción</th><th className={cx(thBase, 'text-right')}>Monto</th>
+                                        </tr></thead>
+                                        <tbody className="divide-y divide-gray-100">
+                                            {data.egresos_detalle.map((e, i) => (
+                                                <tr key={i} className="hover:bg-rose-50/40 transition-colors">
+                                                    <td className="px-4 py-3 text-sm font-semibold text-gray-500 tabular-nums">{hora(e.created_at)}</td>
+                                                    <td className="px-4 py-3 text-sm font-bold text-emerald-950">{e.descripcion}</td>
+                                                    <td className="px-4 py-3 text-right text-sm font-black text-rose-600 tabular-nums">− {money(e.monto)}</td>
+                                                </tr>
+                                            ))}
+                                            <tr className="bg-rose-50/60">
+                                                <td colSpan={2} className="px-4 py-3 text-sm font-black text-emerald-950">Total gastos</td>
+                                                <td className="px-4 py-3 text-right text-base font-black text-rose-600 tabular-nums">− {money(totalEgresos)}</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                )
+                            )}
+
+                            {detalle === 'productos' && (
+                                !data.consumos_resumen?.length ? vacio('Sin productos ni servicios vendidos') : (
+                                    <table className="w-full text-left">
+                                        <thead><tr className="bg-gray-50 border-b border-gray-100">
+                                            <th className={thBase}>Ítem</th><th className={cx(thBase, 'text-center')}>Cant.</th><th className={cx(thBase, 'text-right')}>Total</th>
+                                        </tr></thead>
+                                        <tbody className="divide-y divide-gray-100">
+                                            {data.consumos_resumen.map((c, i) => (
+                                                <tr key={i} className="hover:bg-amber-50/40 transition-colors">
+                                                    <td className="px-4 py-3 text-sm font-bold text-emerald-950">{c.item || 'Sin nombre'}</td>
+                                                    <td className="px-4 py-3 text-center text-sm font-semibold text-gray-500">× {c.total_cantidad}</td>
+                                                    <td className="px-4 py-3 text-right text-sm font-black text-emerald-950 tabular-nums">{money(c.total_monto)}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                )
+                            )}
+
+                            {detalle === 'visitas' && (
+                                !data.visitas_resumen ? vacio('Sin datos de visitas') : (
+                                    <div className="grid grid-cols-3 gap-3 p-4">
+                                        {[
+                                            { et: 'Visitas', val: data.visitas_resumen.total_visitas || 0, clase: 'bg-sky-50 border-sky-100 text-sky-600' },
+                                            { et: 'Adultos', val: data.visitas_resumen.adultos || 0, clase: 'bg-emerald-50 border-emerald-100 text-emerald-600' },
+                                            { et: 'Niños', val: data.visitas_resumen.ninos || 0, clase: 'bg-amber-50 border-amber-100 text-amber-600' },
+                                        ].map((v) => (
+                                            <div key={v.et} className={cx('rounded-2xl border p-5 text-center transition-all hover:-translate-y-1 hover:shadow-md', v.clase)}>
+                                                <p className="text-3xl font-black text-emerald-950 tabular-nums">{v.val}</p>
+                                                <p className="text-xs font-bold mt-1">{v.et}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )
+                            )}
+                        </div>
+                    </section>
                 </div>
-            </div>
+            </Modal>
         </>
     );
 };

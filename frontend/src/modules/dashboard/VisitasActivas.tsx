@@ -5,6 +5,8 @@ import CobroModal from './CobroModal';
 import AgregarConsumoModal from './AgregarConsumoModal';
 import { useCaja } from '../../context/CajaContext';
 import { guardarBackupEmergencia } from '../../utils/localCache';
+import { usePermissions } from '../../hooks/usePermissions';
+import { useConfirmarOperacion } from '../../context/ConfirmacionOperativaContext';
 
 interface Visita {
     id: number;
@@ -47,6 +49,8 @@ const GRID_COLS: Record<number, string> = {
 };
 
 const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: VisitasActivasProps) => {
+    const { can } = usePermissions();
+    const confirmarOperacion = useConfirmarOperacion();
     const { refrescarEstado, lastUpdate, caja, abierta, balance } = useCaja();
     const [visitas, setVisitas] = useState<Visita[]>([]);
     const [loading, setLoading] = useState(true);
@@ -118,16 +122,22 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
 
     const handleEliminarVisita = async () => {
         if (!visitaToDelete) return;
+        const confirmacion = await confirmarOperacion({
+            titulo: 'Cancelar ingreso',
+            descripcion: 'La cancelación conserva el historial. Si la visita tiene pagos o alquileres en uso debe resolverse por su flujo autorizado; marca reposición solo si hubo productos que regresaron físicamente.',
+            reposicion: true,
+        });
+        if (!confirmacion) return;
         
         const visitaId = visitaToDelete.id;
         setDeletingId(visitaId);
         try {
-            await api.delete(`/visitas/${visitaId}`);
+            await api.delete(`/visitas/${visitaId}`, { data: confirmacion });
             await fetchVisitas();
             setVisitaToDelete(null);
-        } catch (error) {
+        } catch (error: any) {
             console.error('Error al eliminar visita:', error);
-            alert('No se pudo eliminar la visita');
+            alert(error.response?.data?.message || 'No se pudo cancelar la visita');
         } finally {
             setDeletingId(null);
         }
@@ -242,16 +252,18 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center gap-2">
                                             <h4 className="text-base font-black text-gray-900 tracking-tight truncate leading-tight">{visita.cliente.nombre}</h4>
-                                            <button
-                                                onClick={() => {
-                                                    setEditingCliente(visita.cliente);
-                                                    setNuevoNombre(visita.cliente.nombre);
-                                                }}
-                                                className="text-gray-400 hover:text-emerald-600 transition-all shrink-0 p-0.5 rounded"
-                                                title="Editar nombre"
-                                            >
-                                                <Edit2 size={12} />
-                                            </button>
+                                            {can('clientes.editar') && (
+                                                <button
+                                                    onClick={() => {
+                                                        setEditingCliente(visita.cliente);
+                                                        setNuevoNombre(visita.cliente.nombre);
+                                                    }}
+                                                    className="text-gray-400 hover:text-emerald-600 transition-all shrink-0 p-0.5 rounded"
+                                                    title="Editar nombre"
+                                                >
+                                                    <Edit2 size={12} />
+                                                </button>
+                                            )}
                                             {visita.is_invitado && (
                                                 <div className="flex items-center gap-1 px-2 py-0.5 bg-emerald-100 text-emerald-600 rounded-full border border-emerald-200" title="Cliente Invitado">
                                                     <Gift size={10} />
@@ -270,28 +282,32 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
 
                                     {/* Botones de Gestión Movidos al Header */}
                                     <div className="flex gap-2 shrink-0">
-                                        <button
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                openManageLlaves(visita);
-                                            }}
-                                            className="w-8 h-8 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 rounded-xl border border-emerald-200 transition-all flex items-center justify-center active:scale-90"
-                                            title="Gestionar Llaves"
-                                        >
-                                            <Sliders size={14} />
-                                        </button>
+                                        {can('llaves.asignar') && (
+                                            <button
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    openManageLlaves(visita);
+                                                }}
+                                                className="w-8 h-8 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 rounded-xl border border-emerald-200 transition-all flex items-center justify-center active:scale-90"
+                                                title="Gestionar Llaves"
+                                            >
+                                                <Sliders size={14} />
+                                            </button>
+                                        )}
 
-                                        <button
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                setVisitaToDelete(visita);
-                                            }}
-                                            disabled={deletingId === visita.id}
-                                            className="w-8 h-8 bg-rose-50 hover:bg-rose-100 text-rose-500 rounded-xl border border-rose-200 transition-all flex items-center justify-center disabled:opacity-50 active:scale-90"
-                                            title="Eliminar Visita"
-                                        >
-                                            <Trash2 size={14} />
-                                        </button>
+                                        {can('visitas.cancelar') && (
+                                            <button
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setVisitaToDelete(visita);
+                                                }}
+                                                disabled={deletingId === visita.id}
+                                                className="w-8 h-8 bg-rose-50 hover:bg-rose-100 text-rose-500 rounded-xl border border-rose-200 transition-all flex items-center justify-center disabled:opacity-50 active:scale-90"
+                                                title="Cancelar Visita"
+                                            >
+                                                <Trash2 size={14} />
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
 
@@ -325,18 +341,20 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
 
                                 <div className="grid grid-cols-2 gap-4 mt-2">
                                     <div className="flex bg-gray-50 rounded-2xl overflow-hidden border border-emerald-200 shadow-sm">
-                                        <button
-                                            onClick={() => handleQuitarPersona(visita.id, 'adulto')}
-                                            disabled={actionLoading === visita.id}
-                                            className="w-12 h-12 flex items-center justify-center bg-rose-50 text-rose-500 hover:bg-rose-100 transition-all disabled:opacity-30 border-r border-emerald-200"
-                                            title="Restar Adulto"
-                                        >
-                                            <Minus size={18} strokeWidth={3} />
-                                        </button>
+                                        {can('visitas.cancelar') && (
+                                            <button
+                                                onClick={() => handleQuitarPersona(visita.id, 'adulto')}
+                                                disabled={actionLoading === visita.id}
+                                                className="w-12 h-12 flex items-center justify-center bg-rose-50 text-rose-500 hover:bg-rose-100 transition-all disabled:opacity-30 border-r border-emerald-200"
+                                                title="Restar Adulto"
+                                            >
+                                                <Minus size={18} strokeWidth={3} />
+                                            </button>
+                                        )}
                                         <button
                                             onClick={() => handleAgregarPersona(visita.id, 'adulto')}
-                                            disabled={actionLoading === visita.id}
-                                            className="flex-1 h-12 font-black uppercase text-[10px] tracking-[0.1em] text-emerald-700 hover:bg-emerald-100 transition-all flex items-center justify-center gap-2"
+                                            disabled={actionLoading === visita.id || (Boolean(visita.is_invitado) && !can('visitas.autorizar_cortesia'))}
+                                            className="flex-1 h-12 font-black uppercase text-[10px] tracking-[0.1em] text-emerald-700 hover:bg-emerald-100 transition-all flex items-center justify-center gap-2 disabled:opacity-40"
                                         >
                                             <UserPlus size={18} strokeWidth={2.5} />
                                             <span>Adulto</span>
@@ -344,18 +362,20 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
                                     </div>
 
                                     <div className="flex bg-gray-50 rounded-2xl overflow-hidden border border-emerald-200 shadow-sm">
-                                        <button
-                                            onClick={() => handleQuitarPersona(visita.id, 'nino')}
-                                            disabled={actionLoading === visita.id}
-                                            className="w-12 h-12 flex items-center justify-center bg-rose-50 text-rose-500 hover:bg-rose-100 transition-all disabled:opacity-30 border-r border-emerald-200"
-                                            title="Restar Niño"
-                                        >
-                                            <Minus size={18} strokeWidth={3} />
-                                        </button>
+                                        {can('visitas.cancelar') && (
+                                            <button
+                                                onClick={() => handleQuitarPersona(visita.id, 'nino')}
+                                                disabled={actionLoading === visita.id}
+                                                className="w-12 h-12 flex items-center justify-center bg-rose-50 text-rose-500 hover:bg-rose-100 transition-all disabled:opacity-30 border-r border-emerald-200"
+                                                title="Restar Niño"
+                                            >
+                                                <Minus size={18} strokeWidth={3} />
+                                            </button>
+                                        )}
                                         <button
                                             onClick={() => handleAgregarPersona(visita.id, 'nino')}
-                                            disabled={actionLoading === visita.id}
-                                            className="flex-1 h-12 font-black uppercase text-[10px] tracking-[0.1em] text-emerald-700 hover:bg-emerald-100 transition-all flex items-center justify-center gap-2"
+                                            disabled={actionLoading === visita.id || (Boolean(visita.is_invitado) && !can('visitas.autorizar_cortesia'))}
+                                            className="flex-1 h-12 font-black uppercase text-[10px] tracking-[0.1em] text-emerald-700 hover:bg-emerald-100 transition-all flex items-center justify-center gap-2 disabled:opacity-40"
                                         >
                                             <UserPlus size={18} strokeWidth={2.5} />
                                             <span>Niño</span>

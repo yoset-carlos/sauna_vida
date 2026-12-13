@@ -79,7 +79,7 @@ class InventarioCostoService
                 'stock_resultante' => $stockPrevio + $unidades,
                 'referencia_tipo' => $referenciaTipo,
                 'referencia_id' => $referenciaId,
-                'usuario_id' => auth()->id(),
+                'usuario_id' => auth('web')->id() ?? auth()->id(),
                 'motivo' => $motivo,
             ]);
         });
@@ -124,7 +124,7 @@ class InventarioCostoService
                 'stock_resultante' => $stockPrevio - $unidades,
                 'referencia_tipo' => $referenciaTipo,
                 'referencia_id' => $referenciaId,
-                'usuario_id' => auth()->id(),
+                'usuario_id' => auth('web')->id() ?? auth()->id(),
                 'motivo' => $motivo,
             ]);
         });
@@ -174,7 +174,7 @@ class InventarioCostoService
                 'stock_resultante' => $stockPrevio + $unidades,
                 'referencia_tipo' => 'movimiento_inventario',
                 'referencia_id' => $salida->id,
-                'usuario_id' => auth()->id(),
+                'usuario_id' => auth('web')->id() ?? auth()->id(),
                 'motivo' => $motivo ?? 'Reversion de '.$salida->tipo,
             ]);
         });

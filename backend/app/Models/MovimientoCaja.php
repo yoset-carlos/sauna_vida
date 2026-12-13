@@ -30,6 +30,7 @@ class MovimientoCaja extends Model
         'medio_pago',
         'monto_efectivo',
         'monto_yape',
+        'motivo_ajuste',
     ];
 
     public function caja()

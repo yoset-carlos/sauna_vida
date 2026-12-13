@@ -64,6 +64,7 @@ class IngresoYConsumoTest extends SaunaVidaTestCase
             'nombre' => self::PREFIJO.' Invitado '.uniqid(),
             'cantidad_adultos' => 2, 'cantidad_ninos' => 0,
             'is_invitado' => true,
+            'motivo_cortesia' => 'QA-TEST cortesía autorizada por gerencia',
         ])->assertCreated();
 
         $total = (float) DB::table('consumos_visitas')
@@ -362,7 +363,9 @@ class IngresoYConsumoTest extends SaunaVidaTestCase
 
         $respuesta = $this->comoAdmin()->postJson('/api/ingresos', [
             'nombre' => self::PREFIJO.' Cortesia '.uniqid(),
-            'cantidad_adultos' => 1, 'cantidad_ninos' => 0, 'is_invitado' => true,
+            'cantidad_adultos' => 1, 'cantidad_ninos' => 0,
+            'is_invitado' => true,
+            'motivo_cortesia' => 'QA-TEST cortesía autorizada por gerencia',
         ])->assertCreated();
 
         $visitaId = $respuesta->json('visita.id');

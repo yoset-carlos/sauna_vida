@@ -129,12 +129,16 @@ class ServicioClienteController extends Controller
     public function agregarPersona(Request $request, $id)
     {
         $request->validate([
-            'tipo' => 'required|in:adulto,nino'
+            'tipo' => 'required|in:adulto,nino',
+            'motivo' => 'nullable|string|min:5|max:500',
         ]);
 
         $visita = Visita::findOrFail($id);
         if ($visita->estado !== 'activo') {
             return response()->json(['message' => 'La visita no está activa'], 422);
+        }
+        if ($visita->is_invitado) {
+            $this->authorize('visitas.autorizar_cortesia');
         }
 
         return DB::transaction(function () use ($request, $visita) {
@@ -167,6 +171,17 @@ class ServicioClienteController extends Controller
                 'descripcion' => 'ADICIONAL: ' . strtoupper($nombreServicio)
             ]);
 
+            if ($visita->is_invitado) {
+                $tarifaBase = $esAdulto ? self::PRECIO_ENTRADA_ADULTO : self::PRECIO_ENTRADA_NINO;
+                app(\App\Actions\Visitas\RegistrarCondonacion::class)->ejecutar(
+                    $request->user(),
+                    $visita,
+                    (float) $tarifaBase,
+                    $request->input('motivo') ?: 'Persona adicional en visita de cortesía autorizada',
+                    'cortesia'
+                );
+            }
+
             return response()->json([
                 'message' => 'Persona añadida correctamente a la cuenta',
                 'visita' => $visita->refresh()->load(['llaves', 'cliente'])
@@ -180,12 +195,16 @@ class ServicioClienteController extends Controller
     public function quitarPersona(Request $request, $id)
     {
         $request->validate([
-            'tipo' => 'required|in:adulto,nino'
+            'tipo' => 'required|in:adulto,nino',
+            'motivo' => 'nullable|string|min:5|max:500',
         ]);
 
         $visita = Visita::findOrFail($id);
         if ($visita->estado !== 'activo') {
             return response()->json(['message' => 'La visita no está activa'], 422);
+        }
+        if ($visita->is_invitado) {
+            $this->authorize('visitas.autorizar_cortesia');
         }
 
         return DB::transaction(function () use ($request, $visita) {
@@ -285,8 +304,17 @@ class ServicioClienteController extends Controller
      */
     public function destroy($id)
     {
-        request()->validate(['motivo' => 'required|string|min:5|max:500']);
-        $visita = app(\App\Actions\Visitas\CancelarVisita::class)->ejecutar(request()->user(), (int) $id, request()->input('motivo'));
+        request()->validate([
+            'motivo' => 'required|string|min:5|max:500',
+            'reposicion_fisica' => 'sometimes|boolean',
+        ]);
+        $visita = app(\App\Actions\Visitas\CancelarVisita::class)->ejecutar(
+            request()->user(),
+            (int) $id,
+            request()->input('motivo'),
+            request()->boolean('reposicion_fisica')
+        );
+
         return response()->json(['message' => 'Ingreso cancelado sin borrar historial.', 'visita' => $visita]);
     }
 

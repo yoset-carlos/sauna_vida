@@ -139,7 +139,7 @@ class PagoController extends Controller
             'caja_id' => $cajaId,
             // Quien cobró. Sin esto el feed de caja atribuía el movimiento al dueño del
             // turno, que no tiene por qué ser quien atendió.
-            'usuario_id' => auth()->id(),
+            'usuario_id' => auth('web')->id() ?? auth()->id(),
             'pago_id' => $pagoId,
             'monto' => $monto,
             'tipo' => 'ingreso',

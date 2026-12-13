@@ -61,8 +61,8 @@ class ClienteIngresoController extends Controller
             // 3. No existe localmente, intentar con Factiliza (solo si parece un DNI)
             if (strlen($identifier) >= 8) {
                 try {
-                    $token = env('FACTILIZA_TOKEN');
-                    $url = env('FACTILIZA_URL').$identifier;
+                    $token = config('services.factiliza.token');
+                    $url = config('services.factiliza.url').$identifier;
 
                     $response = \Illuminate\Support\Facades\Http::withToken($token)
                         ->get($url);
@@ -155,32 +155,69 @@ class ClienteIngresoController extends Controller
             'monto_efectivo' => 'nullable|numeric|min:0',
             'monto_yape' => 'nullable|numeric|min:0',
             'is_invitado' => 'nullable|boolean',
+            'motivo_cortesia' => 'nullable|string|min:5|max:500',
+            'motivo' => 'nullable|string|min:5|max:500',
             'is_solo_ducha' => 'nullable|boolean',
             // `consumos` no estaba validado y se accedía a sus claves a ciegas.
             'consumos' => 'nullable|array',
             'consumos.*.id' => 'required|integer',
             'consumos.*.tipo' => 'required|in:producto,servicio',
             'consumos.*.cantidad' => 'required|integer|min:1',
-            'consumos.*.precio' => 'required|numeric|min:0',
+            'consumos.*.precio' => 'nullable|numeric|min:0',
         ]);
+
+        $esInvitado = (bool) ($request->is_invitado ?? false);
+        $motivoCortesia = trim((string) ($request->input('motivo_cortesia') ?? $request->input('motivo') ?? ''));
+        if ($esInvitado) {
+            $this->authorize('visitas.autorizar_cortesia');
+            if (mb_strlen($motivoCortesia) < 5) {
+                return response()->json([
+                    'message' => 'Indica el motivo de la cortesía (al menos 5 caracteres).',
+                    'errors' => ['motivo_cortesia' => ['Indica el motivo de la cortesía (al menos 5 caracteres).']],
+                ], 422);
+            }
+        }
+        if (! empty($request->consumos)) {
+            $this->authorize('consumos.agregar');
+        }
+        if ($request->filled('monto_pago') && (float) $request->monto_pago > 0) {
+            $this->authorize('cobros.registrar');
+        }
 
         $cajaActiva = $this->cajaService->getCajaActiva();
         if (! $cajaActiva) {
             return response()->json(['message' => 'No hay una caja abierta. Debe abrir caja antes de registrar ingresos.'], 422);
         }
 
-        return DB::transaction(function () use ($request, $cajaActiva) {
-            // 1. Buscar o Crear Cliente
+        return DB::transaction(function () use ($request, $cajaActiva, $esInvitado, $motivoCortesia) {
+            // 1. Buscar o Crear Cliente (sin editar indirectamente fichas existentes sin permiso)
             if (! empty($request->dni)) {
-                $cliente = Cliente::updateOrCreate(
-                    ['dni' => $request->dni],
-                    [
+                $cliente = Cliente::where('dni', $request->dni)->lockForUpdate()->first();
+                if ($cliente) {
+                    if ($cliente->estado === 'inactivo') {
+                        $this->authorize('reactivar', $cliente);
+                        $cliente->update(['estado' => 'activo']);
+                    }
+                    $cambiaNombre = trim((string) $request->nombre) !== trim((string) $cliente->nombre);
+                    $cambiaTelefono = $request->filled('telefono') && trim((string) $request->telefono) !== trim((string) $cliente->telefono);
+                    if ($cambiaNombre || $cambiaTelefono) {
+                        $this->authorize('actualizar', $cliente);
+                        $cliente->update([
+                            'nombre' => $request->nombre,
+                            'telefono' => $request->filled('telefono') ? $request->telefono : $cliente->telefono,
+                        ]);
+                    }
+                } else {
+                    $this->authorize('clientes.registrar');
+                    $cliente = Cliente::create([
+                        'dni' => $request->dni,
                         'nombre' => $request->nombre,
                         'telefono' => $request->telefono,
                         'estado' => 'activo',
-                    ]
-                );
+                    ]);
+                }
             } else {
+                $this->authorize('clientes.registrar');
                 // Si no hay DNI, creamos un nuevo cliente siempre
                 $cliente = Cliente::create([
                     'nombre' => $request->nombre,
@@ -235,7 +272,6 @@ class ClienteIngresoController extends Controller
             }
 
             // 5. Cargo Automático de Entrada (Adultos y Niños)
-            $esInvitado = (bool) ($request->is_invitado ?? false);
             $esSoloDucha = (bool) ($request->is_solo_ducha ?? false);
 
             if (! $esSoloDucha) {
@@ -272,48 +308,56 @@ class ClienteIngresoController extends Controller
                         'descripcion' => $esInvitado ? 'Entrada Niño (Invitado/Cortesía)' : null,
                     ]);
                 }
+
+                if ($esInvitado) {
+                    $importeCortesia = ($request->cantidad_adultos * self::PRECIO_ENTRADA_ADULTO)
+                        + ($request->cantidad_ninos * self::PRECIO_ENTRADA_NINO);
+                    app(\App\Actions\Visitas\RegistrarCondonacion::class)->ejecutar(
+                        $request->user(),
+                        $visita,
+                        (float) $importeCortesia,
+                        $motivoCortesia,
+                        'cortesia'
+                    );
+                }
             }
 
             // 6. Consumos adicionales (si existen)
             //
-            // Este bloque creaba el ConsumoVisita a secas: no descontaba stock, no
-            // escribía kardex y no congelaba el costo. El producto se cobraba pero nunca
-            // salía del inventario, y el reporte de ganancias le asignaba costo cero.
-            // Ahora hace exactamente lo mismo que ConsumoController::store(), que es la
-            // otra puerta al mismo hecho de negocio.
+            // El precio se toma siempre del catálogo del servidor (nunca del payload del
+            // cliente), igual que en ConsumoController::store().
             if ($request->has('consumos') && is_array($request->consumos)) {
                 foreach ($request->consumos as $item) {
-                    $precioUnitario = (float) $item['precio'];
                     $cantidad = (int) $item['cantidad'];
 
                     $estado = 'entregado';
                     $costoUnitario = null;
                     $producto = null;
+                    $precioUnitario = 0.0;
 
                     if ($item['tipo'] === 'producto') {
-                        $producto = Producto::find($item['id']);
-                        if ($producto) {
-                            // Costo congelado, igual que en VentaDetalle: el reporte lee
-                            // este valor y no el vigente del producto.
-                            $costoUnitario = $producto->costo_unitario;
+                        $producto = Producto::where('activo', true)->findOrFail($item['id']);
+                        $precioUnitario = (float) $producto->precio;
+                        $costoUnitario = $producto->costo_unitario;
 
-                            if ($producto->esAlquiler()) {
-                                Alquiler::create([
-                                    'cliente_id' => $cliente->id,
-                                    'visita_id' => $visita->id,
-                                    'producto_id' => $producto->id,
-                                    'cantidad' => $cantidad,
-                                    'precio_unitario' => $precioUnitario,
-                                    'estado' => 'en uso',
-                                ]);
-                            }
-                            if ($producto->requiere_preparacion) {
-                                $estado = 'pendiente';
-                            }
+                        if ($producto->esAlquiler()) {
+                            $this->authorize('alquileres.registrar');
+                            Alquiler::create([
+                                'cliente_id' => $cliente->id,
+                                'visita_id' => $visita->id,
+                                'producto_id' => $producto->id,
+                                'cantidad' => $cantidad,
+                                'precio_unitario' => $precioUnitario,
+                                'estado' => 'en uso',
+                            ]);
+                        }
+                        if ($producto->requiere_preparacion) {
+                            $estado = 'pendiente';
                         }
                     } elseif ($item['tipo'] === 'servicio') {
-                        $servicio = Servicio::find($item['id']);
-                        if ($servicio && $servicio->control_tiempo) {
+                        $servicio = Servicio::where('activo', true)->findOrFail($item['id']);
+                        $precioUnitario = (float) $servicio->precio;
+                        if ($servicio->control_tiempo) {
                             $estado = 'pendiente';
                         }
                     }
@@ -403,7 +447,7 @@ class ClienteIngresoController extends Controller
 
         \App\Models\MovimientoCaja::create([
             'caja_id' => $caja->id,
-            'usuario_id' => auth()->id(),
+            'usuario_id' => $request->user()?->id,
             'pago_id' => $pago->id,
             'tipo' => 'ingreso',
             'monto' => $montoPago,

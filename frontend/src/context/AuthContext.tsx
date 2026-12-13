@@ -187,7 +187,7 @@ export const AuthProvider = ({ children }: {
         </Modal>}
         {user && estado === 'autenticado' && aviso && <div role="status" className="fixed bottom-4 right-4 z-panel"><Boton onClick={() => setRenovando(true)}>Tu sesión está por vencer. Renovar</Boton></div>}
         {user && estado === 'autenticado' && renovando && <Modal prioritario titulo="Renovar sesión" onCerrar={() => setRenovando(false)} nivel="alerta"><Campo etiqueta="Contraseña para renovar" type="password" value={clave} onChange={e => setClave(e.target.value)} autoComplete="current-password"/>{error && <p role="alert">{error}</p>}<Boton onClick={reautenticar} disabled={ocupado || !clave}>Renovar sesión</Boton></Modal>}
-        {user && estado === 'autenticado' && <ConciliacionPendientes administrador={['administrador', 'admin'].includes(user.rol.toLowerCase())} cerrar={logout}/>}
+        {user && estado === 'autenticado' && <ConciliacionPendientes administrador={user.permissions?.includes('usuarios.ver') ?? false} cerrar={logout}/>}
     </AuthContext.Provider>;
 };
 export const useAuth = () => {

@@ -29,13 +29,16 @@ class DashboardController extends Controller
         $puedeEgresos = $usuario->can('reportes.ver_egresos');
         $puedeVentas = $usuario->can('reportes.ver_ventas');
         $puedeHistoricos = $usuario->can('reportes.ver_historicos');
+        $puedeClientes = $usuario->can('clientes.buscar');
         $caja = $this->cajaService->getCajaActiva();
+        $visitasTurno = fn () => DB::table('visitas')->where('caja_id', $caja?->id ?? -1)->select('id');
         
         // 1. Balance actual (Efectivo en caja)
-        $balance = $usuario->can('caja.ver_balance') && $caja ? $this->cajaService->calcularBalance($caja) : 0;
+        $balance = $usuario->can('caja.ver_balance') && $caja ? $this->cajaService->calcularBalance($caja) : null;
 
-        // 2. Servicios realizados hoy (Consumos de tipo servicio en visitas terminadas hoy)
+        // 2. Servicios realizados hoy (acotados al turno actual si no hay permiso histórico)
         $serviciosHoy = DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
+            ->when(! $puedeHistoricos, fn ($q) => $q->whereIn('consumos_visitas.visita_id', $visitasTurno()))
             ->whereNotNull('servicio_id')
             ->whereDate('created_at', now()->toDateString())
             ->count();
@@ -169,11 +172,13 @@ class DashboardController extends Controller
         $grafico_categorias = collect();
         
         $cat_servicios = $puedeVentas ? (DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
+            ->when(! $puedeHistoricos, fn ($q) => $q->whereIn('consumos_visitas.visita_id', $visitasTurno()))
             ->whereNotNull('servicio_id')
             ->whereDate('created_at', now()->toDateString())
             ->sum('subtotal')) : 0;
             
         $cat_productos_visitas = $puedeVentas ? (DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
+            ->when(! $puedeHistoricos, fn ($q) => $q->whereIn('consumos_visitas.visita_id', $visitasTurno()))
             ->whereNotNull('producto_id')
             ->whereDate('created_at', now()->toDateString())
             ->sum('subtotal')) : 0;
@@ -188,6 +193,7 @@ class DashboardController extends Controller
 
         // 9. Desglose detallado para paneles inferiores
         $servicios_breakdown = DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
+            ->when(! $puedeHistoricos, fn ($q) => $q->whereIn('consumos_visitas.visita_id', $visitasTurno()))
             ->join('servicios', 'consumos_visitas.servicio_id', '=', 'servicios.id')
             ->whereNotNull('consumos_visitas.servicio_id')
             ->whereDate('consumos_visitas.created_at', now()->toDateString())
@@ -219,6 +225,7 @@ class DashboardController extends Controller
 
 
         $ventas_prod_visitas = $puedeVentas ? (DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
+            ->when(! $puedeHistoricos, fn ($q) => $q->whereIn('consumos_visitas.visita_id', $visitasTurno()))
             ->join('productos', 'consumos_visitas.producto_id', '=', 'productos.id')
             ->join('visitas', 'consumos_visitas.visita_id', '=', 'visitas.id')
             ->join('clientes', 'visitas.cliente_id', '=', 'clientes.id')
@@ -229,6 +236,7 @@ class DashboardController extends Controller
 
         $ventas_prod_directas = $puedeVentas ? (DB::table('venta_detalles')
             ->join('ventas', 'venta_detalles.venta_id', '=', 'ventas.id')
+            ->when(! $puedeHistoricos, fn ($q) => $q->where('ventas.caja_id', $caja?->id ?? -1))
             ->join('productos', 'venta_detalles.producto_id', '=', 'productos.id')
             ->leftJoin('clientes', 'ventas.cliente_id', '=', 'clientes.id')
             ->whereDate('ventas.created_at', now()->toDateString())
@@ -237,8 +245,8 @@ class DashboardController extends Controller
 
         $all_merged_ventas = $ventas_prod_visitas->concat($ventas_prod_directas)
             ->groupBy('nombre')
-            ->map(function ($rows) {
-                $clientes = $rows->pluck('cliente_nombre')->unique()->values()->toArray();
+            ->map(function ($rows) use ($puedeClientes) {
+                $clientes = $puedeClientes ? $rows->pluck('cliente_nombre')->unique()->values()->toArray() : [];
                 return [
                     'nombre' => $rows->first()->nombre,
                     'total' => $rows->sum('subtotal'),
@@ -251,11 +259,83 @@ class DashboardController extends Controller
         $ventas_productos_total = $all_merged_ventas->sum('total');
 
         $resumen_caja = $usuario->can('caja.ver_resumen') && $caja ? $this->cajaService->obtenerResumen($caja) : null;
+        $efectivoCajaActual = $resumen_caja ? (float) ($resumen_caja['desglose']['efectivo'] ?? 0) : 0;
+        $yapeCajaActual = $resumen_caja ? (float) ($resumen_caja['desglose']['digital'] ?? 0) : 0;
+        $ingresosCajaActual = $resumen_caja ? (float) $resumen_caja['ingresos_ventas'] : 0;
+
+        $operacionesHoy = $caja
+            ? (\App\Models\Pago::where('caja_id', $caja->id)->where('estado', 'completado')->count()
+                + \App\Models\Venta::where('caja_id', $caja->id)->count())
+            : 0;
+        $ticketPromedioHoy = $operacionesHoy > 0 ? round($ingresosCajaActual / $operacionesHoy, 2) : 0;
+
+        // Promedio de los 6 días previos con actividad (excluye hoy para no diluir la meta del día).
+        $diasPreviosConVenta = $grafico_ingresos->slice(0, 6)->filter(fn ($d) => ($d['ingresos'] ?? 0) > 0);
+        $promedioDiario7d = $diasPreviosConVenta->count() > 0
+            ? round($diasPreviosConVenta->avg('ingresos'), 2)
+            : 0;
+
+        $visitasHoyRows = DB::table('visitas')
+            ->when($caja, fn ($q) => $q->where('caja_id', $caja->id), fn ($q) => $q->whereDate('created_at', now()->toDateString()))
+            ->get(['created_at', 'cantidad_adultos', 'cantidad_ninos']);
+        $visitasHoy = $visitasHoyRows->count();
+        $personasHoy = (int) $visitasHoyRows->sum(fn ($v) => (int) ($v->cantidad_adultos ?? 0) + (int) ($v->cantidad_ninos ?? 0));
+
+        // Afluencia horaria y hora pico (hoy + últimos 30 días si tiene permiso histórico).
+        $visitas30d = $puedeHistoricos
+            ? DB::table('visitas')->where('created_at', '>=', now()->subDays(30))->get(['created_at', 'cantidad_adultos', 'cantidad_ninos'])
+            : collect();
+
+        $conteoHoyHora = [];
+        foreach ($visitasHoyRows as $v) {
+            if (!$v->created_at) continue;
+            $h = (int) \Carbon\Carbon::parse($v->created_at)->format('G');
+            $conteoHoyHora[$h] = ($conteoHoyHora[$h] ?? 0) + max(1, (int) ($v->cantidad_adultos ?? 0) + (int) ($v->cantidad_ninos ?? 0));
+        }
+
+        $conteoHistHora = [];
+        foreach ($visitas30d as $v) {
+            if (!$v->created_at) continue;
+            $h = (int) \Carbon\Carbon::parse($v->created_at)->format('G');
+            $conteoHistHora[$h] = ($conteoHistHora[$h] ?? 0) + max(1, (int) ($v->cantidad_adultos ?? 0) + (int) ($v->cantidad_ninos ?? 0));
+        }
+
+        $horasPresentes = array_merge(range(8, 22), array_keys($conteoHoyHora), array_keys($conteoHistHora));
+        $horaMin = min($horasPresentes);
+        $horaMax = max($horasPresentes);
+
+        $afluenciaHoraria = collect(range($horaMin, $horaMax))->map(fn ($h) => [
+            'hora' => sprintf('%02d:00', $h),
+            'etiqueta' => sprintf('%02dh', $h),
+            'hoy' => $conteoHoyHora[$h] ?? 0,
+            'historico' => $conteoHistHora[$h] ?? 0,
+        ])->values();
+
+        $picoHist = $afluenciaHoraria->sortByDesc('historico')->first();
+        $picoHoy = $afluenciaHoraria->sortByDesc('hoy')->first();
+        $usarHistParaPico = $puedeHistoricos && $picoHist && $picoHist['historico'] > 0;
+        $picoRef = $usarHistParaPico ? $picoHist : ($picoHoy && $picoHoy['hoy'] > 0 ? $picoHoy : null);
+        $horaPico = $picoRef ? [
+            'hora' => $picoRef['hora'],
+            'rango' => $picoRef['hora'] . ' – ' . sprintf('%02d:00', ((int) substr($picoRef['hora'], 0, 2) + 1) % 24),
+            'personas_hoy' => $picoRef['hoy'],
+            'personas_30d' => $picoRef['historico'],
+            'fuente' => $usarHistParaPico ? '30d' : 'hoy',
+        ] : null;
 
         return response()->json((new \App\Http\Resources\DashboardResource([
             'balance' => $balance,
-            'ingresos_caja_actual' => $resumen_caja ? (float)$resumen_caja['ingresos_ventas'] : 0,
+            'ingresos_caja_actual' => $ingresosCajaActual,
+            'efectivo_caja_actual' => $efectivoCajaActual,
+            'yape_caja_actual' => $yapeCajaActual,
             'egresos_caja_actual' => $resumen_caja ? (float)$resumen_caja['egresos'] : 0,
+            'operaciones_hoy' => $operacionesHoy,
+            'ticket_promedio_hoy' => $ticketPromedioHoy,
+            'promedio_diario_7d' => $promedioDiario7d,
+            'visitas_hoy' => $visitasHoy,
+            'personas_hoy' => $personasHoy,
+            'afluencia_horaria' => $afluenciaHoraria,
+            'hora_pico' => $horaPico,
             'servicios_hoy' => $serviciosHoy,
             'alertas_stock' => $alertasStock,
             'clientes_activos' => $clientesActivos,

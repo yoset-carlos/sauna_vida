@@ -5,6 +5,7 @@ import VisitasFinalizadas from './VisitasFinalizadas';
 import useDebounce from '../../hooks/useDebounce';
 import useLocalStorageState from '../../hooks/useLocalStorageState';
 import { useCaja } from '../../context/CajaContext';
+import { usePermissions } from '../../hooks/usePermissions';
 
 interface ClientesModuloProps {
     onNuevoIngreso?: () => void;
@@ -21,6 +22,7 @@ const ClientesModulo = ({ onNuevoIngreso, focoBuscador }: ClientesModuloProps) =
     const [columnas, setColumnas] = useLocalStorageState<number>('saunavida_pref_columnas_clientes', 4);
     // Ambos conteos los mantiene CajaContext, no hace falta pedirlos de nuevo.
     const { visitasActivasCount, cuentasActivasCount } = useCaja();
+    const { can } = usePermissions();
 
     const inputRef = useRef<HTMLInputElement>(null);
 
@@ -81,7 +83,7 @@ const ClientesModulo = ({ onNuevoIngreso, focoBuscador }: ClientesModuloProps) =
                             </kbd>
                         )}
                     </div>
-                    {onNuevoIngreso && (
+                    {onNuevoIngreso && can('visitas.registrar') && (
                         <button
                             onClick={onNuevoIngreso}
                             className="w-full sm:w-auto h-11 px-8 rounded-2xl bg-emerald-600 text-white font-black text-[11px] uppercase tracking-widest hover:bg-emerald-700 transition-all flex items-center justify-center gap-2 shadow-sm active:scale-95 whitespace-nowrap"
@@ -97,9 +99,9 @@ const ClientesModulo = ({ onNuevoIngreso, focoBuscador }: ClientesModuloProps) =
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex overflow-x-auto custom-scrollbar bg-emerald-50/50 p-1.5 rounded-[2rem] border border-emerald-100 max-w-full md:w-max gap-1.5 shrink-0">
                     {[
-                        { id: 'activas', label: 'Cuentas Activas', icon: <TrendingUp size={20} /> },
-                        { id: 'finalizadas', label: 'Visitas Recientes', icon: <History size={20} /> }
-                    ].map((tab) => (
+                        { id: 'activas', label: 'Cuentas Activas', icon: <TrendingUp size={20} />, visible: true },
+                        { id: 'finalizadas', label: 'Visitas Recientes', icon: <History size={20} />, visible: can('clientes.ver_historial') }
+                    ].filter(t => t.visible).map((tab) => (
                         <button
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id as any)}
@@ -155,7 +157,7 @@ const ClientesModulo = ({ onNuevoIngreso, focoBuscador }: ClientesModuloProps) =
                 y esos pixeles muertos eran los que forzaban el scroll con una sola fila. */}
             <div>
                 {activeTab === 'activas' && <VisitasActivas searchTerm={termino} columnas={columnas} cobroSignal={cobroSignal} />}
-                {activeTab === 'finalizadas' && <VisitasFinalizadas searchTerm={termino} columnas={columnas} />}
+                {activeTab === 'finalizadas' && can('clientes.ver_historial') && <VisitasFinalizadas searchTerm={termino} columnas={columnas} />}
             </div>
         </div>
     );

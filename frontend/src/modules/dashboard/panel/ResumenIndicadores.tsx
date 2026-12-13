@@ -1,55 +1,48 @@
 import { usePermissions } from '../../../hooks/usePermissions';
-import { Users, TrendingUp, Wallet, Key } from 'lucide-react';
+import { Users, TrendingUp, Wallet, Receipt, Key } from 'lucide-react';
 import TarjetaIndicador from './TarjetaIndicador';
 import { hace, horaDe } from '../../../utils/tiempoRelativo';
 import type { OrigenDato } from '../../../context/CajaContext';
 
-/**
- * Las cuatro cifras de cabecera del panel: aforo, dinero que entró, saldo en caja
- * y llaves sin devolver. Es lo primero que se mira al llegar al turno.
- */
-
 interface Props {
     visitasActivas: number;
     cuentasActivas: number;
-    /** Sólo el conteo de duchas en curso; el detalle vive en PanelDuchas. */
     duchasActivas: number;
+    personasHoy?: number;
     ingresosHoy: number;
     ingresosAyer: number;
+    egresosHoy?: number;
+    ticketPromedio?: number;
+    operacionesHoy?: number;
     balance: number;
     montoApertura: number;
     llavesPendientes: number;
-    /** Procedencia del balance: decide si la cifra se muestra como confirmada. */
     origenBalance?: OrigenDato;
-    /** Instante del último balance que respondió el servidor. */
     balanceActualizadoEn?: number | null;
-    /** Efectivo cobrado sin conexión que el servidor todavía no conoce. */
     efectivoPendienteSync?: number;
 }
 
-/**
- * Comparativa contra ayer. Devuelve texto y color juntos porque el color sólo
- * tiene sentido con su texto: verde si subió, rose si bajó, gris si no hay con qué
- * comparar. Los tonos son los de fondo claro — la versión anterior seguía usando
- * los del tema oscuro y el "0% vs ayer" salía blanco sobre blanco.
- */
 const compararConAyer = (hoy: number, ayer: number): { texto: string; tono?: string } => {
     if (ayer > 0) {
         const pct = ((hoy - ayer) / ayer) * 100;
-        if (pct > 0) return { texto: `+${pct.toFixed(0)}% vs ayer`, tono: 'text-emerald-600' };
+        if (pct > 0) return { texto: `+${pct.toFixed(0)}% vs ayer`, tono: 'text-emerald-700' };
         if (pct < 0) return { texto: `${pct.toFixed(0)}% vs ayer`, tono: 'text-rose-600' };
         return { texto: 'Igual que ayer' };
     }
-    if (hoy > 0) return { texto: '+100% vs ayer', tono: 'text-emerald-600' };
-    return { texto: '0% vs ayer' };
+    if (hoy > 0) return { texto: '+100% vs ayer', tono: 'text-emerald-700' };
+    return { texto: 'Sin comparación con ayer' };
 };
 
 const ResumenIndicadores = ({
     visitasActivas,
     cuentasActivas,
     duchasActivas,
+    personasHoy = 0,
     ingresosHoy,
     ingresosAyer,
+    egresosHoy = 0,
+    ticketPromedio = 0,
+    operacionesHoy = 0,
     balance,
     montoApertura,
     llavesPendientes,
@@ -58,51 +51,87 @@ const ResumenIndicadores = ({
     efectivoPendienteSync = 0,
 }: Props) => {
     const { can } = usePermissions();
-    const comparativa = compararConAyer(ingresosHoy, ingresosAyer);
+    const num = (v: unknown) => Number(v) || 0;
+    const ingHoy = num(ingresosHoy);
+    const ingAyer = num(ingresosAyer);
+    const egHoy = num(egresosHoy);
+    const ticketProm = num(ticketPromedio);
+    const bal = num(balance);
+    const apertura = num(montoApertura);
+    const pendSync = num(efectivoPendienteSync);
 
-    // Sin cifra fiable se pinta un guion: un "S/ 0" se lee como caja vacía y es mentira.
+    const comparativa = compararConAyer(ingHoy, ingAyer);
+    const puedeResumenCaja = can('caja.ver_resumen');
+    const puedeBalance = can('caja.ver_balance');
+
     const balanceDudoso = origenBalance !== 'fresco';
-    const valorCaja = origenBalance === 'restringido' ? 'Sin permiso' : origenBalance === 'vacio' ? '—' : `S/ ${balance.toFixed(0)}`;
-    const subtextoCaja = efectivoPendienteSync > 0
-        ? `Incluye S/ ${efectivoPendienteSync.toFixed(2)} sin sincronizar`
-        : `Apertura: S/ ${montoApertura}`;
+    const valorCaja =
+        origenBalance === 'restringido'
+            ? 'Sin permiso'
+            : origenBalance === 'vacio'
+                ? '—'
+                : `S/ ${bal.toFixed(2)}`;
+    const subtextoCaja =
+        pendSync > 0
+            ? `Incluye S/ ${pendSync.toFixed(2)} sin sincronizar`
+            : `Base S/ ${apertura.toFixed(0)} · Gastos −S/ ${egHoy.toFixed(0)}`;
 
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 shrink-0">
             <TarjetaIndicador
-                etiqueta="Personas en sala"
-                valor={visitasActivas}
-                subtexto={`${cuentasActivas} cuentas · ${duchasActivas} en jacuzzi/ducha`}
-                icono={<Users size={20} />}
-                tono="stock"
-            />
-            <TarjetaIndicador
-                etiqueta="Ingresos del día"
-                valor={can('caja.ver_resumen') ? `S/ ${ingresosHoy.toFixed(0)}` : 'Sin permiso'}
-                subtexto={can('caja.ver_resumen') ? (can('reportes.ver_historicos') ? comparativa.texto : 'Turno actual') : 'Consulta con el administrador'}
-                tonoSubtexto={comparativa.tono}
+                etiqueta="Ingresos del turno"
+                valor={puedeResumenCaja ? `S/ ${ingHoy.toFixed(2)}` : 'Sin permiso'}
+                subtexto={
+                    puedeResumenCaja
+                        ? can('reportes.ver_historicos')
+                            ? comparativa.texto
+                            : `${operacionesHoy} cobros en el turno`
+                        : 'Consulta con el administrador'
+                }
+                tonoSubtexto={puedeResumenCaja ? comparativa.tono : undefined}
                 icono={<TrendingUp size={20} />}
                 tono="crear"
             />
             <TarjetaIndicador
-                etiqueta="Caja actual"
+                etiqueta="Caja física actual"
                 valor={valorCaja}
-                subtexto={can('caja.ver_balance') ? subtextoCaja : 'Consulta con el administrador'}
+                subtexto={puedeBalance ? subtextoCaja : 'Consulta con el administrador'}
                 icono={<Wallet size={20} />}
                 tono="historial"
-                desactualizado={can('caja.ver_balance') && balanceDudoso}
+                desactualizado={puedeBalance && balanceDudoso}
                 avisoDesactualizado={`sin confirmar · ${hace(balanceActualizadoEn)}`}
-                tituloAviso={balanceActualizadoEn ? `Último dato del servidor: ${horaDe(balanceActualizadoEn)}` : 'Todavía sin respuesta del servidor'}
+                tituloAviso={
+                    balanceActualizadoEn
+                        ? `Último dato del servidor: ${horaDe(balanceActualizadoEn)}`
+                        : 'Todavía sin respuesta del servidor'
+                }
             />
             <TarjetaIndicador
-                etiqueta="Llaves pendientes"
-                valor={llavesPendientes}
-                subtexto="por devolver al control"
-                icono={<Key size={20} />}
-                // Sin pendientes es un dato más; con pendientes es una tarea.
-                tono={llavesPendientes > 0 ? 'editar' : 'neutro'}
-                destacado={llavesPendientes > 0}
+                etiqueta="Aforo en sala"
+                valor={visitasActivas}
+                subtexto={`${cuentasActivas} cuentas · ${personasHoy > 0 ? `${personasHoy} ingresos hoy` : `${duchasActivas} en ducha`}`}
+                icono={<Users size={20} />}
+                tono="stock"
             />
+            {puedeResumenCaja ? (
+                <TarjetaIndicador
+                    etiqueta="Ticket promedio"
+                    valor={`S/ ${ticketProm.toFixed(2)}`}
+                    subtexto={`${operacionesHoy} ${operacionesHoy === 1 ? 'operación' : 'operaciones'} · ${llavesPendientes} llaves en uso`}
+                    icono={<Receipt size={20} />}
+                    tono="editar"
+                    destacado={llavesPendientes > 0 && operacionesHoy === 0}
+                />
+            ) : (
+                <TarjetaIndicador
+                    etiqueta="Llaves pendientes"
+                    valor={llavesPendientes}
+                    subtexto="por devolver al control"
+                    icono={<Key size={20} />}
+                    tono={llavesPendientes > 0 ? 'editar' : 'neutro'}
+                    destacado={llavesPendientes > 0}
+                />
+            )}
         </div>
     );
 };

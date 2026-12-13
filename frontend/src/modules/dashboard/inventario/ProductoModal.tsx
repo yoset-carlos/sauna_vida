@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { Loader2, Save, X, AlertTriangle, ArrowRight } from 'lucide-react';
 import api from '../../../api/axios';
+import { usePermissions } from '../../../hooks/usePermissions';
 import { requiereConversion } from './tipos';
 import type { ItemInventario, TipoItem, ImpactoConversion } from './tipos';
 
@@ -21,7 +22,8 @@ const TIPOS: { id: TipoItem; etiqueta: string }[] = [
 const CATEGORIAS = ['General', 'Bebidas', 'Snacks', 'Sauna', 'Otros'];
 
 const ProductoModal = ({ item, onCerrar, onExito, onAjustarStock }: Props) => {
-    const tipoOriginal: TipoItem = item?.tipo || 'venta';
+    const { can } = usePermissions();
+    const tipoOriginal: TipoItem = item?.tipo || (can('productos.crear') ? 'venta' : 'servicio');
 
     const [form, setForm] = useState({
         tipo: tipoOriginal,
@@ -40,6 +42,17 @@ const ProductoModal = ({ item, onCerrar, onExito, onAjustarStock }: Props) => {
 
     const editando = !!item;
     const esServicio = form.tipo === 'servicio';
+    const puedeCambiarPrecio = !editando || (esServicio ? can('servicios.modificar_precio') : can('productos.modificar_precio'));
+    const puedeConvertir = tipoOriginal === 'servicio' ? can('servicios.convertir') : can('productos.convertir');
+    const tiposDisponibles = TIPOS.filter((t) => {
+        if (!editando) {
+            return t.id === 'servicio' ? can('servicios.crear') : can('productos.crear');
+        }
+        if (requiereConversion(tipoOriginal, t.id)) {
+            return puedeConvertir;
+        }
+        return true;
+    });
     // Cambiar entre venta y alquiler es solo un flag; cruzar a servicio mueve el
     // item de tabla y por eso hay que avisar antes de guardar.
     const convirtiendo = editando && requiereConversion(tipoOriginal, form.tipo);
@@ -75,7 +88,7 @@ const ProductoModal = ({ item, onCerrar, onExito, onAjustarStock }: Props) => {
         // El costo solo se manda al crear. Al editar lo mantiene el promedio ponderado de
         // las compras; sobrescribirlo desde la ficha desalinearía el valor del inventario
         // respecto de lo que realmente se pagó por él.
-        if (!editando && !esServicio && form.costo_unitario !== '') {
+        if (!editando && !esServicio && form.costo_unitario !== '' && can('inventario.gestionar_costos')) {
             datos.costo_unitario = parseFloat(form.costo_unitario);
         }
 
@@ -125,7 +138,7 @@ const ProductoModal = ({ item, onCerrar, onExito, onAjustarStock }: Props) => {
                     <div className="space-y-2">
                         <label className="text-[10px] font-black text-emerald-700 uppercase tracking-widest">Tipo</label>
                         <div className="p-1.5 bg-emerald-50/50 rounded-2xl flex gap-1 border border-emerald-100">
-                            {TIPOS.map((t) => (
+                            {tiposDisponibles.map((t) => (
                                 <button
                                     key={t.id} type="button"
                                     onClick={() => setForm({ ...form, tipo: t.id })}
@@ -160,19 +173,20 @@ const ProductoModal = ({ item, onCerrar, onExito, onAjustarStock }: Props) => {
                             <label className="text-[10px] font-black text-emerald-700 uppercase tracking-widest">Precio (S/)</label>
                             <input
                                 required type="number" step="0.5" min="0" value={form.precio}
+                                disabled={!puedeCambiarPrecio}
                                 onChange={(e) => setForm({ ...form, precio: e.target.value })}
-                                className="w-full h-12 bg-white border border-emerald-200 rounded-2xl px-4 text-emerald-900 font-bold focus:border-emerald-400 focus:ring-4 focus:ring-emerald-200/20 outline-none transition-all"
+                                className="w-full h-12 bg-white border border-emerald-200 rounded-2xl px-4 text-emerald-900 font-bold focus:border-emerald-400 focus:ring-4 focus:ring-emerald-200/20 outline-none transition-all disabled:bg-gray-50 disabled:text-gray-400"
                             />
                         </div>
 
                         {/* El costo se escribe una sola vez, al dar de alta. A partir de ahí
                             lo recalcula el promedio ponderado con cada compra registrada. */}
-                        {!esServicio && (
+                        {!esServicio && can('inventario.ver_costos') && (
                             <div className="space-y-2">
                                 <label className="text-[10px] font-black text-emerald-700 uppercase tracking-widest">
                                     Costo por unidad (S/)
                                 </label>
-                                {editando && !convirtiendo ? (
+                                {(editando && !convirtiendo) || !can('inventario.gestionar_costos') ? (
                                     <div className="w-full h-12 bg-emerald-50/50 border border-emerald-100 rounded-2xl px-4 flex items-center">
                                         <span className="text-emerald-900 font-black">
                                             {item?.costo_unitario != null
@@ -226,8 +240,9 @@ const ProductoModal = ({ item, onCerrar, onExito, onAjustarStock }: Props) => {
                                         <label className="text-[10px] font-black text-emerald-700 uppercase tracking-widest">Stock inicial</label>
                                         <input
                                             required type="number" min="0" value={form.stock_inicial}
+                                            disabled={!can('inventario.ajustar_stock')}
                                             onChange={(e) => setForm({ ...form, stock_inicial: e.target.value })}
-                                            className="w-full h-12 bg-white border border-emerald-200 rounded-2xl px-4 text-emerald-900 font-bold focus:border-emerald-400 focus:ring-4 focus:ring-emerald-200/20 outline-none transition-all"
+                                            className="w-full h-12 bg-white border border-emerald-200 rounded-2xl px-4 text-emerald-900 font-bold focus:border-emerald-400 focus:ring-4 focus:ring-emerald-200/20 outline-none transition-all disabled:bg-gray-50 disabled:text-gray-400"
                                         />
                                     </div>
                                 ) : (
@@ -237,7 +252,7 @@ const ProductoModal = ({ item, onCerrar, onExito, onAjustarStock }: Props) => {
                                             <span className="text-emerald-900 font-black">
                                                 {item?.requiere_preparacion ? 'Sin control' : `${Number(item?.inventario?.stock_actual ?? 0)} u.`}
                                             </span>
-                                            {onAjustarStock && item && !item.requiere_preparacion && (
+                                            {onAjustarStock && item && !item.requiere_preparacion && can('inventario.ajustar_stock') && (
                                                 <button
                                                     type="button"
                                                     onClick={() => onAjustarStock(item)}

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Key, PackageOpen, Plus, Loader2, Save, Trash2, Edit2, RotateCcw, AlertTriangle } from 'lucide-react';
 import api from '../../api/axios';
 import { APP_VERSION, APP_VERSION_FECHA } from '../../version';
+import { usePermissions } from '../../hooks/usePermissions';
 
 interface Llave {
     id: number;
@@ -18,6 +19,7 @@ interface Servicio {
 }
 
 const ConfiguracionModulo = () => {
+    const { can } = usePermissions();
     const [activeTab, setActiveTab] = useState<'llaves' | 'servicios'>('llaves');
     
     // Llaves State
@@ -192,8 +194,9 @@ const ConfiguracionModulo = () => {
 
             {/* Content: Llaves */}
             {activeTab === 'llaves' && (
-                <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-6 animate-fade-in">
+                <div className={`grid grid-cols-1 ${can('llaves.crear') ? 'lg:grid-cols-[300px_1fr]' : ''} gap-6 animate-fade-in`}>
                     {/* Añadir Llaves form */}
+                    {can('llaves.crear') && (
                     <div className="bg-white p-6 rounded-[2rem] border border-emerald-100 shadow-sm h-fit">
                         <h4 className="text-sm font-black uppercase tracking-widest text-emerald-900 mb-6 flex items-center gap-2">
                             <Plus size={16} className="text-emerald-500" /> Añadir Llaves
@@ -236,6 +239,7 @@ const ConfiguracionModulo = () => {
                             </button>
                         </form>
                     </div>
+                    )}
 
                     {/* Lista de llaves */}
                     <div className="bg-white p-6 rounded-[2rem] border border-emerald-100 shadow-sm">
@@ -271,7 +275,7 @@ const ConfiguracionModulo = () => {
 
                                             {/* Hover Actions */}
                                             <div className="absolute inset-0 bg-black/60  rounded-xl opacity-0 group-hover:opacity-100 transition-all duration-200 flex flex-col items-center justify-center gap-1.5 pointer-events-none group-hover:pointer-events-auto p-1">
-                                                {!isEnUso && (
+                                                {!isEnUso && can('llaves.administrar_estado') && (
                                                     <button 
                                                         onClick={() => handleEliminarLlave(llave.id)}
                                                         className="w-full text-center py-1 bg-rose-500 hover:bg-rose-600 text-white rounded font-bold text-[8px] uppercase tracking-widest"
@@ -279,7 +283,7 @@ const ConfiguracionModulo = () => {
                                                         Eliminar
                                                     </button>
                                                 )}
-                                                {isPerdido && (
+                                                {isPerdido && can('llaves.reponer') && (
                                                     <button 
                                                         onClick={() => handleActualizarEstadoLlave(llave.id, 'disponible')}
                                                         className="w-full text-center py-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded font-bold text-[8px] uppercase tracking-widest"
@@ -287,7 +291,7 @@ const ConfiguracionModulo = () => {
                                                         Reponer (Dar Alta)
                                                     </button>
                                                 )}
-                                                {!isPerdido && llave.estado !== 'mantenimiento' && !isEnUso && (
+                                                {!isPerdido && llave.estado !== 'mantenimiento' && !isEnUso && can('llaves.administrar_estado') && (
                                                     <button 
                                                         onClick={() => handleActualizarEstadoLlave(llave.id, 'mantenimiento')}
                                                         className="w-full text-center py-1 bg-amber-500 hover:bg-amber-600 text-white rounded font-bold text-[8px] uppercase tracking-widest"
@@ -295,7 +299,7 @@ const ConfiguracionModulo = () => {
                                                         Mantenimiento
                                                     </button>
                                                 )}
-                                                {isMantenimiento && (
+                                                {isMantenimiento && can('llaves.administrar_estado') && (
                                                     <button 
                                                         onClick={() => handleActualizarEstadoLlave(llave.id, 'disponible')}
                                                         className="w-full text-center py-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded font-bold text-[8px] uppercase tracking-widest"
@@ -352,12 +356,14 @@ const ConfiguracionModulo = () => {
                                                     <td className="py-3 text-xs text-gray-600 font-bold">{cliente?.dni || 'N/A'}</td>
                                                     <td className="py-3 text-xs text-gray-500 font-medium">{fecha}</td>
                                                     <td className="py-3 text-right">
-                                                        <button
-                                                            onClick={() => handleActualizarEstadoLlave(llave.id, 'disponible')}
-                                                            className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-[9px] uppercase tracking-widest transition-all active:scale-95"
-                                                        >
-                                                            Reponer Llave
-                                                        </button>
+                                                        {can('llaves.reponer') && (
+                                                            <button
+                                                                onClick={() => handleActualizarEstadoLlave(llave.id, 'disponible')}
+                                                                className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-[9px] uppercase tracking-widest transition-all active:scale-95"
+                                                            >
+                                                                Reponer Llave
+                                                            </button>
+                                                        )}
                                                     </td>
                                                 </tr>
                                             );
@@ -377,6 +383,7 @@ const ConfiguracionModulo = () => {
                         <h4 className="text-sm font-black uppercase tracking-widest text-emerald-900 flex items-center gap-2">
                             <PackageOpen size={16} className="text-emerald-500" /> Lista de Servicios Generales
                         </h4>
+                        {can('servicios.crear') && (
                         <button
                             onClick={() => {
                                 setEditingServicio(null);
@@ -392,6 +399,7 @@ const ConfiguracionModulo = () => {
                         >
                             <Plus size={14} /> Nuevo Servicio
                         </button>
+                        )}
                     </div>
 
                     {serviciosLoading ? (
@@ -411,22 +419,24 @@ const ConfiguracionModulo = () => {
                                         <p className="text-emerald-600 font-bold text-xs mt-0.5">S/ {parseFloat(srv.precio).toFixed(2)}</p>
                                     </div>
                                     <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <button 
-                                            onClick={() => {
-                                                setEditingServicio(srv);
-                                                setServicioForm({ 
-                                                    nombre: srv.nombre, 
-                                                    precio: parseFloat(srv.precio).toString(),
-                                                    duracion_minutos: (srv.duracion_minutos || 0).toString(),
-                                                    control_tiempo: !!srv.control_tiempo
-                                                });
-                                                setIsServicioModalOpen(true);
-                                            }}
-                                            className="w-8 h-8 flex items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-500 hover:text-white transition-all shadow-sm"
-                                        >
-                                            <Edit2 size={14} />
-                                        </button>
-                                        {!isRequiredHardcoded && (
+                                        {can('servicios.editar') && (
+                                            <button 
+                                                onClick={() => {
+                                                    setEditingServicio(srv);
+                                                    setServicioForm({ 
+                                                        nombre: srv.nombre, 
+                                                        precio: parseFloat(srv.precio).toString(),
+                                                        duracion_minutos: (srv.duracion_minutos || 0).toString(),
+                                                        control_tiempo: !!srv.control_tiempo
+                                                    });
+                                                    setIsServicioModalOpen(true);
+                                                }}
+                                                className="w-8 h-8 flex items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-500 hover:text-white transition-all shadow-sm"
+                                            >
+                                                <Edit2 size={14} />
+                                            </button>
+                                        )}
+                                        {!isRequiredHardcoded && can('servicios.desactivar') && (
                                             <button 
                                                 onClick={() => handleEliminarServicio(srv.id)}
                                                 className="w-8 h-8 flex items-center justify-center rounded-lg bg-rose-50 text-rose-500 hover:bg-rose-500 hover:text-white transition-all shadow-sm"

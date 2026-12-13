@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import api from '../../api/axios';
+import { usePermissions } from '../../hooks/usePermissions';
 import { X, User as UserIcon, Search, Loader2, CheckCircle2, AlertCircle, Zap, Plus, Minus, Gift } from 'lucide-react';
 import ComandaTicket from './ComandaTicket';
 import IngresoLlaves, { Llave } from './ingreso/IngresoLlaves';
@@ -15,6 +16,7 @@ interface NuevoIngresoModalProps {
 }
 
 const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
+    const { can } = usePermissions();
     const [loading, setLoading] = useState(false);
     const [searchingDni, setSearchingDni] = useState(false);
     const [llaves, setLlaves] = useState<Llave[]>([]);
@@ -32,6 +34,7 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
         monto_pago: 0 as number | string,
         medio_pago: 'Efectivo',
         is_invitado: false,
+        motivo_cortesia: '',
         is_solo_ducha: false
     });
 
@@ -140,6 +143,12 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
             return;
         }
 
+        if (formData.is_invitado && formData.motivo_cortesia.trim().length < 5) {
+            setMessage({ text: 'Indica el motivo de la cortesía (mínimo 5 caracteres)', type: 'error' });
+            setLoading(false);
+            return;
+        }
+
         const payload = {
             dni: formData.dni,
             nombre: formData.nombre,
@@ -151,6 +160,7 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
             monto_pago: formData.monto_pago === '' ? 0 : parseFloat(formData.monto_pago.toString()),
             medio_pago: formData.medio_pago,
             is_invitado: formData.is_invitado,
+            motivo_cortesia: formData.is_invitado ? formData.motivo_cortesia.trim() : undefined,
             is_solo_ducha: formData.is_solo_ducha
         };
 
@@ -403,19 +413,21 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                         {contador('cantidad_ninos', 'Niños', ninos)}
 
                         <div className="col-span-2 lg:col-span-1 flex gap-2">
-                            <button
-                                type="button"
-                                aria-pressed={formData.is_invitado}
-                                onClick={() => setFormData({ ...formData, is_invitado: !formData.is_invitado })}
-                                className={`h-12 px-3 rounded-xl border-2 transition-all flex items-center gap-2 ${
-                                    formData.is_invitado
-                                        ? 'bg-emerald-600 border-emerald-700 text-white shadow-md shadow-emerald-600/25'
-                                        : 'bg-white border-emerald-100 text-emerald-600 hover:border-emerald-300'
-                                }`}
-                            >
-                                <Gift size={16} />
-                                <span className="text-[10px] font-black uppercase tracking-widest">Cortesía</span>
-                            </button>
+                            {can('visitas.autorizar_cortesia') && (
+                                <button
+                                    type="button"
+                                    aria-pressed={formData.is_invitado}
+                                    onClick={() => setFormData({ ...formData, is_invitado: !formData.is_invitado })}
+                                    className={`h-12 px-3 rounded-xl border-2 transition-all flex items-center gap-2 ${
+                                        formData.is_invitado
+                                            ? 'bg-emerald-600 border-emerald-700 text-white shadow-md shadow-emerald-600/25'
+                                            : 'bg-white border-emerald-100 text-emerald-600 hover:border-emerald-300'
+                                    }`}
+                                >
+                                    <Gift size={16} />
+                                    <span className="text-[10px] font-black uppercase tracking-widest">Cortesía</span>
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 aria-pressed={formData.is_solo_ducha}
@@ -430,6 +442,20 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                                 <span className="text-[10px] font-black uppercase tracking-widest">Sólo ducha</span>
                             </button>
                         </div>
+                        {formData.is_invitado && can('visitas.autorizar_cortesia') && (
+                            <div className="col-span-2 lg:col-span-5">
+                                <input
+                                    type="text"
+                                    required
+                                    minLength={5}
+                                    maxLength={500}
+                                    placeholder="Motivo de la cortesía (ej. invitado de gerencia, compensación autorizada...)"
+                                    value={formData.motivo_cortesia}
+                                    onChange={(e) => setFormData({ ...formData, motivo_cortesia: e.target.value })}
+                                    className="w-full h-11 bg-emerald-50/70 border border-emerald-200 rounded-xl px-4 text-xs font-bold text-emerald-950 placeholder:text-emerald-600/60 focus:outline-none focus:border-emerald-500"
+                                />
+                            </div>
+                        )}
                     </div>
                 </header>
 

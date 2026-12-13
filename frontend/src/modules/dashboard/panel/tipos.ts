@@ -1,10 +1,5 @@
 /**
  * Tipos del Panel de Control.
- *
- * `GET /dashboard/stats` devuelve bastante más de lo que el panel dibuja
- * (actividad_reciente, grafico_categorias, alquileres_resumen, servicios_hoy…).
- * Aquí sólo se declara lo que se consume: si mañana el panel muestra algo más,
- * se añade aquí y TypeScript señala dónde falta el `?? []`.
  */
 
 export interface ServicioResumen {
@@ -59,33 +54,83 @@ export interface PuntoIngresos {
     fecha: string;
 }
 
+export interface PuntoAfluenciaHora {
+    hora: string;
+    etiqueta: string;
+    hoy: number;
+    historico: number;
+}
+
+export interface HoraPicoInfo {
+    hora: string;
+    rango: string;
+    personas_hoy: number;
+    personas_30d: number;
+    fuente: '30d' | 'hoy';
+}
+
+export interface CategoriaResumen {
+    name: string;
+    value: number;
+}
+
+export interface AlquilerResumen {
+    nombre: string;
+    alquilados: number;
+    stock_total: number;
+}
+
+export interface ActividadItem {
+    id: string;
+    tipo: 'ingreso' | 'salida' | 'pago' | 'gasto';
+    descripcion: string;
+    cliente: string;
+    fecha: string;
+    monto: number | string | null;
+}
+
 export interface EstadisticasPanel {
+    balance?: number | null;
     ingresos_caja_actual?: number;
+    efectivo_caja_actual?: number;
+    yape_caja_actual?: number;
+    egresos_caja_actual?: number;
+    operaciones_hoy?: number;
+    ticket_promedio_hoy?: number;
+    promedio_diario_7d?: number;
+    visitas_hoy?: number;
+    personas_hoy?: number;
+    afluencia_horaria?: PuntoAfluenciaHora[];
+    hora_pico?: HoraPicoInfo | null;
+    servicios_hoy?: number;
+    alertas_stock?: number;
+    clientes_activos?: number;
     llaves_pendientes?: number;
-    /** Serie de 7 días; el panel sólo lee [5], que es ayer ([6] es hoy). */
+    /** Serie de 7 días; [5] es ayer y [6] es hoy. */
     grafico_ingresos?: PuntoIngresos[];
+    grafico_categorias?: CategoriaResumen[];
     servicios_breakdown?: ServicioResumen[];
+    alquileres_resumen?: AlquilerResumen[];
     ventas_productos_top?: VentaProducto[];
     ventas_productos_all?: VentaProducto[];
     ventas_productos_total?: number;
     alertas_stock_detalle?: AlertaStock[];
+    actividad_reciente?: ActividadItem[];
     pedidos_pendientes?: PedidoPendiente[];
     duchas_activas?: DuchaActiva[];
-    /** El endpoint manda más claves que hoy nadie dibuja. */
     [clave: string]: unknown;
 }
 
-/**
- * Estado inicial. `setStats` reemplaza el objeto entero, así que una clave que el
- * backend deje de mandar pasa a `undefined` en vez de conservar su valor anterior;
- * por eso todo el panel normaliza con `?? []` antes de recorrer.
- */
 export const ESTADISTICAS_VACIAS: EstadisticasPanel = {
     alertas_stock_detalle: [],
     grafico_ingresos: [],
+    grafico_categorias: [],
     servicios_breakdown: [],
+    alquileres_resumen: [],
     ventas_productos_top: [],
     ventas_productos_all: [],
     ventas_productos_total: 0,
+    actividad_reciente: [],
+    afluencia_horaria: [],
     pedidos_pendientes: [],
 };

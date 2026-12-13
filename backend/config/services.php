@@ -31,4 +31,9 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'factiliza' => [
+        'token' => env('FACTILIZA_TOKEN'),
+        'url' => env('FACTILIZA_URL'),
+    ],
+
 ];

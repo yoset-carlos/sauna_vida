@@ -4,6 +4,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { RouterProvider } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import { ConfirmacionOperativaProvider } from './context/ConfirmacionOperativaContext';
 import { CajaProvider } from './context/CajaContext';
 import router from './app/routes';
 import { purgarCacheHeredado } from './utils/localCache';
@@ -20,9 +21,11 @@ if ('serviceWorker' in navigator) {
 ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
         <QueryClientProvider client={consultas}><AuthProvider>
-            <CajaProvider>
-                <RouterProvider router={router} />
-            </CajaProvider>
+            <ConfirmacionOperativaProvider>
+                <CajaProvider>
+                    <RouterProvider router={router} />
+                </CajaProvider>
+            </ConfirmacionOperativaProvider>
         </AuthProvider></QueryClientProvider>
     </React.StrictMode>,
 );

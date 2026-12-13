@@ -1,5 +1,6 @@
 import { usePermissions } from '../../hooks/usePermissions';
 import { Permitir } from '../../components/Permitir';
+import { useConfirmarOperacion } from '../../context/ConfirmacionOperativaContext';
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useCaja } from '../../context/CajaContext';
@@ -27,6 +28,7 @@ import ResumenIndicadores from './panel/ResumenIndicadores';
 import TituloBanda from './panel/TituloBanda';
 import ColumnaServicios from './panel/ColumnaServicios';
 import ColumnaVentasBarra from './panel/ColumnaVentasBarra';
+import ColumnaAlquileres from './panel/ColumnaAlquileres';
 import ColumnaInventario from './panel/ColumnaInventario';
 import NuevaDuchaModal from './NuevaDuchaModal';
 import DuchaAlertModal from './DuchaAlertModal';
@@ -51,6 +53,7 @@ import { APP_VERSION, CLAVE_VERSION_VISTA } from '../../version';
 // se carga aparte para que la caja arranque rapido. Se precarga apenas el navegador esta
 // ocioso, asi el modulo ya esta en cache cuando el internet del local falle.
 const ReportesModulo = lazy(() => import('./ReportesModulo'));
+const PanelAnaliticaAdmin = lazy(() => import('./panel/PanelAnaliticaAdmin'));
 
 const CargandoModulo = () => (
     <div className="flex flex-col items-center justify-center py-20">
@@ -61,7 +64,8 @@ const CargandoModulo = () => (
 
 const DashboardPage = () => {
     const { user, logout } = useAuth();
-    const { can } = usePermissions();
+    const { can, canAny } = usePermissions();
+    const confirmarOperacion = useConfirmarOperacion();
     const {
         abierta, loading: cajaLoading, balance, visitasActivasCount, cuentasActivasCount,
         refrescarEstado, caja, origenBalance, balanceActualizadoEn, efectivoPendienteSync,
@@ -236,8 +240,12 @@ const DashboardPage = () => {
 
     const handleEliminarDucha = async (id: number) => {
         try {
-            if (window.confirm('¿Estás seguro de que deseas eliminar este registro de ducha (por error)?')) {
-                await api.delete(`/consumos/${id}`);
+            const confirmacion = await confirmarOperacion({
+                titulo: 'Anular registro de ducha',
+                descripcion: 'Se conservará el registro histórico y se verificará que no tenga pagos asociados.',
+            });
+            if (confirmacion) {
+                await api.delete(`/consumos/${id}`, { data: confirmacion });
                 fetchStats();
             }
         } catch (error: any) {
@@ -294,7 +302,23 @@ const DashboardPage = () => {
             {/* Background — Verde Menta: color sólido claro, cero costo GPU */}
             <div className="absolute inset-0 bg-superficie-suave"></div>
 
-            {!abierta && activeTab === 'dashboard' && can('caja.abrir') && <AperturaCajaModal />}
+            {!abierta && activeTab === 'dashboard' && (
+                can('caja.abrir') ? (
+                    <AperturaCajaModal />
+                ) : (
+                    <div className="fixed inset-0 z-modal flex items-center justify-center p-4 bg-emerald-950/30">
+                        <div className="bg-white max-w-md w-full rounded-[2rem] border border-emerald-200 p-6 shadow-xl text-center space-y-3">
+                            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center">
+                                <Lock size={22} />
+                            </div>
+                            <h3 className="text-lg font-black text-emerald-950">Caja cerrada</h3>
+                            <p className="text-xs font-medium text-gray-600 leading-relaxed">
+                                Todavía no hay un turno de caja abierto y tu cuenta no tiene permiso para abrir caja. Solicita la apertura a un trabajador autorizado.
+                            </p>
+                        </div>
+                    </div>
+                )
+            )}
 
             {/* ═══ TOP BAR — Warm Amber Glass Style ═══ */}
             {/* Navbar — Verde Menta Claro con Acento */}
@@ -320,8 +344,12 @@ const DashboardPage = () => {
                         <TabButton icon={<LayoutDashboard size={18} strokeWidth={2.5} />} label="Dashboard" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
                         <TabButton icon={<Users size={18} strokeWidth={2.5} />} label="Clientes" active={activeTab === 'clientes'} onClick={() => setActiveTab('clientes')} />
                         <TabButton icon={<Package size={18} strokeWidth={2.5} />} label="Inventario" active={activeTab === 'inventario'} onClick={() => setActiveTab('inventario')} />
-                        <Permitir permiso={"caja.ver_resumen"}><TabButton icon={<LineChart size={18} strokeWidth={2.5} />} label="Reportes" active={activeTab === 'reportes'} onClick={() => setActiveTab('reportes')} /></Permitir>
-                        <Permitir permiso={"caja.ver_resumen"}><TabButton icon={<Archive size={18} strokeWidth={2.5} />} label="Cajas" active={activeTab === 'cajas'} onClick={() => setActiveTab('cajas')} /></Permitir>
+                        {canAny('reportes.ver_operativos', 'reportes.ver_historicos', 'reportes.ver_ganancias') && (
+                            <TabButton icon={<LineChart size={18} strokeWidth={2.5} />} label="Reportes" active={activeTab === 'reportes'} onClick={() => setActiveTab('reportes')} />
+                        )}
+                        {canAny('caja.ver_resumen', 'caja.ver_historial') && (
+                            <TabButton icon={<Archive size={18} strokeWidth={2.5} />} label="Cajas" active={activeTab === 'cajas'} onClick={() => setActiveTab('cajas')} />
+                        )}
                         {esAdministrador && (
                             <TabButton icon={<UserIcon size={18} strokeWidth={2.5} />} label="Usuarios" active={activeTab === 'usuarios'} onClick={() => setActiveTab('usuarios')} />
                         )}
@@ -375,8 +403,8 @@ const DashboardPage = () => {
                 <header className="relative z-panel h-16 px-3 lg:px-5 flex items-center justify-between gap-3 shrink-0 border-b border-emerald-300 bg-emerald-100 shadow-[0_4px_20px_rgba(6,78,59,0.06)]">
                     <div className="flex items-center gap-2 min-w-0 overflow-x-auto custom-scrollbar">
                         <QuickAction icon={<Key size={18} strokeWidth={2.5} />} label="Buscar Llave" hotkey="F1" onClick={() => setShowBuscadorLlave(true)} variant="sky" />
-                        <QuickAction icon={<ShoppingCart size={18} strokeWidth={2.5} />} label="Venta Rápida" hotkey="F2" onClick={() => setShowVentaDirecta(true)} variant="purple" />
-                        <QuickAction icon={<UserPlus size={18} strokeWidth={2.5} />} label="Nuevo Ingreso" hotkey="F3" onClick={() => setShowNuevoIngreso(true)} variant="sky" />
+                        <Permitir permiso={"ventas.registrar"}><QuickAction icon={<ShoppingCart size={18} strokeWidth={2.5} />} label="Venta Rápida" hotkey="F2" onClick={() => setShowVentaDirecta(true)} variant="purple" /></Permitir>
+                        <Permitir permiso={"visitas.registrar"}><QuickAction icon={<UserPlus size={18} strokeWidth={2.5} />} label="Nuevo Ingreso" hotkey="F3" onClick={() => setShowNuevoIngreso(true)} variant="sky" /></Permitir>
                         <Permitir permiso={"caja.egreso_manual"}><QuickAction icon={<Banknote size={18} strokeWidth={2.5} />} label="Gasto" hotkey="F4" onClick={() => setShowRegistrarGasto(true)} variant="amber" /></Permitir>
                         <QuickAction icon={<Receipt size={18} strokeWidth={2.5} />} label="Cobrar" hotkey="F6" onClick={irACobrar} variant="emerald" />
                         <Permitir permiso={"caja.cerrar"}><QuickAction icon={<Lock size={18} strokeWidth={2.5} />} label="Cerrar Caja" onClick={() => setShowCierreCaja(true)} variant="rose" /></Permitir>
@@ -404,22 +432,61 @@ const DashboardPage = () => {
                 {activeTab === 'dashboard' && (
                     <div className="flex-1 overflow-y-auto min-h-0 custom-scrollbar relative z-10 flex flex-col p-6 gap-5">
 
-                        {/* Título del módulo. Las acciones rápidas ahora viven en la barra
-                            superior, disponibles desde cualquier pantalla. */}
-                        <div className="flex items-center gap-3 shrink-0 px-2 lg:px-0">
-                            <h2 className="text-xl font-black text-emerald-950 tracking-tight">Panel de Control</h2>
-                            <span className="text-[9px] font-bold text-emerald-700 uppercase tracking-widest mt-1">
-                                {new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })}
-                            </span>
+                        {/* Cabecera ejecutiva con alertas rápidas accionables */}
+                        <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 px-2 lg:px-0">
+                            <div className="flex flex-wrap items-baseline gap-3">
+                                <h2 className="text-2xl font-black text-emerald-950 tracking-tight">Panel de Control</h2>
+                                <span className="text-xs font-bold text-emerald-700 capitalize">
+                                    {new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })}
+                                </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                                {(stats?.llaves_pendientes ?? 0) > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowBuscadorLlave(true)}
+                                        className="transition-transform active:scale-95"
+                                    >
+                                        <Insignia tono="editar" punto>
+                                            {stats.llaves_pendientes} {stats.llaves_pendientes === 1 ? 'llave' : 'llaves'} en sala
+                                        </Insignia>
+                                    </button>
+                                )}
+                                {(stats?.alertas_stock ?? 0) > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setActiveTab('inventario')}
+                                        className="transition-transform active:scale-95"
+                                    >
+                                        <Insignia tono="eliminar" punto>
+                                            {stats.alertas_stock} stock bajo mínimo
+                                        </Insignia>
+                                    </button>
+                                )}
+                                {canAny('reportes.ver_operativos', 'reportes.ver_historicos', 'reportes.ver_ganancias') && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setActiveTab('reportes')}
+                                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 py-1.5 text-xs font-bold text-emerald-700 shadow-sm hover:bg-emerald-50 transition-all active:scale-95"
+                                    >
+                                        <LineChart size={14} /> Ver reportes
+                                    </button>
+                                )}
+                            </div>
                         </div>
 
-                        {/* ── Row 2: Resumen del Día — Premium Stats ── */}
+                        {/* ── Fila 1: KPIs principales ── */}
                         <ResumenIndicadores
                             visitasActivas={visitasActivasCount}
                             cuentasActivas={cuentasActivasCount}
                             duchasActivas={duchasActivas.length}
+                            personasHoy={stats?.personas_hoy ?? 0}
                             ingresosHoy={ingresosHoy}
                             ingresosAyer={ingresosAyer}
+                            egresosHoy={stats?.egresos_caja_actual ?? 0}
+                            ticketPromedio={stats?.ticket_promedio_hoy ?? 0}
+                            operacionesHoy={stats?.operaciones_hoy ?? 0}
                             balance={balance}
                             montoApertura={caja?.monto_inicial || 0}
                             llavesPendientes={stats?.llaves_pendientes || 0}
@@ -428,10 +495,36 @@ const DashboardPage = () => {
                             efectivoPendienteSync={efectivoPendienteSync}
                         />
 
-                        {/* ══ BANDA 1 — AHORA MISMO ══
-                            Lo que exige una acción del recepcionista: un temporizador corriendo
-                            y un pedido esperando en cocina. Va arriba y con las tarjetas más
-                            altas porque es lo único del panel donde hay que hacer algo. */}
+                        {/* ══ BANDA 1 — ANALÍTICA Y AVANCE DEL NEGOCIO ══ */}
+                        <section className="flex flex-col gap-3 shrink-0">
+                            <TituloBanda titulo="Rendimiento y hora pico" nota="avance del día" />
+                            <Suspense
+                                fallback={
+                                    <div className="h-56 rounded-3xl border border-emerald-100 bg-white flex items-center justify-center text-xs font-bold text-emerald-600 animate-pulse">
+                                        Cargando analítica del panel…
+                                    </div>
+                                }
+                            >
+                                <PanelAnaliticaAdmin
+                                    ingresosHoy={ingresosHoy}
+                                    efectivoHoy={stats?.efectivo_caja_actual ?? 0}
+                                    yapeHoy={stats?.yape_caja_actual ?? 0}
+                                    egresosHoy={stats?.egresos_caja_actual ?? 0}
+                                    promedioDiario7d={stats?.promedio_diario_7d ?? 0}
+                                    ingresosAyer={ingresosAyer}
+                                    graficoIngresos={stats?.grafico_ingresos ?? []}
+                                    graficoCategorias={stats?.grafico_categorias ?? []}
+                                    afluenciaHoraria={stats?.afluencia_horaria ?? []}
+                                    horaPico={stats?.hora_pico ?? null}
+                                    actividadReciente={stats?.actividad_reciente ?? []}
+                                    puedeVerFinanzas={can('caja.ver_resumen') || can('reportes.ver_ingresos')}
+                                    puedeVerHistoricos={can('reportes.ver_historicos')}
+                                    puedeVerVentas={can('reportes.ver_ventas')}
+                                />
+                            </Suspense>
+                        </section>
+
+                        {/* ══ BANDA 2 — OPERACIÓN EN VIVO ══ */}
                         <section className="flex flex-col gap-3 shrink-0">
                             <TituloBanda
                                 titulo="Ahora mismo"
@@ -440,8 +533,7 @@ const DashboardPage = () => {
                             />
 
                             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                                {/* Duchas y jacuzzi — el marco lo pone este contenedor, no PanelDuchas */}
-                                <div className="lg:col-span-7 h-[340px] overflow-hidden relative rounded-[2rem] bg-white border border-emerald-200 shadow-sm hover:shadow-md transition-shadow">
+                                <div className={`lg:col-span-7 ${duchasActivas.length > 0 || pendientesBarra > 0 ? 'h-[320px]' : 'h-[200px]'} overflow-hidden relative rounded-[2rem] bg-white border border-emerald-200 shadow-sm hover:shadow-md transition-all`}>
                                     <PanelDuchas
                                         duchas={duchasActivas}
                                         onFinalizar={handleFinalizarDucha}
@@ -451,8 +543,7 @@ const DashboardPage = () => {
                                     />
                                 </div>
 
-                                {/* Pedidos de barra — el marco lo pone este contenedor, no PanelPedidosBarra */}
-                                <div className="lg:col-span-5 h-[340px] overflow-hidden relative rounded-[2rem] bg-white border border-amber-200 shadow-sm hover:shadow-md transition-shadow">
+                                <div className={`lg:col-span-5 ${duchasActivas.length > 0 || pendientesBarra > 0 ? 'h-[320px]' : 'h-[200px]'} overflow-hidden relative rounded-[2rem] bg-white border border-amber-200 shadow-sm hover:shadow-md transition-all`}>
                                     <PanelPedidosBarra
                                         pedidos={stats?.pedidos_pendientes ?? []}
                                         onEntregar={handleEntregar}
@@ -461,15 +552,11 @@ const DashboardPage = () => {
                             </div>
                         </section>
 
-                        {/* ══ BANDA 2 — CÓMO VA EL DÍA ══
-                            Solo lectura. Es UNA tarjeta partida en tres, no tres tarjetas: así
-                            la fila se lee como una franja de resumen y no compite con la banda
-                            de acción. El color de cada columna vive en el punto y el ícono. */}
+                        {/* ══ BANDA 3 — CÓMO VA EL DÍA ══ */}
                         <section className="flex flex-col gap-3 shrink-0">
-                            <TituloBanda titulo="Cómo va el día" nota="solo lectura" />
+                            <TituloBanda titulo="Cómo va el día" nota="operación y stock" />
 
-                            <div className="rounded-[2rem] overflow-hidden bg-white border border-emerald-200 shadow-sm grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-emerald-100">
-
+                            <div className="rounded-[2rem] overflow-hidden bg-white border border-emerald-200 shadow-sm grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-emerald-100">
                                 <ColumnaServicios servicios={stats?.servicios_breakdown ?? []} />
 
                                 <Permitir permiso={"reportes.ver_ventas"}><ColumnaVentasBarra
@@ -478,6 +565,8 @@ const DashboardPage = () => {
                                     totalRegistros={stats?.ventas_productos_all?.length || 0}
                                     onVerDetalle={() => setShowVentasAll(true)}
                                 /></Permitir>
+
+                                <ColumnaAlquileres alquileres={stats?.alquileres_resumen ?? []} />
 
                                 <ColumnaInventario alertas={stats?.alertas_stock_detalle ?? []} />
                             </div>
@@ -587,8 +676,8 @@ const DashboardPage = () => {
                 <MobileTabButton icon={<LayoutDashboard size={18} />} label="Panel" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
                 <MobileTabButton icon={<Users size={18} />} label="Clientes" active={activeTab === 'clientes'} onClick={() => setActiveTab('clientes')} />
                 <MobileTabButton icon={<Package size={18} />} label="Stock" active={activeTab === 'inventario'} onClick={() => setActiveTab('inventario')} />
-                <Permitir permiso={"caja.ver_resumen"}><MobileTabButton icon={<Archive size={18} />} label="Cajas" active={activeTab === 'cajas'} onClick={() => setActiveTab('cajas')} /></Permitir>
-                <Permitir permiso={"caja.ver_resumen"}><MobileTabButton icon={<LineChart size={18} />} label="Reportes" active={activeTab === 'reportes'} onClick={() => setActiveTab('reportes')} /></Permitir>
+                {canAny('caja.ver_resumen', 'caja.ver_historial') && <MobileTabButton icon={<Archive size={18} />} label="Cajas" active={activeTab === 'cajas'} onClick={() => setActiveTab('cajas')} />}
+                {canAny('reportes.ver_operativos', 'reportes.ver_historicos', 'reportes.ver_ganancias') && <MobileTabButton icon={<LineChart size={18} />} label="Reportes" active={activeTab === 'reportes'} onClick={() => setActiveTab('reportes')} />}
                 {esAdministrador && (
                     <MobileTabButton icon={<UserIcon size={18} />} label="Usuarios" active={activeTab === 'usuarios'} onClick={() => setActiveTab('usuarios')} />
                 )}

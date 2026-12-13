@@ -8,6 +8,7 @@ use App\Models\CorreccionCaja;
 use App\Models\MovimientoCaja;
 use App\Models\Pago;
 use App\Models\Producto;
+use Illuminate\Support\Facades\DB;
 use Tests\SaunaVidaTestCase;
 
 /**

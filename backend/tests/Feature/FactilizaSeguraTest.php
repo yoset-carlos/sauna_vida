@@ -11,10 +11,12 @@ class FactilizaSeguraTest extends SaunaVidaTestCase
 {
     public function test_consulta_simulada_mantiene_la_verificacion_tls(): void
     {
-        $anteriorToken = getenv('FACTILIZA_TOKEN');
-        $anteriorUrl = getenv('FACTILIZA_URL');
-        putenv('FACTILIZA_TOKEN=token-ficticio-s01');
-        putenv('FACTILIZA_URL=https://factiliza.example.invalid/');
+        $anteriorToken = config('services.factiliza.token');
+        $anteriorUrl = config('services.factiliza.url');
+        config([
+            'services.factiliza.token' => 'token-ficticio-s01',
+            'services.factiliza.url' => 'https://factiliza.example.invalid/',
+        ]);
         try {
             do {
                 $dni = (string) random_int(10000000, 99999999);
@@ -39,8 +41,10 @@ class FactilizaSeguraTest extends SaunaVidaTestCase
             $this->assertNotFalse($opciones['verify'] ?? true, 'La verificación TLS no debe desactivarse.');
             Http::assertSent(fn (Request $peticion) => $peticion->url() === 'https://factiliza.example.invalid/'.$dni);
         } finally {
-            $anteriorToken === false ? putenv('FACTILIZA_TOKEN') : putenv('FACTILIZA_TOKEN='.$anteriorToken);
-            $anteriorUrl === false ? putenv('FACTILIZA_URL') : putenv('FACTILIZA_URL='.$anteriorUrl);
+            config([
+                'services.factiliza.token' => $anteriorToken,
+                'services.factiliza.url' => $anteriorUrl,
+            ]);
         }
     }
 }

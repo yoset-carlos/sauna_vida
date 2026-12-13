@@ -347,8 +347,8 @@ class PagoYVentaTest extends SaunaVidaTestCase
     }
 
     /**
-     * A-19: un ingreso sin DNI crea SIEMPRE un cliente nuevo. Al cancelarlo, la visita se
-     * iba pero la ficha se quedaba: asi se acumularon 215 fichas sin ninguna visita.
+     * S05 RN04 / CA21: al cancelar un ingreso, tanto la visita (estado='cancelado')
+     * como la ficha del cliente se conservan para mantener trazabilidad completa.
      */
     public function test_cancelar_una_visita_retira_la_ficha_del_cliente_sin_dni(): void
     {
@@ -359,7 +359,8 @@ class PagoYVentaTest extends SaunaVidaTestCase
 
         $this->comoAdmin()->deleteJson("/api/visitas/{$visita->id}", ['motivo' => 'QA-TEST corrección autorizada', 'reposicion_fisica' => true])->assertOk();
 
-        $this->assertDatabaseMissing('clientes', ['id' => $clienteId]);
+        $this->assertDatabaseHas('visitas', ['id' => $visita->id, 'estado' => 'cancelado']);
+        $this->assertDatabaseHas('clientes', ['id' => $clienteId]);
     }
 
     /** Con DNI la ficha se conserva: el proximo ingreso la reutiliza sola. */
@@ -380,8 +381,6 @@ class PagoYVentaTest extends SaunaVidaTestCase
         $this->comoAdmin()->deleteJson("/api/visitas/{$visitaId}", ['motivo' => 'QA-TEST corrección autorizada', 'reposicion_fisica' => true])->assertOk();
 
         $this->assertDatabaseHas('clientes', ['id' => $clienteId, 'dni' => $dni]);
-
-        DB::table('clientes')->where('id', $clienteId)->delete();
     }
 
     /** Si al cliente le quedan otras visitas, su ficha no se toca. */
@@ -411,14 +410,11 @@ class PagoYVentaTest extends SaunaVidaTestCase
         $this->comoAdmin()->deleteJson("/api/visitas/{$segunda->json('visita.id')}", ['motivo' => 'QA-TEST corrección autorizada', 'reposicion_fisica' => true])->assertOk();
 
         $this->assertDatabaseHas('clientes', ['id' => $clienteId]);
-
-        $this->comoAdmin()->deleteJson("/api/visitas/{$primera->json('visita.id')}", ['motivo' => 'QA-TEST corrección autorizada', 'reposicion_fisica' => true]);
-        DB::table('clientes')->where('id', $clienteId)->delete();
     }
 
     /**
-     * C-07 / cancelacion: el fallback por `descripcion LIKE %nombre%` podia alcanzar
-     * movimientos de otras visitas del mismo cliente.
+     * S05 CA21 / C-07: una visita con pagos registrados NO se puede cancelar ni borrar
+     * directamente, protegiendo tanto sus movimientos como los de otras visitas del cliente.
      */
     public function test_cancelar_una_visita_no_borra_movimientos_de_otra(): void
     {
@@ -435,12 +431,21 @@ class PagoYVentaTest extends SaunaVidaTestCase
             'monto_pago' => 10, 'medio_pago' => 'Efectivo',
         ])->assertCreated()->json('visita.id');
 
+        $movimientosPrimera = DB::table('movimientos_caja')
+            ->whereIn('pago_id', DB::table('pagos')->where('visita_id', $primera)->pluck('id'))
+            ->count();
         $movimientosSegunda = DB::table('movimientos_caja')
             ->whereIn('pago_id', DB::table('pagos')->where('visita_id', $segunda)->pluck('id'))
             ->count();
 
-        $this->comoAdmin()->deleteJson("/api/visitas/{$primera}", ['motivo' => 'QA-TEST corrección autorizada', 'reposicion_fisica' => true])->assertOk();
+        $this->comoAdmin()->deleteJson("/api/visitas/{$primera}", ['motivo' => 'QA-TEST corrección autorizada', 'reposicion_fisica' => true])->assertStatus(422);
 
+        $this->assertSame(
+            $movimientosPrimera,
+            DB::table('movimientos_caja')
+                ->whereIn('pago_id', DB::table('pagos')->where('visita_id', $primera)->pluck('id'))
+                ->count()
+        );
         $this->assertSame(
             $movimientosSegunda,
             DB::table('movimientos_caja')

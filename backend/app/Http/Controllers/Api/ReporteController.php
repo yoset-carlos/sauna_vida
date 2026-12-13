@@ -271,52 +271,62 @@ class ReporteController extends Controller
             'hasta' => 'required|date',
         ]);
 
+        $usuario = $request->user();
+        $puedeIngresos = $usuario->can('reportes.ver_ingresos');
+        $puedeEgresos = $usuario->can('reportes.ver_egresos');
+        $puedeVentas = $usuario->can('reportes.ver_ventas');
+
         $desde = $request->query('desde') . ' 00:00:00';
         $hasta = $request->query('hasta') . ' 23:59:59';
 
         // 1. Resumen por medio de pago (Ingresos)
-        $pagosPorMetodo = MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
+        $pagosPorMetodo = $puedeIngresos ? MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
             ->where('tipo', 'ingreso')
             ->select('medio_pago', DB::raw('SUM(monto) as total'))
             ->groupBy('medio_pago')
-            ->get();
+            ->get() : collect();
 
         // 2. Resumen por tipo de movimiento (Ingresos vs Egresos)
         $resumenFlujo = MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
             ->select('tipo', DB::raw('SUM(monto) as total'))
             ->groupBy('tipo')
-            ->get();
+            ->get()
+            ->filter(fn ($fila) => ($fila->tipo === 'ingreso' && $puedeIngresos) || ($fila->tipo === 'egreso' && $puedeEgresos))
+            ->values();
 
         // 3. Detalle de consumos realizados
-        $consumosRaw = DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
-            ->leftJoin('productos', 'consumos_visitas.producto_id', '=', 'productos.id')
-            ->leftJoin('servicios', 'consumos_visitas.servicio_id', '=', 'servicios.id')
-            ->whereBetween('consumos_visitas.created_at', [$desde, $hasta])
-            ->select(
-                DB::raw('COALESCE(productos.nombre, servicios.nombre) as item'),
-                'consumos_visitas.cantidad',
-                'consumos_visitas.subtotal'
-            )
-            ->get();
+        $consumosDetalle = collect();
+        if ($puedeVentas) {
+            $consumosRaw = DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
+                ->leftJoin('productos', 'consumos_visitas.producto_id', '=', 'productos.id')
+                ->leftJoin('servicios', 'consumos_visitas.servicio_id', '=', 'servicios.id')
+                ->whereBetween('consumos_visitas.created_at', [$desde, $hasta])
+                ->select(
+                    DB::raw('COALESCE(productos.nombre, servicios.nombre) as item'),
+                    'consumos_visitas.cantidad',
+                    'consumos_visitas.subtotal'
+                )
+                ->get();
 
-        $ventasRaw = DB::table('venta_detalles')
-            ->leftJoin('productos', 'venta_detalles.producto_id', '=', 'productos.id')
-            ->whereBetween('venta_detalles.created_at', [$desde, $hasta])
-            ->select(
-                'productos.nombre as item',
-                'venta_detalles.cantidad',
-                'venta_detalles.subtotal'
-            )
-            ->get();
+            $ventasRaw = DB::table('venta_detalles')
+                ->leftJoin('productos', 'venta_detalles.producto_id', '=', 'productos.id')
+                ->whereBetween('venta_detalles.created_at', [$desde, $hasta])
+                ->select(
+                    'productos.nombre as item',
+                    'venta_detalles.cantidad',
+                    'venta_detalles.subtotal'
+                )
+                ->get();
 
-        $consumosDetalle = $consumosRaw->concat($ventasRaw)->groupBy('item')->map(function($group) {
-            $first = $group->first();
-            return [
-                'item' => $first->item,
-                'total_cantidad' => $group->sum('cantidad'),
-                'total_monto' => $group->sum('subtotal')
-            ];
-        })->values();
+            $consumosDetalle = $consumosRaw->concat($ventasRaw)->groupBy('item')->map(function($group) {
+                $first = $group->first();
+                return [
+                    'item' => $first->item,
+                    'total_cantidad' => $group->sum('cantidad'),
+                    'total_monto' => $group->sum('subtotal')
+                ];
+            })->values();
+        }
 
         // 4. Resumen de Alquileres
         $alquileresResumen = DB::table('alquileres')
@@ -340,26 +350,26 @@ class ReporteController extends Controller
             ->first();
 
         // 6. Detalle de Egresos
-        $egresosDetalle = MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
+        $egresosDetalle = $puedeEgresos ? MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
             ->where('tipo', 'egreso')
             ->select('descripcion', 'monto', 'created_at')
-            ->get();
+            ->get() : collect();
 
         // Se excluyen los movimientos con `compra_id`: la "DEVOLUCION POR ANULACION DE
         // COMPRA" es un ingreso de caja, pero no es una venta — es la reversión de un
         // egreso. Contarla inflaba las ventas del período.
-        $ventasTotal = MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
+        $ventasTotal = $puedeIngresos ? MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
             ->where('tipo', 'ingreso')
             ->where('descripcion', '!=', 'Apertura de caja')
             ->whereNull('compra_id')
-            ->sum('monto');
+            ->sum('monto') : null;
 
-        $egresosTotal = MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
+        $egresosTotal = $puedeEgresos ? MovimientoCaja::whereBetween('created_at', [$desde, $hasta])
             ->where('tipo', 'egreso')
-            ->sum('monto');
+            ->sum('monto') : null;
 
         // 7. Detalle por cliente en rango
-        $ventasCliente = Pago::with(['cliente', 'visita.llaves'])
+        $ventasCliente = ($puedeIngresos && $usuario->can('clientes.buscar')) ? Pago::with(['cliente', 'visita.llaves'])
             ->whereBetween('created_at', [$desde, $hasta])
             ->where('estado', 'completado')
             ->get()
@@ -374,7 +384,7 @@ class ReporteController extends Controller
                     'total_gastado' => (float)$group->sum('monto_total')
                 ];
             })
-            ->values();
+            ->values() : collect();
 
         $isSingleDay = (explode(' ', $desde)[0] === explode(' ', $hasta)[0]);
 
@@ -385,18 +395,18 @@ class ReporteController extends Controller
                 ->whereDate('fecha_apertura', $fechaDia)
                 ->orderBy('fecha_apertura', 'asc')
                 ->get()
-                ->map(function($c) {
+                ->map(function($c) use ($puedeIngresos, $puedeEgresos) {
                     $resumen = $this->cajaService->obtenerResumen($c);
                     return [
                         'id' => $c->id,
                         'cajero' => $c->user->name ?? 'Admin',
                         'apertura' => $c->fecha_apertura,
                         'cierre' => $c->fecha_cierre,
-                        'monto_inicial' => (float)$c->monto_inicial,
-                        'ventas_efectivo' => (float)$resumen['desglose']['efectivo'],
-                        'ventas_digital' => (float)$resumen['desglose']['digital'],
-                        'egresos' => (float)$resumen['egresos'],
-                        'diferencia' => $c->diferencia !== null ? (float)$c->diferencia : null,
+                        'monto_inicial' => $puedeIngresos ? (float)$c->monto_inicial : null,
+                        'ventas_efectivo' => $puedeIngresos ? (float)$resumen['desglose']['efectivo'] : null,
+                        'ventas_digital' => $puedeIngresos ? (float)$resumen['desglose']['digital'] : null,
+                        'egresos' => $puedeEgresos ? (float)$resumen['egresos'] : null,
+                        'diferencia' => ($puedeIngresos && $puedeEgresos && $c->diferencia !== null) ? (float)$c->diferencia : null,
                         'estado' => $c->estado
                     ];
                 });
@@ -417,13 +427,13 @@ class ReporteController extends Controller
                 ->groupBy(DB::raw('DATE(created_at)'))
                 ->orderBy('fecha', 'asc')
                 ->get()
-                ->map(function($d) {
+                ->map(function($d) use ($puedeIngresos, $puedeEgresos) {
                     return [
                         'fecha' => $d->fecha,
-                        'efectivo' => (float)$d->efectivo,
-                        'yape' => (float)$d->yape,
-                        'gastos' => (float)$d->gastos,
-                        'neto' => (float)($d->efectivo + $d->yape - $d->gastos)
+                        'efectivo' => $puedeIngresos ? (float)$d->efectivo : null,
+                        'yape' => $puedeIngresos ? (float)$d->yape : null,
+                        'gastos' => $puedeEgresos ? (float)$d->gastos : null,
+                        'neto' => ($puedeIngresos && $puedeEgresos) ? (float)($d->efectivo + $d->yape - $d->gastos) : null,
                     ];
                 });
             $desgloseAuditoria = [
@@ -431,6 +441,8 @@ class ReporteController extends Controller
                 'datos' => $dias
             ];
         }
+
+        $balanceRango = ($puedeIngresos && $puedeEgresos) ? (float)($ventasTotal - $egresosTotal) : null;
 
         return response()->json([
             'rango' => ['desde' => $desde, 'hasta' => $hasta],
@@ -441,7 +453,7 @@ class ReporteController extends Controller
                 'monto_inicial' => 0,
                 'admin_name' => 'Histórico',
                 'estado' => 'cerrada',
-                'monto_final' => (float)($ventasTotal - $egresosTotal)
+                'monto_final' => $balanceRango,
             ],
             'pagos_metodo' => $pagosPorMetodo,
             'flujo_caja' => $resumenFlujo,
@@ -450,9 +462,9 @@ class ReporteController extends Controller
             'consumos_resumen' => $consumosDetalle,
             'alquileres_resumen' => $alquileresResumen,
             'ventas_cliente' => $ventasCliente,
-            'ventas_total' => (float)$ventasTotal,
-            'egresos_total' => (float)$egresosTotal,
-            'balance_actual' => (float)($ventasTotal - $egresosTotal),
+            'ventas_total' => $ventasTotal !== null ? (float)$ventasTotal : null,
+            'egresos_total' => $egresosTotal !== null ? (float)$egresosTotal : null,
+            'balance_actual' => $balanceRango,
             'desglose_auditoria' => $desgloseAuditoria
         ]);
     }
@@ -504,21 +516,23 @@ class ReporteController extends Controller
         $topSellers = $consumosTop->union($ventasTop)
             ->get()
             ->groupBy('nombre')
-            ->map(function($group) {
+            ->map(function($group) use ($puedeCostos) {
                 $ingresos = (float)$group->sum('ingresos');
-                $costo = (float)$group->sum('costo');
-                $sinCosto = (int)$group->sum('lineas_sin_costo') > 0;
+                $costo = $puedeCostos ? (float)$group->sum('costo') : null;
+                $sinCosto = $puedeCostos ? ((int)$group->sum('lineas_sin_costo') > 0) : null;
 
                 return [
                     'producto' => $group->first()->nombre,
                     'vendidos' => (int)$group->sum('vendidos'),
                     'ingresos' => $ingresos,
-                    'costo' => round($costo, 2),
-                    'utilidad' => round($ingresos - $costo, 2),
+                    'costo' => $costo !== null ? round($costo, 2) : null,
+                    'utilidad' => $costo !== null ? round($ingresos - $costo, 2) : null,
                     'sin_costo' => $sinCosto,
-                    'margen' => ($sinCosto && $costo <= 0)
-                        ? 'Sin costo'
-                        : 'S/ ' . number_format($ingresos - $costo, 2)
+                    'margen' => ! $puedeCostos
+                        ? null
+                        : (($sinCosto && $costo <= 0)
+                            ? 'Sin costo'
+                            : 'S/ ' . number_format($ingresos - $costo, 2)),
                 ];
             })
             ->sortByDesc('vendidos')
@@ -542,7 +556,7 @@ class ReporteController extends Controller
                 'users.name as usuario'
             )
             ->get()
-            ->map(function($m) {
+            ->map(function($m) use ($puedeCostos) {
                 $cantidad = abs((int)$m->cantidad);
 
                 return [
@@ -550,7 +564,7 @@ class ReporteController extends Controller
                     'producto' => $m->producto ?? 'Eliminado',
                     'motivo' => $m->motivo ?? 'Ajuste',
                     'cant' => $cantidad,
-                    'costo' => round($cantidad * (float)($m->costo_unitario ?? 0), 2),
+                    'costo' => $puedeCostos ? round($cantidad * (float)($m->costo_unitario ?? 0), 2) : null,
                     'registro' => $m->usuario ?? '-'
                 ];
             })
@@ -564,7 +578,7 @@ class ReporteController extends Controller
             'top_sellers' => $topSellers,
             'bajas' => $bajas,
             'stock_status' => $stockStatus,
-            'total_perdida' => collect($bajas)->sum('costo')
+            'total_perdida' => $puedeCostos ? collect($bajas)->sum('costo') : null,
         ]))->resolve($request));
     }
 }

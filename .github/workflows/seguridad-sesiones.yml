@@ -50,21 +50,24 @@ jobs:
           node scripts/probar-archivos-publicos.mjs
           node scripts/probar-almacenamiento.mjs
           node scripts/validate-session-storage.mjs
+          php scripts/generar-permisos.php --check
       - name: Esquema y datos exclusivamente ficticios de CI
         env:
           MYSQL_PWD: clave-solo-ci
         run: |
           mysql -h 127.0.0.1 -u root saunavida_ci < docs/_backup/esquema_real.sql
           cd backend
-          for archivo in 2026_08_16_000001_add_usuario_id_a_visitas.php 2026_08_18_100000_add_uuid_a_pagos.php 2026_08_19_100000_create_correcciones_caja_table.php 2026_08_20_100000_add_desglose_efectivo_a_cajas.php 2026_12_13_000001_crear_control_sesiones.php; do
+          for archivo in 2026_08_16_000001_add_usuario_id_a_visitas.php 2026_08_18_100000_add_uuid_a_pagos.php 2026_08_19_100000_create_correcciones_caja_table.php 2026_08_20_100000_add_desglose_efectivo_a_cajas.php 2026_12_13_000001_crear_control_sesiones.php 2026_12_13_000002_crear_permisos_y_auditoria.php 2026_12_13_000003_preservar_historial_operativo.php; do
             php artisan migrate --path="database/migrations/$archivo" --force
           done
           php tests/fixtures/preparar-e2e.php
           php tests/fixtures/preparar-paginacion-ci.php
       - name: PHPUnit con MySQL efímero
         run: cd backend && php vendor/bin/phpunit --testsuite Feature
-      - name: Compilación
-        run: npm run build --prefix frontend -- --outDir ../.runtime/s03-web --emptyOutDir
+      - name: Compilación y lint
+        run: |
+          npm run lint --prefix frontend
+          npm run build --prefix frontend -- --outDir ../.runtime/s03-web --emptyOutDir
       - name: Navegador con HTTPS y CSRF activo
         run: |
           mkdir -p .runtime/s03

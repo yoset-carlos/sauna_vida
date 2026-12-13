@@ -136,15 +136,15 @@ Route::middleware(['auth:web', 'sesion.activa'])->group(function () {
     // Catálogo de Servicios
     Route::get('/servicios', [ServicioController::class, 'index'])->middleware('can:servicios.ver');
     Route::post('/servicios', [ServicioController::class, 'store'])->middleware('can:servicios.crear');
-    Route::put('/servicios/{id}', [ServicioController::class, 'update'])->middleware('can:servicios.editar');
+    Route::put('/servicios/{id}', [ServicioController::class, 'update'])->middleware('can:servicios.ver');
     Route::delete('/servicios/{id}', [ServicioController::class, 'destroy'])->middleware('can:servicios.desactivar');
 
     // Gestión de Llaves
     Route::get('/llaves', [\App\Http\Controllers\Api\LlaveController::class, 'index'])->middleware('can:llaves.ver_disponibles');
     Route::get('/llaves/buscar-historial/{numero}', [\App\Http\Controllers\Api\LlaveController::class, 'buscarHistorial'])->middleware('can:clientes.ver_historial');
     Route::post('/llaves', [\App\Http\Controllers\Api\LlaveController::class, 'store'])->middleware('can:llaves.crear');
-    Route::put('/llaves/{id}', [\App\Http\Controllers\Api\LlaveController::class, 'update'])->middleware('can:llaves.editar');
-    Route::delete('/llaves/{id}', [\App\Http\Controllers\Api\LlaveController::class, 'destroy'])->middleware('can:llaves.editar');
+    Route::put('/llaves/{id}', [\App\Http\Controllers\Api\LlaveController::class, 'update'])->middleware('can:llaves.ver_disponibles');
+    Route::delete('/llaves/{id}', [\App\Http\Controllers\Api\LlaveController::class, 'destroy'])->middleware('can:llaves.administrar_estado');
 
     // Visitas / Servicios
     Route::get('/visitas/activas', [ServicioClienteController::class, 'visitasActivas'])->middleware('can:visitas.ver_activas');

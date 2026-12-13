@@ -16,7 +16,12 @@ final class FinalizarVisita
             $visita = Visita::whereKey($id)->lockForUpdate()->firstOrFail();
             Gate::forUser($actor)->authorize('visitas.finalizar');
             abort_unless($visita->estado === 'activo', 400, 'La visita ya no está activa.');
-            if ($visita->alquileres()->where('estado', 'en uso')->exists()) throw ValidationException::withMessages(['alquileres' => 'Hay artículos pendientes de devolución.']);
+            if ($visita->alquileres()->where('estado', 'en uso')->exists()) {
+                // La autorización de condonar va primero: sin permiso no se revela ni se discute el detalle.
+                $pendiente = round((float) $visita->consumos()->sum('subtotal') - (float) $visita->pagos()->where('estado', 'completado')->sum('monto_total'), 2);
+                if ($forzar && $pendiente > 0.01) Gate::forUser($actor)->authorize('condonar', $visita);
+                throw ValidationException::withMessages(['alquileres' => 'Hay artículos pendientes de devolución.']);
+            }
             $saldo = round((float) $visita->consumos()->sum('subtotal') - (float) $visita->pagos()->where('estado', 'completado')->sum('monto_total'), 2);
             if ($saldo > 0.01) {
                 if (!$forzar) throw new ValidationException(validator([], []), response()->json(['message' => 'La cuenta tiene saldo pendiente. Cobra antes de finalizar.', 'saldo_pendiente' => $saldo], 422));

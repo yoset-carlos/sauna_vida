@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import api from '../../api/axios';
+import { usePermissions } from '../../hooks/usePermissions';
+import { useConfirmarOperacion } from '../../context/ConfirmacionOperativaContext';
 import { X, Save, Loader2, AlertCircle, TrendingUp, TrendingDown, Trash2, RefreshCcw, Search, Package, Zap, User, Plus, Info, Edit2 } from 'lucide-react';
 
 interface Movimiento {
-    id: number;
+    id: number | string;
+    real_id?: number | null;
     monto: string;
     tipo: 'ingreso' | 'egreso';
     descripcion: string;
@@ -33,7 +36,10 @@ interface EditarMovimientoModalProps {
 }
 
 const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimientoModalProps) => {
+    const { can } = usePermissions();
+    const confirmarOperacion = useConfirmarOperacion();
     const isReajuste = movimiento.editable === false;
+    const idReal = movimiento.real_id ?? String(movimiento.id).replace(/^m_/, '');
 
     const [form, setForm] = useState({
         monto: movimiento.monto,
@@ -143,16 +149,22 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const confirmacion = await confirmarOperacion({
+            titulo: 'Editar movimiento manual',
+            descripcion: 'Se conservará la trazabilidad del cambio con tu usuario, fecha y motivo.',
+        });
+        if (!confirmacion) return;
         setLoading(true);
         setError(null);
         try {
-            await api.put(`/movimientos/${movimiento.id}`, {
+            await api.put(`/movimientos/${idReal}`, {
                 monto: parseFloat(form.monto),
                 descripcion: form.descripcion,
                 tipo: form.tipo,
                 medio_pago: form.medio_pago,
                 monto_efectivo: form.medio_pago === 'mixto' ? parseFloat(form.monto_efectivo) : null,
-                monto_yape: form.medio_pago === 'mixto' ? parseFloat(form.monto_yape) : null
+                monto_yape: form.medio_pago === 'mixto' ? parseFloat(form.monto_yape) : null,
+                motivo: confirmacion.motivo,
             });
             onSuccess();
         } catch (err: any) {
@@ -194,15 +206,21 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
 
     const handleCambiarPago = async (e?: any) => {
         if (e?.preventDefault) e.preventDefault();
+        const confirmacion = await confirmarOperacion({
+            titulo: 'Cambiar medio de pago',
+            descripcion: 'El importe se conserva. Se registrará el motivo y el responsable del cambio.',
+        });
+        if (!confirmacion) return;
         setLoading(true);
         setError(null);
         try {
             await api.put('/movimientos/cambio-metodo-pago', {
                 origen_tipo: movimiento.origen_tipo || 'manual',
-                origen_id: movimiento.origen_id || movimiento.id,
+                origen_id: movimiento.origen_id || idReal,
                 medio_pago: cambioPagoForm.medio_pago,
                 monto_efectivo: cambioPagoForm.medio_pago === 'mixto' ? parseFloat(cambioPagoForm.monto_efectivo) : null,
-                monto_yape: cambioPagoForm.medio_pago === 'mixto' ? parseFloat(cambioPagoForm.monto_yape) : null
+                monto_yape: cambioPagoForm.medio_pago === 'mixto' ? parseFloat(cambioPagoForm.monto_yape) : null,
+                motivo: confirmacion.motivo,
             });
             onSuccess();
         } catch (err: any) {
@@ -213,14 +231,18 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
     };
 
     const handleDelete = async () => {
-        if (!window.confirm('¿Estás seguro de que deseas eliminar este movimiento?')) return;
+        const confirmacion = await confirmarOperacion({
+            titulo: 'Anular movimiento manual',
+            descripcion: 'El movimiento quedará anulado con importe cero conservando su registro histórico y auditoría.',
+        });
+        if (!confirmacion) return;
         setDeleteLoading(true);
         setError(null);
         try {
-            await api.delete(`/movimientos/${movimiento.id}`);
+            await api.delete(`/movimientos/${idReal}`, { data: { motivo: confirmacion.motivo } });
             onSuccess();
         } catch (err: any) {
-            setError(err.response?.data?.message || 'Error al eliminar el movimiento');
+            setError(err.response?.data?.message || 'Error al anular el movimiento');
         } finally {
             setDeleteLoading(false);
         }
@@ -677,15 +699,19 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
                     </div>
 
                     <div className="flex flex-col gap-3 mt-4">
-                        <button type="submit" disabled={loading || deleteLoading}
-                            className={`w-full h-14 bg-${accentColor}-600 text-white font-black text-[10px] uppercase tracking-[0.3em] rounded-2xl hover:bg-${accentColor}-500 transition-all active:scale-95 shadow-xl flex items-center justify-center gap-3 disabled:opacity-50`}>
-                            {loading ? <Loader2 className="animate-spin" /> : <><Save size={18} /> Guardar Cambios</>}
-                        </button>
+                        {can('caja.editar_movimiento') && (
+                            <button type="submit" disabled={loading || deleteLoading}
+                                className={`w-full h-14 bg-${accentColor}-600 text-white font-black text-[10px] uppercase tracking-[0.3em] rounded-2xl hover:bg-${accentColor}-500 transition-all active:scale-95 shadow-xl flex items-center justify-center gap-3 disabled:opacity-50`}>
+                                {loading ? <Loader2 className="animate-spin" /> : <><Save size={18} /> Guardar Cambios</>}
+                            </button>
+                        )}
 
-                        <button type="button" onClick={handleDelete} disabled={loading || deleteLoading}
-                            className="w-full h-12 bg-white text-rose-500 font-black text-[10px] uppercase tracking-widest rounded-2xl border border-rose-100 hover:bg-rose-50 transition-all flex items-center justify-center gap-2 disabled:opacity-50">
-                            {deleteLoading ? <Loader2 className="animate-spin w-4 h-4" /> : <><Trash2 size={14} /> Eliminar Movimiento</>}
-                        </button>
+                        {can('caja.anular_movimiento') && (
+                            <button type="button" onClick={handleDelete} disabled={loading || deleteLoading}
+                                className="w-full h-12 bg-white text-rose-500 font-black text-[10px] uppercase tracking-widest rounded-2xl border border-rose-100 hover:bg-rose-50 transition-all flex items-center justify-center gap-2 disabled:opacity-50">
+                                {deleteLoading ? <Loader2 className="animate-spin w-4 h-4" /> : <><Trash2 size={14} /> Anular Movimiento</>}
+                            </button>
+                        )}
                     </div>
                 </form>
             </div>

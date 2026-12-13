@@ -2,6 +2,8 @@ import React, { useState, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import api from '../../api/axios';
 import { Boton } from '../../ui';
+import { usePermissions } from '../../hooks/usePermissions';
+import { useConfirmarOperacion } from '../../context/ConfirmacionOperativaContext';
 import { CreditCard, Smartphone, Banknote, X, CheckCircle2, Loader2, Key, User, Trash2, Plus, AlertCircle } from 'lucide-react';
 import TicketPago from './TicketPago';
 import DevolucionModal from './DevolucionModal';
@@ -15,6 +17,7 @@ interface Consumo {
     precio_unitario: string;
     subtotal: string;
     descripcion?: string;
+    estado?: string;
 }
 
 interface Visita {
@@ -52,6 +55,8 @@ interface CobroModalProps {
 }
 
 const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
+    const { can } = usePermissions();
+    const confirmarOperacion = useConfirmarOperacion();
     const [loading, setLoading] = useState(false);
     const [pagoEnDuda, setPagoEnDuda] = useState(false);
     const [solicitudIniciada, setSolicitudIniciada] = useState(false);
@@ -154,11 +159,19 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
         }
     };
 
-    const handleEliminarConsumo = async (consumoId: number) => {
-        if (!confirm('¿Estás seguro de que deseas eliminar este registro? Se revertirá el stock si era un producto.')) return;
+    const puedeRetirarConsumo = (c: Consumo) =>
+        c.estado === 'pendiente' ? can('consumos.retirar_pendiente') : can('consumos.anular_entregado');
+
+    const handleEliminarConsumo = async (consumo: Consumo) => {
+        const confirmacion = await confirmarOperacion({
+            titulo: 'Anular consumo',
+            descripcion: 'Se conservará el registro histórico. No se devuelve stock salvo que confirmes que el artículo regresó físicamente.',
+            reposicion: Boolean(consumo.producto && consumo.estado !== 'pendiente'),
+        });
+        if (!confirmacion) return;
         setFetching(true);
         try {
-            const res = await api.delete(`/consumos/${consumoId}`);
+            const res = await api.delete(`/consumos/${consumo.id}`, { data: confirmacion });
             if (res.data?.visita) {
                 setVisitaState(res.data.visita);
             }
@@ -168,6 +181,27 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
             alert(error.response?.data?.message || 'Error al eliminar el registro');
         } finally {
             setFetching(false);
+        }
+    };
+
+    const handleCondonarYFinalizar = async () => {
+        const confirmacion = await confirmarOperacion({
+            titulo: 'Condonar saldo y finalizar',
+            descripcion: `Se finalizará la visita registrando una condonación autorizada de S/ ${montoTotal.toFixed(2)} (no se contabiliza como efectivo recibido).`,
+        });
+        if (!confirmacion) return;
+        setLoading(true);
+        try {
+            await api.post(`/visitas/${visitaState.id}/finalizar`, {
+                forzar: true,
+                motivo: confirmacion.motivo,
+            });
+            onSuccess();
+            onClose();
+        } catch (error: any) {
+            alert(error.response?.data?.message || 'No se pudo condonar el saldo.');
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -354,10 +388,10 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                                                         S/ {parseFloat(c.subtotal || "0").toFixed(2)}
                                                                     </span>
                                                                 </div>
-                                                                {!esEntrada && (
+                                                                {!esEntrada && puedeRetirarConsumo(c) && (
                                                                     <button
                                                                         type="button"
-                                                                        onClick={() => handleEliminarConsumo(c.id)}
+                                                                        onClick={() => handleEliminarConsumo(c)}
                                                                         disabled={fetching}
                                                                         className="w-7 h-7 flex items-center justify-center rounded-lg text-rose-500 bg-rose-50 hover:bg-rose-500 hover:text-white border border-rose-200 shadow-sm transition-all shadow-rose-500/10 active:scale-90 disabled:opacity-50"
                                                                         title="Eliminar registro"
@@ -500,16 +534,18 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                             </div>
 
                             {/* Botón de Rotura - Prominente */}
-                            <button
-                                type="button"
-                                onClick={() => setShowMultaForm(!showMultaForm)}
-                                className={`w-full py-4 rounded-2xl border-2 transition-all text-sm font-black uppercase tracking-[0.15em] flex items-center justify-center gap-3 active:scale-[0.97] ${showMultaForm
-                                    ? 'bg-rose-500 text-white border-rose-400 shadow-lg shadow-rose-500/30'
-                                    : 'bg-rose-50 text-rose-500 border-rose-200 hover:bg-rose-100 hover:border-rose-300 hover:shadow-md'}`}
-                            >
-                                <AlertCircle size={20} />
-                                {showMultaForm ? 'Cerrar Formulario' : '+ Reportar Rotura'}
-                            </button>
+                            {can('multas.modificar') && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowMultaForm(!showMultaForm)}
+                                    className={`w-full py-4 rounded-2xl border-2 transition-all text-sm font-black uppercase tracking-[0.15em] flex items-center justify-center gap-3 active:scale-[0.97] ${showMultaForm
+                                        ? 'bg-rose-500 text-white border-rose-400 shadow-lg shadow-rose-500/30'
+                                        : 'bg-rose-50 text-rose-500 border-rose-200 hover:bg-rose-100 hover:border-rose-300 hover:shadow-md'}`}
+                                >
+                                    <AlertCircle size={20} />
+                                    {showMultaForm ? 'Cerrar Formulario' : '+ Reportar Rotura'}
+                                </button>
+                            )}
 
                             {showMultaForm && (
                                 <div className="bg-rose-50 border border-rose-100 rounded-2xl p-4 space-y-3 animate-fade-in shadow-sm">
@@ -692,6 +728,17 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                 >
                                     Registrar pago parcial
                                 </button>
+
+                                {montoTotal > 0 && can('visitas.condonar_saldo') && (
+                                    <button
+                                        type="button"
+                                        onClick={handleCondonarYFinalizar}
+                                        disabled={pagoEnDuda || loading || alquileresActivos.length > 0 || llavesDevueltas.length + visitaState.llaves.filter(l => l.estado === 'perdido').length !== visitaState.llaves.length}
+                                        className="w-full text-amber-600 hover:text-amber-700 disabled:text-gray-300 font-black py-1 text-[9px] uppercase tracking-widest transition-all"
+                                    >
+                                        Condonar saldo y finalizar
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </div>

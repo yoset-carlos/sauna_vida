@@ -263,7 +263,7 @@ class CompraController extends Controller
                 if ($movimiento && $cajaActiva) {
                     MovimientoCaja::create([
                         'caja_id' => $cajaActiva->id,
-                        'usuario_id' => auth()->id(),
+                        'usuario_id' => auth('web')->id() ?? auth()->id(),
                         'compra_id' => $compra->id,
                         'monto' => $movimiento->monto,
                         'tipo' => 'ingreso',
@@ -333,7 +333,7 @@ class CompraController extends Controller
                     'cantidad' => 0,
                     'costo_unitario' => round((float) $fila['costo_unitario'], 4),
                     'stock_resultante' => (int) ($producto->inventario?->stock_actual ?? 0),
-                    'usuario_id' => auth()->id(),
+                    'usuario_id' => auth('web')->id() ?? auth()->id(),
                     'motivo' => 'Carga inicial de costo',
                 ]);
 
@@ -371,7 +371,7 @@ class CompraController extends Controller
 
         MovimientoCaja::create([
             'caja_id' => $caja->id,
-            'usuario_id' => auth()->id(),
+            'usuario_id' => auth('web')->id() ?? auth()->id(),
             // Esta marca es la que impide contar el costo dos veces en el reporte de
             // ganancias: el egreso sale de caja, pero no es gasto del período.
             'compra_id' => $compra->id,

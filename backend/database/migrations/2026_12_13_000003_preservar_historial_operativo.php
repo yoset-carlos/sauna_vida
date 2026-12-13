@@ -16,6 +16,7 @@ return new class extends Migration
             $tabla->string('motivo_anulacion', 500)->nullable();
         });
         if (!Schema::hasColumn('cajas', 'cerrado_por_user_id')) Schema::table('cajas', fn (Blueprint $tabla) => $tabla->foreignId('cerrado_por_user_id')->nullable()->constrained('users')->restrictOnDelete());
+        if (!Schema::hasColumn('movimientos_caja', 'motivo_ajuste')) Schema::table('movimientos_caja', fn (Blueprint $tabla) => $tabla->string('motivo_ajuste', 500)->nullable());
         if (!Schema::hasTable('operational_audit_events')) Schema::create('operational_audit_events', function (Blueprint $tabla) {
             $tabla->id();
             $tabla->foreignId('actor_user_id')->constrained('users')->restrictOnDelete();

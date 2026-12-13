@@ -256,7 +256,7 @@ class CajaService
                     // único que se puede afirmar de ellos, y se dice tal cual.
                     'user' => ['name' => $m->usuario->name ?? ($caja->user->name ?? 'Admin')],
                     'correcciones' => [],
-                    'editable' => true,
+                    'editable' => ! str_starts_with((string) $m->descripcion, '[ANULADO]') && $m->descripcion !== 'Apertura de caja',
                 ];
             });
 

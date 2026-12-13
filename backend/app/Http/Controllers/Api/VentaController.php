@@ -102,7 +102,7 @@ class VentaController extends Controller
             // 3. Registrar Movimiento de Caja
             MovimientoCaja::create([
                 'caja_id' => $caja->id,
-                'usuario_id' => auth()->id(),
+                'usuario_id' => $request->user()?->id,
                 'venta_id' => $venta->id,
                 'monto' => $montoTotal,
                 'tipo' => 'ingreso',

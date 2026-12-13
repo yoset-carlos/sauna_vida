@@ -153,39 +153,63 @@ class MovimientoCajaController extends Controller
             'medio_pago' => 'required|in:'.self::MEDIOS_DE_PAGO,
             'monto_efectivo' => 'required_if:medio_pago,mixto|nullable|numeric|min:0',
             'monto_yape' => 'required_if:medio_pago,mixto|nullable|numeric|min:0',
+            'motivo' => 'required|string|min:5|max:500',
         ]);
 
-        $movimiento = MovimientoCaja::findOrFail($id);
+        return DB::transaction(function () use ($request, $id) {
+            $movimiento = MovimientoCaja::whereKey($id)->lockForUpdate()->firstOrFail();
 
-        if ($movimiento->caja->estado !== 'abierta') {
-            return response()->json(['message' => 'No se puede editar movimientos de una caja cerrada'], 400);
-        }
-
-        if ($error = $this->movimientoProtegido($movimiento, 'editar')) {
-            return $error;
-        }
-
-        // Validar que la suma coincida si es mixto
-        if ($request->medio_pago === 'mixto') {
-            $suma = (float) $request->monto_efectivo + (float) $request->monto_yape;
-            if (abs($suma - (float) $request->monto) > 0.01) {
-                return response()->json(['message' => 'La suma de efectivo y yape debe coincidir con el monto total'], 422);
+            if ($movimiento->caja->estado !== 'abierta') {
+                return response()->json(['message' => 'No se puede editar movimientos de una caja cerrada'], 400);
             }
-        }
 
-        $movimiento->update([
-            'monto' => $request->monto,
-            'tipo' => $request->tipo,
-            'descripcion' => $request->descripcion,
-            'medio_pago' => $request->medio_pago,
-            'monto_efectivo' => $request->monto_efectivo,
-            'monto_yape' => $request->monto_yape,
-        ]);
+            if ($error = $this->movimientoProtegido($movimiento, 'editar')) {
+                return $error;
+            }
 
-        return response()->json([
-            'message' => 'Movimiento actualizado correctamente',
-            'movimiento' => $movimiento,
-        ]);
+            if (str_starts_with((string) $movimiento->descripcion, '[ANULADO]')) {
+                return response()->json(['message' => 'No se puede editar un movimiento ya anulado.'], 422);
+            }
+
+            if ($request->tipo !== $movimiento->tipo) {
+                $this->authorize($request->tipo === 'ingreso' ? 'caja.ingreso_manual' : 'caja.egreso_manual');
+            }
+
+            // Validar que la suma coincida si es mixto
+            if ($request->medio_pago === 'mixto') {
+                $suma = (float) $request->monto_efectivo + (float) $request->monto_yape;
+                if (abs($suma - (float) $request->monto) > 0.01) {
+                    return response()->json(['message' => 'La suma de efectivo y yape debe coincidir con el monto total'], 422);
+                }
+            }
+
+            $antes = $movimiento->only(['monto', 'tipo', 'descripcion', 'medio_pago', 'monto_efectivo', 'monto_yape']);
+            $movimiento->update([
+                'monto' => $request->monto,
+                'tipo' => $request->tipo,
+                'descripcion' => $request->descripcion,
+                'medio_pago' => $request->medio_pago,
+                'monto_efectivo' => $request->medio_pago === 'yape' ? null : $request->monto_efectivo,
+                'monto_yape' => $request->medio_pago === 'efectivo' ? null : $request->monto_yape,
+                'motivo_ajuste' => $request->motivo,
+                'correcciones_count' => (int) $movimiento->correcciones_count + 1,
+            ]);
+
+            app(\App\Services\AuditoriaOperativa::class)->registrar(
+                $request->user(),
+                'movimiento_caja',
+                $movimiento->id,
+                'editar_manual',
+                $antes,
+                $movimiento->fresh()->only(['monto', 'tipo', 'descripcion', 'medio_pago', 'monto_efectivo', 'monto_yape']),
+                $request->motivo
+            );
+
+            return response()->json([
+                'message' => 'Movimiento actualizado correctamente',
+                'movimiento' => $movimiento,
+            ]);
+        });
     }
 
     /**
@@ -253,23 +277,53 @@ class MovimientoCajaController extends Controller
         ]);
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
-        $movimiento = MovimientoCaja::findOrFail($id);
+        return DB::transaction(function () use ($request, $id) {
+            $movimiento = MovimientoCaja::whereKey($id)->lockForUpdate()->firstOrFail();
 
-        if ($movimiento->caja->estado !== 'abierta') {
-            return response()->json(['message' => 'No se puede eliminar movimientos de una caja cerrada'], 400);
-        }
+            if ($movimiento->caja->estado !== 'abierta') {
+                return response()->json(['message' => 'No se puede anular movimientos de una caja cerrada'], 400);
+            }
 
-        if ($error = $this->movimientoProtegido($movimiento, 'eliminar')) {
-            return $error;
-        }
+            if ($error = $this->movimientoProtegido($movimiento, 'eliminar')) {
+                return $error;
+            }
 
-        $movimiento->delete();
+            if (str_starts_with((string) $movimiento->descripcion, '[ANULADO]')) {
+                return response()->json(['message' => 'Este movimiento ya fue anulado.'], 422);
+            }
 
-        return response()->json([
-            'message' => 'Movimiento eliminado correctamente',
-        ]);
+            $datos = $request->validate([
+                'motivo' => 'required|string|min:5|max:500',
+            ]);
+
+            $antes = $movimiento->only(['monto', 'tipo', 'descripcion', 'medio_pago', 'monto_efectivo', 'monto_yape']);
+            $descripcionAnulada = mb_substr('[ANULADO] '.(string) $movimiento->descripcion, 0, 255);
+            $movimiento->update([
+                'monto' => 0,
+                'monto_efectivo' => 0,
+                'monto_yape' => 0,
+                'descripcion' => $descripcionAnulada,
+                'motivo_ajuste' => $datos['motivo'],
+                'correcciones_count' => (int) $movimiento->correcciones_count + 1,
+            ]);
+
+            app(\App\Services\AuditoriaOperativa::class)->registrar(
+                $request->user(),
+                'movimiento_caja',
+                $movimiento->id,
+                'anular_manual',
+                $antes,
+                $movimiento->fresh()->only(['monto', 'tipo', 'descripcion', 'medio_pago', 'monto_efectivo', 'monto_yape']),
+                $datos['motivo']
+            );
+
+            return response()->json([
+                'message' => 'Movimiento anulado sin eliminar su registro histórico',
+                'movimiento' => $movimiento,
+            ]);
+        });
     }
 
     /**
