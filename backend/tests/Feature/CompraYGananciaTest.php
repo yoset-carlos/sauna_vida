@@ -183,6 +183,7 @@ class CompraYGananciaTest extends SaunaVidaTestCase
     /** Sin caja abierta no se puede pagar de caja. */
     public function test_no_se_paga_de_caja_sin_caja_abierta(): void
     {
+        $this->usarEscenarioSinCajaAbierta();
         if (Caja::where('estado', 'abierta')->exists()) {
             $this->markTestSkipped('Hay una caja abierta.');
         }
@@ -294,6 +295,7 @@ class CompraYGananciaTest extends SaunaVidaTestCase
      */
     public function test_no_se_anula_una_compra_pagada_si_no_hay_donde_devolver(): void
     {
+        $this->usarEscenarioSinCajaAbierta();
         if (Caja::where('estado', 'abierta')->exists()) {
             $this->markTestSkipped('Hay una caja abierta; esta prueba necesita que no la haya.');
         }
@@ -311,7 +313,7 @@ class CompraYGananciaTest extends SaunaVidaTestCase
             'pagado_de_caja' => true, 'medio_pago' => 'efectivo',
         ]);
 
-        $this->comoAdmin()->postJson('/api/caja/cerrar', ['saldo_fisico' => 470])->assertOk();
+        $this->comoAdmin()->postJson('/api/caja/cerrar', ['saldo_fisico' => 470, 'desglose_efectivo' => [20000 => 2, 5000 => 1, 2000 => 1]])->assertOk();
 
         $this->comoAdmin()->deleteJson("/api/compras/{$compraId}")->assertStatus(422);
 

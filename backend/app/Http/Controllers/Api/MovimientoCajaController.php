@@ -100,6 +100,7 @@ class MovimientoCajaController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorize($request->input('tipo') === 'ingreso' ? 'caja.ingreso_manual' : 'caja.egreso_manual');
         // `monto` lleva mínimo porque un ingreso negativo restaba del saldo sin parecerlo
         // en el listado, y `medio_pago` lleva lista cerrada porque un valor fuera del enum
         // se guardaba como cadena vacía: ninguna de las sumas de CajaService la cuenta,
@@ -202,71 +203,15 @@ class MovimientoCajaController extends Controller
      */
     public function cambioMetodoPago(Request $request)
     {
-        $request->validate([
-            'origen_tipo' => 'required|in:pago,venta,manual',
-            'origen_id' => 'required|integer',
-            'medio_pago' => 'required|in:'.self::MEDIOS_DE_PAGO,
+        $datos = $request->validate([
+            'origen_tipo' => 'required|in:pago,venta,manual', 'origen_id' => 'required|integer',
+            'medio_pago' => 'required|in:efectivo,yape,mixto',
             'monto_efectivo' => 'required_if:medio_pago,mixto|nullable|numeric|min:0',
             'monto_yape' => 'required_if:medio_pago,mixto|nullable|numeric|min:0',
+            'motivo' => 'required|string|min:5|max:500',
         ]);
-
-        // El origen decide el monto: cambiar el medio nunca altera el importe cobrado.
-        $origen = match ($request->origen_tipo) {
-            'pago' => \App\Models\Pago::findOrFail($request->origen_id),
-            'venta' => \App\Models\Venta::findOrFail($request->origen_id),
-            'manual' => MovimientoCaja::findOrFail($request->origen_id),
-        };
-
-        $montoTotal = (float) ($request->origen_tipo === 'manual' ? $origen->monto : $origen->monto_total);
-
-        [$efectivo, $yape] = $this->repartir($request, $montoTotal);
-
-        if ($efectivo === null) {
-            return response()->json([
-                'message' => 'La suma de efectivo y yape debe coincidir con el total (S/ '
-                    .number_format($montoTotal, 2).').',
-            ], 422);
-        }
-
-        if ($request->origen_tipo === 'manual' && $error = $this->movimientoProtegido($origen, 'modificar')) {
-            return $error;
-        }
-
-        return DB::transaction(function () use ($request, $origen, $montoTotal, $efectivo, $yape) {
-            if ($request->origen_tipo === 'manual') {
-                $this->reescribirMovimiento($origen, $request->medio_pago, $montoTotal, $efectivo, $yape);
-
-                return response()->json(['message' => 'Metodo de pago actualizado correctamente']);
-            }
-
-            $origen->update([
-                'medio_pago' => $request->medio_pago,
-                'monto_efectivo' => $efectivo,
-                'monto_yape' => $yape,
-            ]);
-
-            $columna = $request->origen_tipo === 'pago' ? 'pago_id' : 'venta_id';
-            $movimientos = MovimientoCaja::where($columna, $origen->id)->orderBy('id')->get();
-
-            if ($movimientos->isEmpty()) {
-                return response()->json([
-                    'message' => 'Este cobro no tiene movimiento de caja asociado; '
-                        .'no se puede cambiar su metodo de pago desde aqui.',
-                ], 422);
-            }
-
-            // Se conserva el primero como fila unica del cobro y se retiran los sobrantes
-            // (el segundo tramo de un mixto). Al filtrar por `pago_id` esto solo alcanza a
-            // los movimientos de ESTE pago: nunca a los de otro cliente.
-            $principal = $movimientos->shift();
-            $this->reescribirMovimiento($principal, $request->medio_pago, $montoTotal, $efectivo, $yape);
-
-            foreach ($movimientos as $sobrante) {
-                $sobrante->delete();
-            }
-
-            return response()->json(['message' => 'Metodo de pago actualizado correctamente']);
-        });
+        app(\App\Actions\Caja\CambiarMetodoCobro::class)->ejecutar($request->user(), $datos);
+        return response()->json(['message' => 'Medio de pago actualizado sin alterar el importe ni borrar historial.']);
     }
 
     /**

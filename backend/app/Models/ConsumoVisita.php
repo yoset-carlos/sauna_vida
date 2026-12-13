@@ -7,6 +7,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class ConsumoVisita extends Model
 {
+    // Los costos internos solo se exponen mediante Resources autorizados.
+    protected $hidden = ['costo_unitario'];
+
     use HasFactory;
 
     protected $table = 'consumos_visitas';
@@ -28,6 +31,11 @@ class ConsumoVisita extends Model
     protected $casts = [
         'inicio_tiempo' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('vigentes', fn ($consulta) => $consulta->whereNull('consumos_visitas.anulado_at'));
+    }
 
     public function visita()
     {

@@ -1,3 +1,5 @@
+import { usePermissions } from '../../../hooks/usePermissions';
+import { Permitir } from '../../../components/Permitir';
 import { useState, useEffect, useMemo } from 'react';
 import { Search, Plus, Layers, History, Loader2, ShoppingCart, ArrowLeftRight } from 'lucide-react';
 import api from '../../../api/axios';
@@ -35,7 +37,8 @@ const InventarioModulo = () => {
     const { user } = useAuth();
     // Compras y costos son datos del dueño. La interfaz los oculta y el backend los
     // rechaza con 403, así que esconderlos aquí no es la única defensa.
-    const esAdmin = (user as any)?.rol === 'Administrador' || (user as any)?.rol === 'Admin';
+    const { can } = usePermissions();
+    const esAdmin = can('inventario.ver_costos');
 
     const [items, setItems] = useState<ItemInventario[]>([]);
     const [stats, setStats] = useState<StatsInventario | null>(null);
@@ -130,14 +133,14 @@ const InventarioModulo = () => {
                             className="w-full h-12 bg-white border border-emerald-200 rounded-2xl pl-12 pr-6 text-emerald-900 text-sm font-bold focus:outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-200/20 transition-all placeholder:text-gray-400"
                         />
                     </div>
-                    <Boton
+                    <Permitir permiso={['productos.crear', 'servicios.crear']}><Boton
                         tono="crear"
                         onClick={() => setCreando(true)}
                         icono={<Plus size={16} />}
                         clase="w-full sm:w-auto px-8 whitespace-nowrap"
                     >
                         Nuevo ítem
-                    </Boton>
+                    </Boton></Permitir>
                 </div>
             </div>
 
@@ -157,8 +160,8 @@ const InventarioModulo = () => {
                     {[
                         { id: 'catalogo', etiqueta: 'Catálogo', icono: <Layers size={20} /> },
                         ...(esAdmin ? [{ id: 'compras', etiqueta: 'Compras', icono: <ShoppingCart size={20} /> }] : []),
-                        { id: 'kardex', etiqueta: 'Movimientos', icono: <ArrowLeftRight size={20} /> },
-                        { id: 'precios', etiqueta: 'Precios', icono: <History size={20} /> },
+                        ...(can('inventario.ver_kardex') ? [{ id: 'kardex', etiqueta: 'Movimientos', icono: <ArrowLeftRight size={20} /> }] : []),
+                        ...(can('inventario.ver_kardex') ? [{ id: 'precios', etiqueta: 'Precios', icono: <History size={20} /> }] : []),
                     ].map((t) => (
                         <button
                             key={t.id}

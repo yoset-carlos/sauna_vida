@@ -6,12 +6,10 @@ use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken as Middleware;
 
 class VerifyCsrfToken extends Middleware
 {
-    /**
-     * The URIs that should be excluded from CSRF verification.
-     *
-     * @var array<int, string>
-     */
-    protected $except = [
-        //
-    ];
+    protected $except = [];
+
+    protected function addCookieToResponse($request, $response)
+    {
+        return IniciarSesionSpa::debeEmitirCookie() ? parent::addCookieToResponse($request, $response) : $response;
+    }
 }

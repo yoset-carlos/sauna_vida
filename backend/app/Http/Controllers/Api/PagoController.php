@@ -23,7 +23,6 @@ class PagoController extends Controller
      */
     public function store(Request $request)
     {
-        \Illuminate\Support\Facades\Log::info('Intento de pago:', $request->all());
         $request->validate([
             'cliente_id' => 'required|exists:clientes,id',
             'monto_total' => 'required|numeric|min:0',

@@ -1,0 +1,76 @@
+name: Sesiones SPA y regresiones
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: clave-solo-ci
+          MYSQL_DATABASE: saunavida_ci
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pclave-solo-ci"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      APP_ENV: testing
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: saunavida_ci
+      DB_USERNAME: root
+      DB_PASSWORD: clave-solo-ci
+      CACHE_DRIVER: array
+      SESSION_DRIVER: database
+      SESSION_COOKIE: saunavida_e2e_session
+      SESSION_SECURE_COOKIE: 'true'
+      VITE_API_BASE_URL: /api
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@ec406be512d7077f68eed36e63f4d91bc006edc4
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, mbstring
+          coverage: none
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '20'
+      - name: Dependencias bloqueadas
+        run: |
+          composer install --working-dir=backend --no-interaction --prefer-dist
+          npm ci --prefix frontend
+      - name: Fuente y casos ficticios
+        run: |
+          node scripts/probar-archivos-publicos.mjs
+          node scripts/probar-almacenamiento.mjs
+          node scripts/validate-session-storage.mjs
+      - name: Esquema y datos exclusivamente ficticios de CI
+        env:
+          MYSQL_PWD: clave-solo-ci
+        run: |
+          mysql -h 127.0.0.1 -u root saunavida_ci < docs/_backup/esquema_real.sql
+          cd backend
+          for archivo in 2026_08_16_000001_add_usuario_id_a_visitas.php 2026_08_18_100000_add_uuid_a_pagos.php 2026_08_19_100000_create_correcciones_caja_table.php 2026_08_20_100000_add_desglose_efectivo_a_cajas.php 2026_12_13_000001_crear_control_sesiones.php; do
+            php artisan migrate --path="database/migrations/$archivo" --force
+          done
+          php tests/fixtures/preparar-e2e.php
+          php tests/fixtures/preparar-paginacion-ci.php
+      - name: PHPUnit con MySQL efímero
+        run: cd backend && php vendor/bin/phpunit --testsuite Feature
+      - name: Compilación
+        run: npm run build --prefix frontend -- --outDir ../.runtime/s03-web --emptyOutDir
+      - name: Navegador con HTTPS y CSRF activo
+        run: |
+          mkdir -p .runtime/s03
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout .runtime/s03/local.key -out .runtime/s03/local.crt -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'
+          (cd backend && APP_ENV=local CACHE_DRIVER=file php artisan serve --host=127.0.0.1 --port=8013 > ../.runtime/php.log 2>&1) &
+          node scripts/servidor-pruebas-https.mjs > .runtime/https.log 2>&1 &
+          cd frontend
+          npx playwright install --with-deps chromium
+          E2E_BASE_URL=https://localhost:8443 npx playwright test e2e/05-sesiones.spec.ts

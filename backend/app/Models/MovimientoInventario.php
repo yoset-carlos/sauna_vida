@@ -15,6 +15,9 @@ use Illuminate\Database\Eloquent\Model;
  */
 class MovimientoInventario extends Model
 {
+    // Los costos internos solo se exponen mediante Resources autorizados.
+    protected $hidden = ['costo_unitario'];
+
     use HasFactory;
 
     protected $table = 'movimientos_inventario';

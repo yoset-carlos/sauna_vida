@@ -3,9 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Services\SesionSeguraService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -13,72 +14,84 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    /** Intentos fallidos consecutivos antes de bloquear, y cuánto dura el bloqueo. */
-    private const INTENTOS_MAXIMOS = 6;
+    public function __construct(private SesionSeguraService $sesiones) {}
 
-    private const BLOQUEO_SEGUNDOS = 60;
-
-    /**
-     * Login por `username` (la tabla `users` no tiene email).
-     *
-     * El freno a la fuerza bruta cuenta SOLO los intentos fallidos y se lleva por
-     * usuario + IP, no por IP a secas. Un `throttle` de ruta contaría también los
-     * accesos correctos, y en producción todas las terminales del local salen por la
-     * misma IP: una tarde con movimiento dejaría a recepción entera fuera del sistema.
-     *
-     * Hace falta porque los tokens de Sanctum no expiran: una contraseña adivinada vale
-     * para siempre.
-     */
     public function login(Request $request)
     {
-        $request->validate([
-            'username' => 'required',
-            'password' => 'required',
-        ]);
-
-        $clave = $this->claveDeIntentos($request);
-
-        if (RateLimiter::tooManyAttempts($clave, self::INTENTOS_MAXIMOS)) {
-            $segundos = RateLimiter::availableIn($clave);
-
-            throw ValidationException::withMessages([
-                'username' => ["Demasiados intentos fallidos. Vuelve a probar en {$segundos} segundos."],
-            ])->status(429);
+        $request->validate(['username' => 'required|string', 'password' => 'required|string']);
+        $clave = 'login:'.Str::lower($request->input('username')).'|'.$request->ip();
+        if (RateLimiter::tooManyAttempts($clave, 6)) {
+            throw ValidationException::withMessages(['username' => ['Demasiados intentos fallidos. Vuelve a probar en '.RateLimiter::availableIn($clave).' segundos.']])->status(429);
+        }
+        $usuario = User::where('username', $request->username)->first();
+        if (! $usuario || ! Hash::check($request->password, $usuario->password)) {
+            RateLimiter::hit($clave, 60);
+            throw ValidationException::withMessages(['username' => ['Las credenciales son incorrectas.']]);
         }
 
-        $user = User::where('username', $request->username)->first();
-
-        if (! $user || ! Hash::check($request->password, $user->password)) {
-            RateLimiter::hit($clave, self::BLOQUEO_SEGUNDOS);
-
-            throw ValidationException::withMessages([
-                'username' => ['Las credenciales son incorrectas.'],
-            ]);
-        }
-
-        // Entrar correctamente limpia el contador: quien sabe su clave nunca se bloquea.
+        // Se regenera antes de registrar el hash de la nueva sesión, sin emitir Bearer.
+        Auth::guard('web')->login($usuario);
+        $request->session()->regenerate();
+        $metadatos = $this->sesiones->iniciar($usuario, $request->password, $request->session()->getId());
         RateLimiter::clear($clave);
 
-        $token = $user->createToken('auth_token')->plainTextToken;
-
-        return response()->json([
-            'access_token' => $token,
-            'token_type' => 'Bearer',
-            'user' => $user
-        ]);
+        return response()->json(['user' => (new \App\Http\Resources\UsuarioResource($usuario->fresh()))->resolve($request), 'sesion' => $metadatos]);
     }
 
-    private function claveDeIntentos(Request $request): string
+    public function renovar(Request $request)
     {
-        return 'login:'.Str::lower((string) $request->input('username')).'|'.$request->ip();
+        $request->validate(['password' => 'required|string']);
+        $usuario = Auth::guard('web')->user();
+        $clave = 'renovar:'.$usuario->id.'|'.$request->ip();
+        if (RateLimiter::tooManyAttempts($clave, 6)) {
+            abort(429, 'Demasiados intentos. Inténtalo nuevamente en un minuto.');
+        }
+        if (! Hash::check($request->password, $usuario->password)) {
+            RateLimiter::hit($clave, 60);
+            throw ValidationException::withMessages(['password' => ['La contraseña es incorrecta.']]);
+        }
+        $anterior = $request->session()->getId();
+        $request->session()->regenerate();
+        $metadatos = $this->sesiones->renovar($usuario, $request->password, $anterior, $request->session()->getId());
+        RateLimiter::clear($clave);
+
+        return response()->json(['user' => (new \App\Http\Resources\UsuarioResource($usuario->fresh()))->resolve($request), 'sesion' => $metadatos]);
     }
 
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()->delete();
+        $usuario = Auth::guard('web')->user();
+        if ($usuario) {
+            $this->sesiones->revocar($usuario->id, $usuario->id, 'cierre voluntario', $request->session()->getId());
+        }
+        Auth::guard('web')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
 
-        return response()->json([
-            'message' => 'Sesión cerrada exitosamente'
-        ]);
+        return response()->json(['message' => 'Sesión cerrada exitosamente']);
+    }
+
+    public function cerrarRemota(Request $request, int $id)
+    {
+        $this->authorize('sesiones.revocar');
+        $this->sesiones->revocar($id, $request->user()->id, 'cierre administrativo');
+
+        return response()->json(['message' => 'Sesión revocada.']);
+    }
+
+    public function conciliacion(Request $request)
+    {
+        $this->authorize('usuarios.ver');
+        $request->validate(['visita_id' => 'required|integer|min:1']);
+
+        return response()->json(['pagos' => \App\Models\Pago::where('visita_id', $request->integer('visita_id'))->get(['id', 'monto_total', 'medio_pago', 'created_at'])]);
+    }
+
+    public function operacion(Request $request)
+    {
+        $request->validate(['uuid' => 'required|uuid']);
+        $pago = \App\Models\Pago::where('uuid', $request->uuid)->first();
+
+        return response()->json(['registrado' => $pago !== null, 'pago' => $pago]);
     }
 }

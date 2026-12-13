@@ -70,6 +70,7 @@ class PagoYVentaTest extends SaunaVidaTestCase
 
     public function test_sin_caja_abierta_no_se_cobra(): void
     {
+        $this->usarEscenarioSinCajaAbierta();
         if (\App\Models\Caja::where('estado', 'abierta')->exists()) {
             $this->markTestSkipped('Hay una caja abierta.');
         }
@@ -173,6 +174,7 @@ class PagoYVentaTest extends SaunaVidaTestCase
 
     public function test_sin_caja_abierta_no_se_vende(): void
     {
+        $this->usarEscenarioSinCajaAbierta();
         if (\App\Models\Caja::where('estado', 'abierta')->exists()) {
             $this->markTestSkipped('Hay una caja abierta.');
         }
@@ -221,7 +223,7 @@ class PagoYVentaTest extends SaunaVidaTestCase
     {
         $visita = $this->crearVisitaDePrueba(['cantidad_adultos' => 1, 'cantidad_ninos' => 0]);
 
-        $this->comoAdmin()->postJson("/api/visitas/{$visita->id}/finalizar", ['forzar' => true])
+        $this->comoAdmin()->postJson("/api/visitas/{$visita->id}/finalizar", ['forzar' => true, 'motivo' => 'QA-TEST condonación autorizada'])
             ->assertOk();
 
         $this->assertSame('completado', $visita->fresh()->estado);
@@ -254,7 +256,7 @@ class PagoYVentaTest extends SaunaVidaTestCase
 
         $this->assertSame('en uso', DB::table('llaves')->where('id', $llave->id)->value('estado'));
 
-        $this->comoAdmin()->postJson("/api/visitas/{$visita->id}/finalizar", ['forzar' => true])->assertOk();
+        $this->comoAdmin()->postJson("/api/visitas/{$visita->id}/finalizar", ['forzar' => true, 'motivo' => 'QA-TEST condonación autorizada'])->assertOk();
 
         $this->assertSame('disponible', DB::table('llaves')->where('id', $llave->id)->value('estado'));
     }
@@ -279,7 +281,7 @@ class PagoYVentaTest extends SaunaVidaTestCase
 
         $this->assertSame('perdido', DB::table('llaves')->where('id', $llave->id)->value('estado'));
 
-        $this->comoAdmin()->postJson("/api/visitas/{$visita->id}/finalizar", ['forzar' => true])->assertOk();
+        $this->comoAdmin()->postJson("/api/visitas/{$visita->id}/finalizar", ['forzar' => true, 'motivo' => 'QA-TEST condonación autorizada'])->assertOk();
 
         $this->assertSame(
             'perdido',
@@ -307,7 +309,7 @@ class PagoYVentaTest extends SaunaVidaTestCase
 
         $this->assertSame(15, $this->stockDe($producto));
 
-        $this->comoAdmin()->deleteJson("/api/visitas/{$visita->id}")->assertOk();
+        $this->comoAdmin()->deleteJson("/api/visitas/{$visita->id}", ['motivo' => 'QA-TEST corrección autorizada', 'reposicion_fisica' => true])->assertOk();
 
         $this->assertSame(20, $this->stockDe($producto));
 
@@ -335,7 +337,7 @@ class PagoYVentaTest extends SaunaVidaTestCase
             'visita_id' => $visita->id, 'producto_id' => $producto->id, 'cantidad' => 3,
         ])->assertCreated();
 
-        $this->comoAdmin()->deleteJson("/api/visitas/{$visita->id}")->assertOk();
+        $this->comoAdmin()->deleteJson("/api/visitas/{$visita->id}", ['motivo' => 'QA-TEST corrección autorizada', 'reposicion_fisica' => true])->assertOk();
 
         $this->assertSame(
             0,
@@ -355,7 +357,7 @@ class PagoYVentaTest extends SaunaVidaTestCase
 
         $this->assertDatabaseHas('clientes', ['id' => $clienteId]);
 
-        $this->comoAdmin()->deleteJson("/api/visitas/{$visita->id}")->assertOk();
+        $this->comoAdmin()->deleteJson("/api/visitas/{$visita->id}", ['motivo' => 'QA-TEST corrección autorizada', 'reposicion_fisica' => true])->assertOk();
 
         $this->assertDatabaseMissing('clientes', ['id' => $clienteId]);
     }
@@ -375,7 +377,7 @@ class PagoYVentaTest extends SaunaVidaTestCase
         $visitaId = $respuesta->json('visita.id');
         $clienteId = $respuesta->json('cliente.id');
 
-        $this->comoAdmin()->deleteJson("/api/visitas/{$visitaId}")->assertOk();
+        $this->comoAdmin()->deleteJson("/api/visitas/{$visitaId}", ['motivo' => 'QA-TEST corrección autorizada', 'reposicion_fisica' => true])->assertOk();
 
         $this->assertDatabaseHas('clientes', ['id' => $clienteId, 'dni' => $dni]);
 
@@ -396,7 +398,7 @@ class PagoYVentaTest extends SaunaVidaTestCase
         $clienteId = $primera->json('cliente.id');
 
         $this->comoAdmin()->postJson("/api/visitas/{$primera->json('visita.id')}/finalizar", [
-            'forzar' => true,
+            'forzar' => true, 'motivo' => 'QA-TEST condonación autorizada',
         ])->assertOk();
 
         $segunda = $this->comoAdmin()->postJson('/api/ingresos', [
@@ -406,11 +408,11 @@ class PagoYVentaTest extends SaunaVidaTestCase
 
         $this->assertSame($clienteId, $segunda->json('cliente.id'), 'Con DNI la ficha se reutiliza.');
 
-        $this->comoAdmin()->deleteJson("/api/visitas/{$segunda->json('visita.id')}")->assertOk();
+        $this->comoAdmin()->deleteJson("/api/visitas/{$segunda->json('visita.id')}", ['motivo' => 'QA-TEST corrección autorizada', 'reposicion_fisica' => true])->assertOk();
 
         $this->assertDatabaseHas('clientes', ['id' => $clienteId]);
 
-        $this->comoAdmin()->deleteJson("/api/visitas/{$primera->json('visita.id')}");
+        $this->comoAdmin()->deleteJson("/api/visitas/{$primera->json('visita.id')}", ['motivo' => 'QA-TEST corrección autorizada', 'reposicion_fisica' => true]);
         DB::table('clientes')->where('id', $clienteId)->delete();
     }
 
@@ -437,7 +439,7 @@ class PagoYVentaTest extends SaunaVidaTestCase
             ->whereIn('pago_id', DB::table('pagos')->where('visita_id', $segunda)->pluck('id'))
             ->count();
 
-        $this->comoAdmin()->deleteJson("/api/visitas/{$primera}")->assertOk();
+        $this->comoAdmin()->deleteJson("/api/visitas/{$primera}", ['motivo' => 'QA-TEST corrección autorizada', 'reposicion_fisica' => true])->assertOk();
 
         $this->assertSame(
             $movimientosSegunda,

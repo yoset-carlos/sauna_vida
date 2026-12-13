@@ -13,7 +13,7 @@ class ServicioController extends Controller
      */
     public function index()
     {
-        return response()->json(Servicio::all());
+        return response()->json(Servicio::where('activo', true)->get());
     }
 
     /**
@@ -50,6 +50,8 @@ class ServicioController extends Controller
      */
     public function update(Request $request, $id)
     {
+        $recurso = \App\Models\Servicio::findOrFail($id);
+        app(\App\Authorization\CamposCatalogo::class)->actualizar($request->user(), $recurso, $request->all());
         $servicio = Servicio::findOrFail($id);
 
         $request->validate([
@@ -87,16 +89,7 @@ class ServicioController extends Controller
      */
     public function destroy($id)
     {
-        $servicio = Servicio::findOrFail($id);
-        
-        // Comprobar si tiene usos en ConsumoVisita para no romper historial
-        $enUso = \App\Models\ConsumoVisita::where('servicio_id', $id)->exists();
-        if ($enUso) {
-            return response()->json(['message' => 'No se puede eliminar porque tiene consumos registrados. En su lugar, edita su nombre.'], 422);
-        }
-
-        $servicio->delete();
-
-        return response()->json(['message' => 'Servicio eliminado permanentemente']);
+        app(\App\Actions\Inventario\ConservarCatalogo::class)->establecerActivo(request()->user(), 'servicio', (int) $id, false, 'Desactivación explícita del servicio');
+        return response()->json(['message' => 'Servicio desactivado. Su historial se conserva.']);
     }
 }

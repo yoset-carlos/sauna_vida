@@ -26,7 +26,7 @@ class ConsumoController extends Controller
      */
     public function index($visitaId)
     {
-        $consumos = ConsumoVisita::with(['producto', 'servicio'])
+        $consumos = ConsumoVisita::with(['producto:id,nombre,descripcion,precio,unidades_por_paquete,categoria,requiere_preparacion,es_alquiler,activo', 'servicio'])
             ->where('visita_id', $visitaId)
             ->get();
 
@@ -59,13 +59,13 @@ class ConsumoController extends Controller
             $producto = null;
 
             if ($request->producto_id) {
-                $producto = Producto::findOrFail($request->producto_id);
+                $producto = Producto::where('activo', true)->findOrFail($request->producto_id);
                 $precio = $producto->precio;
                 // Costo congelado, igual que en VentaDetalle: el reporte de ganancias lee
                 // este valor y no el vigente del producto.
                 $costo = $producto->costo_unitario;
             } elseif ($request->servicio_id) {
-                $servicio = Servicio::findOrFail($request->servicio_id);
+                $servicio = Servicio::where('activo', true)->findOrFail($request->servicio_id);
                 $precio = $servicio->precio;
             } else {
                 return response()->json(['message' => 'Debe especificar un producto o servicio'], 422);
@@ -120,77 +120,9 @@ class ConsumoController extends Controller
      */
     public function destroy($id)
     {
-        $consumo = ConsumoVisita::findOrFail($id);
-
-        if ($consumo->visita->estado !== 'activo') {
-            return response()->json(['message' => 'No se pueden modificar consumos de visitas finalizadas'], 422);
-        }
-
-        $visitaReal = DB::transaction(function () use ($consumo) {
-            if ($consumo->producto_id && ! $consumo->producto->requiere_preparacion) {
-                $salida = $this->costoService->buscarSalida('consumo_visita', $consumo->id);
-
-                if ($salida) {
-                    // Se repone al costo con el que salió, no al vigente, para no ensuciar
-                    // el promedio con un precio que nunca se pagó por estas unidades.
-                    $this->costoService->revertirSalida($salida, 'Consumo anulado');
-                } else {
-                    // Consumo anterior al kardex: solo queda devolver las unidades.
-                    Inventario::where('producto_id', $consumo->producto_id)
-                        ->increment('stock_actual', $consumo->cantidad);
-                }
-            }
-
-            if ($consumo->producto_id) {
-                $producto = \App\Models\Producto::find($consumo->producto_id);
-                if ($producto && $producto->esAlquiler()) {
-                    // Se descuenta la cantidad de ESTE consumo, no se borra el alquiler
-                    // entero: con dos consumos del mismo producto en la misma visita,
-                    // anular uno eliminaba el registro de todas las unidades.
-                    $alquiler = \App\Models\Alquiler::where('visita_id', $consumo->visita_id)
-                        ->where('producto_id', $consumo->producto_id)
-                        ->where('estado', 'en uso')
-                        ->orderByDesc('id')
-                        ->first();
-
-                    if ($alquiler) {
-                        if ($alquiler->cantidad > $consumo->cantidad) {
-                            $alquiler->decrement('cantidad', $consumo->cantidad);
-                        } else {
-                            $alquiler->delete();
-                        }
-                    }
-                }
-            }
-
-            if ($consumo->servicio_id) {
-                $servicio = \App\Models\Servicio::find($consumo->servicio_id);
-                if ($servicio && strcasecmp($servicio->nombre, 'Multa Llave Perdida') === 0) {
-                    // (string) porque `descripcion` es nullable y pasar null a preg_match
-                    // está deprecado desde PHP 8.1.
-                    if (preg_match('/N°\s+(\d+)/', (string) $consumo->descripcion, $matches)) {
-                        $numeroLlave = (int) $matches[1];
-                        $llave = \App\Models\Llave::where('numero', $numeroLlave)->first();
-                        if ($llave && $llave->estado === 'perdido') {
-                            $llave->update(['estado' => 'en uso']);
-                        }
-                    }
-                }
-            }
-
-            $visita = $consumo->visita;
-            $consumo->delete();
-
-            return $visita;
-        });
-
-        return response()->json([
-            'message' => 'Consumo eliminado',
-            'visita' => $visitaReal->refresh()
-                ->load(['llaves', 'cliente'])
-                ->loadSum('consumos', 'subtotal')
-                ->loadSum('pagos', 'monto_total'),
-        ]);
+        request()->validate(['motivo' => 'required|string|min:5|max:500', 'reposicion_fisica' => 'sometimes|boolean']);
+        $visita = app(\App\Actions\Visitas\RetirarConsumo::class)->ejecutar(request()->user(), (int) $id, request()->input('motivo'), request()->boolean('reposicion_fisica'));
+        return response()->json(['message' => 'Consumo anulado con trazabilidad.', 'visita' => $visita->refresh()->load(['llaves', 'cliente'])->loadSum('consumos', 'subtotal')->loadSum('pagos', 'monto_total')]);
     }
 
     /**
@@ -273,7 +205,7 @@ class ConsumoController extends Controller
      */
     public function pendientes()
     {
-        $pendientes = ConsumoVisita::with(['producto', 'servicio', 'visita.cliente', 'visita.llaves'])
+        $pendientes = ConsumoVisita::with(['producto:id,nombre,descripcion,precio,unidades_por_paquete,categoria,requiere_preparacion,es_alquiler,activo', 'servicio', 'visita.cliente', 'visita.llaves'])
             ->where('estado', 'pendiente')
             ->whereHas('visita', function ($q) {
                 $q->where('estado', 'activo');

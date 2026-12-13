@@ -90,7 +90,7 @@ class GananciaController extends Controller
             ->groupBy('productos.id', 'productos.nombre', 'productos.categoria')
             ->get();
 
-        $consumos = DB::table('consumos_visitas')
+        $consumos = DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
             ->join('productos', 'consumos_visitas.producto_id', '=', 'productos.id')
             ->whereBetween('consumos_visitas.created_at', [$desde, $hasta])
             ->whereNotNull('consumos_visitas.producto_id')
@@ -151,7 +151,7 @@ class GananciaController extends Controller
      */
     private function ingresosDeServicios(string $desde, string $hasta): float
     {
-        return (float) DB::table('consumos_visitas')
+        return (float) DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
             ->whereBetween('created_at', [$desde, $hasta])
             ->whereNotNull('servicio_id')
             ->where(fn ($q) => $this->excluirMultas($q))
@@ -176,7 +176,7 @@ class GananciaController extends Controller
     /** Multas y roturas: ingresan dinero pero no son venta de nada. */
     private function otrosIngresos(string $desde, string $hasta): float
     {
-        return (float) DB::table('consumos_visitas')
+        return (float) DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
             ->whereBetween('created_at', [$desde, $hasta])
             ->where(function ($q) {
                 $q->where('descripcion', 'LIKE', 'MULTA%')
@@ -265,7 +265,7 @@ class GananciaController extends Controller
         // Mismo filtro de multas que lineasDeProducto(). Sin él, la suma de la serie era
         // mayor que `ingresos_productos` del resumen: el gráfico y la tabla del mismo
         // panel mostraban cifras distintas.
-        $consumos = DB::table('consumos_visitas')
+        $consumos = DB::table('consumos_visitas')->whereNull('consumos_visitas.anulado_at')
             ->whereBetween('created_at', [$desde, $hasta])
             ->whereNotNull('producto_id')
             ->where(fn ($q) => $this->excluirMultas($q))

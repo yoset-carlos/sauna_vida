@@ -116,51 +116,23 @@ class ClienteController extends Controller
      */
     public function destroy($id)
     {
-        return DB::transaction(function () use ($id) {
-            $cliente = Cliente::findOrFail($id);
+        return $this->establecerEstado((int) $id, 'inactivo');
+    }
 
-            // Los movimientos se localizan SOLO por `pago_id`.
-            //
-            // Había además un borrado por `descripcion LIKE '%nombre del cliente%'`, sin
-            // filtro de caja ni de fecha: un cliente llamado "Ana" arrastraba los ingresos
-            // de Ana María, Mariana, Juana y Santana, y tocaba cajas ya cerradas alterando
-            // arqueos pasados. Con 1607 clientes eso no era hipotético.
-            $pagoIds = DB::table('pagos')->where('cliente_id', $id)->pluck('id');
-            if ($pagoIds->count() > 0) {
-                DB::table('movimientos_caja')->whereIn('pago_id', $pagoIds)->delete();
-            }
+    public function reactivar(int $id)
+    {
+        return $this->establecerEstado($id, 'activo');
+    }
 
-            // Las ventas directas del cliente: `ventas.cliente_id` tiene clave foránea
-            // RESTRICT, así que sin esto el borrado del cliente fallaba al final.
-            $ventaIds = DB::table('ventas')->where('cliente_id', $id)->pluck('id');
-            if ($ventaIds->count() > 0) {
-                DB::table('movimientos_caja')->whereIn('venta_id', $ventaIds)->delete();
-                DB::table('venta_detalles')->whereIn('venta_id', $ventaIds)->delete();
-                DB::table('ventas')->whereIn('id', $ventaIds)->delete();
-            }
-
-            DB::table('pagos')->where('cliente_id', $id)->delete();
-            DB::table('alquileres')->where('cliente_id', $id)->delete();
-            
-            // Las visitas suelen tener consumos, llaves asociadas, etc.
-            $visitasIds = DB::table('visitas')->where('cliente_id', $id)->pluck('id');
-            if ($visitasIds->count() > 0) {
-                // Liberar las llaves forzadamente para que vuelvan a estar disponibles
-                $llavesIds = DB::table('llave_visita')->whereIn('visita_id', $visitasIds)->pluck('llave_id');
-                if ($llavesIds->count() > 0) {
-                    DB::table('llaves')->whereIn('id', $llavesIds)->update(['estado' => 'disponible']);
-                }
-
-                DB::table('consumos_visitas')->whereIn('visita_id', $visitasIds)->delete();
-                DB::table('llave_visita')->whereIn('visita_id', $visitasIds)->delete();
-                DB::table('visitas')->whereIn('id', $visitasIds)->delete();
-            }
-
-            $cliente->delete();
-
-            return response()->json([
-                'message' => 'Cliente y todo su historial eliminados permanentemente.'
-            ]);
+    private function establecerEstado(int $id, string $estado)
+    {
+        return DB::transaction(function () use ($id, $estado) {
+            $cliente = Cliente::whereKey($id)->lockForUpdate()->firstOrFail();
+            $this->authorize($estado === 'activo' ? 'reactivar' : 'desactivar', $cliente);
+            $antes = $cliente->only(['estado']);
+            $cliente->update(['estado' => $estado]);
+            app(\App\Services\AuditoriaOperativa::class)->registrar(request()->user(), 'cliente', $id, $estado === 'activo' ? 'reactivar' : 'desactivar', $antes, ['estado' => $estado], 'Cambio de acceso del cliente; historial financiero conservado');
+            return response()->json(['message' => 'Estado actualizado sin borrar historial.', 'cliente' => $cliente]);
         });
     }
 

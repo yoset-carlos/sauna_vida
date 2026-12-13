@@ -7,6 +7,7 @@ import { useState, useEffect } from 'react';
  * el estado sigue funcionando solo en memoria.
  */
 function useLocalStorageState<T>(key: string, valorInicial: T): [T, (valor: T) => void] {
+    if (!key.startsWith('saunavida_pref_')) throw new Error('Solo se pueden conservar preferencias de interfaz.');
     const [valor, setValor] = useState<T>(() => {
         try {
             const guardado = localStorage.getItem(key);

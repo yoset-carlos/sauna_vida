@@ -22,7 +22,7 @@ class CajaController extends Controller
         $caja = $this->cajaService->getCajaActiva();
         return response()->json([
             'abierta' => !!$caja,
-            'caja' => $caja
+            'caja' => $caja ? (new \App\Http\Resources\CajaEstadoResource($caja))->resolve(request()) : null
         ]);
     }
 
@@ -134,6 +134,7 @@ class CajaController extends Controller
                 $request->observaciones,
                 $request->input('desglose_efectivo')
             );
+            $cajaCerrada->forceFill(['cerrado_por_user_id' => $request->user()->id])->save();
             return response()->json([
                 'message' => 'Caja cerrada correctamente',
                 'caja' => $cajaCerrada

@@ -1,6 +1,6 @@
 #!/bin/sh
 if ! command -v gitleaks >/dev/null 2>&1; then
-  echo 'Falta Gitleaks; consulte docs/seguridad-s01.md.' >&2
+  echo 'Falta Gitleaks; consulte docs/seguridad-s01.md y docs/seguridad-s03-s04.md.' >&2
   exit 1
 fi
 exec gitleaks git --staged --redact=100 --no-banner --log-level error

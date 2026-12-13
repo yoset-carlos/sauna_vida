@@ -3,9 +3,7 @@
 namespace Tests;
 
 use App\Models\Caja;
-use App\Models\Cliente;
 use App\Models\Inventario;
-use App\Models\MovimientoCaja;
 use App\Models\Producto;
 use App\Models\User;
 use App\Models\Visita;
@@ -47,6 +45,8 @@ abstract class SaunaVidaTestCase extends TestCase
     /** Conteos previos, para verificar que la limpieza fue completa. */
     private array $conteoInicial = [];
 
+    private int $nivelPrevioPrueba = 0;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -61,14 +61,42 @@ abstract class SaunaVidaTestCase extends TestCase
             ['name' => 'QA Recepcionista', 'password' => 'QaPrueba2026!', 'rol' => 'Recepcionista', 'deleted_at' => null]
         );
 
+        $this->nivelPrevioPrueba = DB::transactionLevel();
+        DB::beginTransaction();
         $this->conteoInicial = $this->conteos();
     }
 
     protected function tearDown(): void
     {
-        $this->limpiarDatosDePrueba();
+        try {
+            $this->limpiarDatosDePrueba();
+        } finally {
+            while (DB::transactionLevel() > $this->nivelPrevioPrueba) DB::rollBack();
+            parent::tearDown();
+        }
+    }
 
-        parent::tearDown();
+    /**
+     * Escenario de caja cerrada en la MISMA base local, visible solo en esta
+     * conexión. Los controladores usan transacciones anidadas (savepoints).
+     * El rollback final restaura el turno previo incluso si falla una aserción.
+     */
+    protected function usarEscenarioSinCajaAbierta(): void
+    {
+        $tabla = DB::selectOne("SHOW TABLE STATUS WHERE Name = 'cajas'");
+        if (strtolower($tabla->Engine ?? '') !== 'innodb') {
+            throw new \RuntimeException('El escenario requiere InnoDB.');
+        }
+        $antes = DB::table('cajas')->where('estado', 'abierta')->orderBy('id')->pluck('estado', 'id')->all();
+        DB::beginTransaction();
+        $this->beforeApplicationDestroyed(function () use ($antes) {
+            while (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
+            $despues = DB::table('cajas')->whereIn('id', array_keys($antes))->orderBy('id')->pluck('estado', 'id')->all();
+            $this->assertSame($antes, $despues, 'El escenario debe devolver intacta la caja existente.');
+        });
+        DB::table('cajas')->whereIn('id', array_keys($antes))->update(['estado' => 'cerrada']);
     }
 
     // ── Ayudantes de peticion ────────────────────────────────────────────────
@@ -77,17 +105,33 @@ abstract class SaunaVidaTestCase extends TestCase
     protected function comoAdmin()
     {
         return $this->withHeader('Accept', 'application/json')
-            ->actingAs($this->admin, 'sanctum');
+            ->autorizarSesion($this->admin);
     }
 
     /** Peticion autenticada como Recepcionista. */
     protected function comoRecepcion()
     {
         return $this->withHeader('Accept', 'application/json')
-            ->actingAs($this->recepcionista, 'sanctum');
+            ->autorizarSesion($this->recepcionista);
     }
 
     // ── Ayudantes de datos ───────────────────────────────────────────────────
+
+    protected function autorizarSesion(User $usuario)
+    {
+        $this->withCredentials()->withSession([]);
+        $sesion = app('session')->driver();
+        $id = $sesion->getId();
+        $this->withCookie(config('session.cookie'), $id);
+        $this->withHeader('X-CSRF-TOKEN', $sesion->token());
+        DB::table('user_session_controls')->updateOrInsert(['user_id' => $usuario->id], [
+            'session_reference_hash' => hash('sha256', $id), 'started_at' => now(),
+            'expires_at' => now()->addHours(12), 'revoked_at' => null, 'revocation_reason' => null,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return $this->actingAs($usuario, 'web');
+    }
 
     /**
      * Devuelve la caja abierta o abre una nueva.
@@ -216,6 +260,7 @@ abstract class SaunaVidaTestCase extends TestCase
                 ->pluck('visitas.id');
 
             if ($visitaIds->isNotEmpty()) {
+                DB::table('condonaciones_visita')->whereIn('visita_id', $visitaIds)->delete();
                 $pagoIds = DB::table('pagos')->whereIn('visita_id', $visitaIds)->pluck('id');
 
                 DB::table('movimientos_caja')->whereIn('pago_id', $pagoIds)->delete();

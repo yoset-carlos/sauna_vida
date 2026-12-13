@@ -12,14 +12,5 @@
   <body class="bg-superficie-suave antialiased selection:bg-emerald-500/20 selection:text-emerald-950">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js')
-            .then(reg => console.log('Service Worker de Contingencia registrado con éxito:', reg.scope))
-            .catch(err => console.error('Error al registrar el Service Worker:', err));
-        });
-      }
-    </script>
-  </body>
+</body>
 </html>
