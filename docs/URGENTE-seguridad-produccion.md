@@ -1,3 +1,5 @@
+> **S02:** Las referencias históricas a scripts PHP públicos están obsoletas. No los ejecutes; consulta [la guía S02](docs/seguridad-s02.md) y utiliza SSH y Artisan según corresponda.
+
 # ⚠️ Acciones de seguridad en producción
 
 **Fecha:** 16 de agosto de 2026
