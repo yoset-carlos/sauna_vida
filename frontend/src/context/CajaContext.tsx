@@ -101,7 +101,7 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
      * reinstalaría en cada tic.
      */
     const refrescarEstado = useCallback(async ({ notificar = true }: { notificar?: boolean } = {}) => {
-        const token = localStorage.getItem('token');
+        const token = user;
         if (!token) {
             setLoading(false);
             return;
@@ -168,7 +168,7 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
         );
         // Estable a propósito: todo lo que consulta viene de refs, así que los oyentes
         // registrados una sola vez nunca trabajan con un closure viejo.
-    }, []);
+    }, [user?.id]);
 
     /**
      * Política del balance, que es el dato delicado.

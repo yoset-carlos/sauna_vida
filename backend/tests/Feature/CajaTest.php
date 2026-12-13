@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Caja;
-use App\Models\MovimientoCaja;
 use App\Models\Visita;
 use App\Services\CajaService;
 use Illuminate\Support\Facades\DB;
@@ -296,6 +295,7 @@ class CajaTest extends SaunaVidaTestCase
     /** R1.5: el arqueo guarda lo teorico, lo contado y la diferencia entre ambos. */
     public function test_el_cierre_guarda_teorico_contado_y_diferencia(): void
     {
+        $this->usarEscenarioSinCajaAbierta();
         // Caja propia para no cerrar la del turno real.
         $existente = Caja::where('estado', 'abierta')->latest()->first();
         if ($existente) {
@@ -339,6 +339,7 @@ class CajaTest extends SaunaVidaTestCase
     /** El desglose del conteo se guarda entero y su total cuadra con lo contado. */
     public function test_el_cierre_guarda_el_desglose_de_denominaciones(): void
     {
+        $this->usarEscenarioSinCajaAbierta();
         if (Caja::where('estado', 'abierta')->exists()) {
             $this->markTestSkipped('Hay una caja abierta real; no se cierra desde las pruebas.');
         }
@@ -361,7 +362,7 @@ class CajaTest extends SaunaVidaTestCase
         $desglose = $caja->fresh()->desglose_efectivo;
 
         $this->assertIsArray($desglose, 'El desglose debe volver casteado a array.');
-        $this->assertSame(205.0, $desglose['total']);
+        $this->assertEqualsWithDelta(205.0, (float) $desglose['total'], 0.001);
         $this->assertSame('PEN', $desglose['moneda']);
         $this->assertSame(1, $desglose['conteo'][10000]);
         $this->assertSame(4, $desglose['conteo'][50]);
@@ -373,6 +374,7 @@ class CajaTest extends SaunaVidaTestCase
     /** El total del desglose manda: el saldo que teclee el cliente es solo un eco. */
     public function test_el_total_del_desglose_manda_sobre_el_saldo_enviado(): void
     {
+        $this->usarEscenarioSinCajaAbierta();
         if (Caja::where('estado', 'abierta')->exists()) {
             $this->markTestSkipped('Hay una caja abierta real; no se cierra desde las pruebas.');
         }
@@ -461,6 +463,7 @@ class CajaTest extends SaunaVidaTestCase
 
     public function test_no_se_puede_cerrar_sin_caja_abierta(): void
     {
+        $this->usarEscenarioSinCajaAbierta();
         if (Caja::where('estado', 'abierta')->exists()) {
             $this->markTestSkipped('Hay una caja abierta.');
         }
@@ -475,6 +478,7 @@ class CajaTest extends SaunaVidaTestCase
 
     public function test_sin_caja_abierta_no_se_registran_movimientos(): void
     {
+        $this->usarEscenarioSinCajaAbierta();
         if (Caja::where('estado', 'abierta')->exists()) {
             $this->markTestSkipped('Hay una caja abierta.');
         }

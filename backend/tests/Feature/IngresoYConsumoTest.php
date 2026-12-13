@@ -91,6 +91,7 @@ class IngresoYConsumoTest extends SaunaVidaTestCase
     /** R1.6: sin caja abierta no se registra un ingreso. */
     public function test_sin_caja_abierta_no_se_registra_un_ingreso(): void
     {
+        $this->usarEscenarioSinCajaAbierta();
         if (\App\Models\Caja::where('estado', 'abierta')->exists()) {
             $this->markTestSkipped('Hay una caja abierta.');
         }

@@ -34,14 +34,20 @@ use App\Http\Controllers\Api\UserController;
 // intentos FALLIDOS y por usuario + IP. Un `throttle` de ruta contaría también los
 // accesos correctos, y en producción todas las terminales salen por la misma IP.
 // El throttle de aquí queda como tope de seguridad, holgado a propósito.
+Route::post('/logout', [AuthController::class, 'logout']);
+Route::get('/csrf-cookie', [\Laravel\Sanctum\Http\Controllers\CsrfCookieController::class, 'show']);
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:30,1');
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:web', 'sesion.activa'])->group(function () {
     Route::get('/reporte/session', [ReporteController::class, 'sessionReport']);
     Route::get('/user', function (Request $request) {
-        return $request->user();
+        return response()->json(['user' => $request->user()->only(['id', 'name', 'username', 'rol']), 'sesion' => app(\App\Services\SesionSeguraService::class)->metadatos($request->user()->id)]);
     });
-    Route::post('/logout', [AuthController::class, 'logout']);
+
+    Route::get('/sesion/operacion', [AuthController::class, 'operacion']);
+    Route::get('/sesion/conciliacion', [AuthController::class, 'conciliacion']);
+    Route::post('/sesion/renovar', [AuthController::class, 'renovar']);
+    Route::post('/usuarios/{id}/cerrar-sesion', [AuthController::class, 'cerrarRemota']);
 
     // Gestión de Caja
     Route::get('/caja/estado', [CajaController::class, 'estado']);

@@ -1,4 +1,15 @@
+# Restringe archivos sensibles y scripts administrativos residuales.
+<FilesMatch "(?i)^(?:\.env(?:\..*)?|\.git.*|.*\.(?:sql|log|bak|backup|pem|key)|(?:fix|diagnostico|limpiar_cache)\.php)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    RewriteRule (^|/)(\.git|\.env|storage/logs)(/|$) - [F,NC]
     RewriteRule ^(.*)$ public/$1 [L]
 </IfModule>

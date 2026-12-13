@@ -12,7 +12,9 @@
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:informe": "playwright show-report",
-    "e2e:limpiar": "node e2e/limpiar.mjs"
+    "e2e:limpiar": "node e2e/limpiar.mjs",
+    "prebuild": "node ../scripts/validate-public-files.mjs && node ../scripts/validate-session-storage.mjs",
+    "postbuild": "node ../scripts/validate-public-files.mjs --dist"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
@@ -26,7 +28,8 @@
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.20.0",
     "recharts": "^3.7.0",
-    "xlsx": "^0.18.5"
+    "xlsx": "^0.18.5",
+    "dompurify": "3.3.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",

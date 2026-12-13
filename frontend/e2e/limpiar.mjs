@@ -14,33 +14,23 @@ const PREFIJO = 'QA-E2E';
 
 const CREDENCIALES = { username: 'qa_admin', password: 'QaPrueba2026!' };
 
+let contexto;
 async function entrar() {
-    const respuesta = await fetch(`${API}/login`, {
-        method: 'POST',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify(CREDENCIALES),
-    });
-
-    if (!respuesta.ok) {
-        throw new Error(
-            `No se pudo autenticar (HTTP ${respuesta.status}). ` +
-            '¿Está Laravel en :8000 y existe el usuario qa_admin?'
-        );
-    }
-
-    return (await respuesta.json()).access_token;
+    const url = new URL(API);
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) throw new Error('La limpieza QA solo está permitida contra el servidor local.');
+    const { request } = await import('@playwright/test');
+    contexto = await request.newContext({ extraHTTPHeaders: { Accept: 'application/json' } });
+    await contexto.get(`${API}/csrf-cookie`);
+    const csrf = () => contexto.storageState().then(estado => decodeURIComponent(estado.cookies.find(c => c.name === 'XSRF-TOKEN').value));
+    const respuesta = await contexto.post(`${API}/login`, { headers: { 'X-XSRF-TOKEN': await csrf() }, data: CREDENCIALES });
+    if (!respuesta.ok()) throw new Error('No se pudo autenticar la limpieza QA: HTTP '+respuesta.status());
+    return { contexto, csrf };
 }
 
-function cliente(token) {
-    const cabeceras = {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-    };
-
+function cliente({ contexto, csrf }) {
     return {
-        get: (ruta) => fetch(`${API}${ruta}`, { headers: cabeceras }).then((r) => r.json()),
-        borrar: (ruta) => fetch(`${API}${ruta}`, { method: 'DELETE', headers: cabeceras }),
+        get: async ruta => { const r = await contexto.get(`${API}${ruta}`); if (!r.ok()) throw new Error('Consulta QA falló: HTTP '+r.status()); return r.json(); },
+        borrar: async ruta => { const r = await contexto.delete(`${API}${ruta}`, { headers: { 'X-XSRF-TOKEN': await csrf() } }); return { ok: r.ok() }; },
     };
 }
 
@@ -94,12 +84,12 @@ async function main() {
     console.log('');
     console.log('Lo que este script NO puede resolver por la API, revísalo a mano:');
     console.log('  · ventas de prueba que quedaron sin detalles al borrar sus productos:');
-    console.log('      SELECT v.* FROM ventas v LEFT JOIN venta_detalles d ON d.venta_id = v.id');
-    console.log('      WHERE d.id IS NULL;');
-    console.log('  · sus movimientos de caja:  WHERE venta_id IN (esos ids)');
+    console.log('      revisar exclusivamente IDs identificados de esta ejecución; no borrar por ausencia de detalles.');
+
+    console.log('  · conservar movimientos históricos; cualquier reparación requiere revisión específica.');
 }
 
 main().catch((error) => {
     console.error(error.message);
-    process.exit(1);
-});
+    process.exitCode = 1;
+}).finally(() => contexto?.dispose());

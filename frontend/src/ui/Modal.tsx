@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import ReactDOM from 'react-dom';
 import { X } from 'lucide-react';
 import { TONOS, cx, type Tono } from './tokens';
@@ -8,6 +8,8 @@ type Nivel = 'modal' | 'modalAlto' | 'alerta';
 
 interface Props {
     abierto?: boolean;
+    /** Capa nativa para avisos de sesión por encima de modales antiguos. */
+    prioritario?: boolean;
     onCerrar: () => void;
     titulo?: ReactNode;
     /** Segunda línea bajo el título. */
@@ -53,6 +55,7 @@ const NIVELES: Record<Nivel, string> = {
  */
 export const Modal = ({
     abierto = true,
+    prioritario = false,
     onCerrar,
     titulo,
     subtitulo,
@@ -65,6 +68,11 @@ export const Modal = ({
     sinRelleno = false,
     children,
 }: Props) => {
+    const dialogo = useRef<HTMLDialogElement>(null);
+    useEffect(() => {
+        if (prioritario && abierto && dialogo.current && !dialogo.current.open) dialogo.current.showModal();
+        return () => { dialogo.current?.close(); };
+    }, [prioritario, abierto]);
     // Cerrar con Escape. Antes ningún modal lo soportaba.
     useEffect(() => {
         if (!abierto || bloqueado) return;
@@ -85,7 +93,7 @@ export const Modal = ({
 
     if (!abierto) return null;
 
-    return ReactDOM.createPortal(
+    const contenido = (
         <div className={cx('fixed inset-0 flex items-center justify-center p-4', NIVELES[nivel])}>
             <div
                 className="absolute inset-0 bg-emerald-950/40 animate-fade-in"
@@ -123,6 +131,7 @@ export const Modal = ({
                             type="button"
                             onClick={onCerrar}
                             aria-label="Cerrar"
+                            disabled={bloqueado}
                             className="shrink-0 w-9 h-9 rounded-xl bg-white border border-emerald-200 text-gray-400
                                        hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50
                                        transition-all flex items-center justify-center active:scale-95"
@@ -145,7 +154,7 @@ export const Modal = ({
                     </footer>
                 )}
             </div>
-        </div>,
-        document.body,
+        </div>
     );
+    return ReactDOM.createPortal(prioritario ? <dialog ref={dialogo} className="fixed inset-0 m-0 w-screen h-screen max-w-none max-h-none bg-transparent p-0 border-0" onCancel={e => { e.preventDefault(); if (!bloqueado) onCerrar(); }}>{contenido}</dialog> : contenido, document.body);
 };

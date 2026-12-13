@@ -58,9 +58,10 @@ test.describe('Acceso', () => {
 
         const estado = await page.evaluate(async (api) => {
             const r = await fetch(`${api}/users`, {
+                credentials: 'include',
                 headers: {
                     Accept: 'application/json',
-                    Authorization: `Bearer ${localStorage.getItem('token')}`,
+
                 },
             });
             return r.status;
@@ -74,9 +75,10 @@ test.describe('Acceso', () => {
 
         const estado = await page.evaluate(async (api) => {
             const r = await fetch(`${api}/reportes/ganancias`, {
+                credentials: 'include',
                 headers: {
                     Accept: 'application/json',
-                    Authorization: `Bearer ${localStorage.getItem('token')}`,
+
                 },
             });
             return r.status;
@@ -89,10 +91,10 @@ test.describe('Acceso', () => {
      * El interceptor de axios distingue un 401 (token inválido → fuera) de un fallo de
      * red (sin conexión → seguir con el caché). Aquí se prueba el primero.
      */
-    test('un token inválido devuelve al login', async ({ page }) => {
+    test('una sesión revocada devuelve al login al recargar', async ({ page }) => {
         await iniciarSesion(page, 'admin');
 
-        await page.evaluate(() => localStorage.setItem('token', 'token-invalido'));
+        await page.context().clearCookies();
         await page.reload();
 
         await page.waitForURL(/\/login/, { timeout: 15_000 });

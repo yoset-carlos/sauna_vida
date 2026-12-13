@@ -1,6 +1,7 @@
 ﻿import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import api from '../../api/axios';
+import { Boton } from '../../ui';
 import { useAuth } from '../../context/AuthContext';
 import { UserPlus, Trash2, Shield, User as UserIcon, Key, Loader2, AlertCircle, CheckCircle2, X, Edit2, Search, Settings2, MoreHorizontal, RotateCcw } from 'lucide-react';
 
@@ -307,6 +308,11 @@ const UsuariosModulo = () => {
                                 >
                                     <Key size={18} />
                                 </button>
+                                <Boton tono="eliminar" onClick={async () => {
+                                    if (!window.confirm('¿Cerrar la sesión de este trabajador? La caja permanecerá abierta.')) return;
+                                    try { await api.post(`/usuarios/${u.id}/cerrar-sesion`); setSuccess('Sesión revocada. La cuenta sigue activa.'); }
+                                    catch (e) { setError(mensajeDeError(e, 'No se pudo revocar la sesión.')); }
+                                }}>Cerrar sesión</Boton>
                                 {u.deleted_at ? (
                                     <button
                                         onClick={() => handleRestoreUser(u)}

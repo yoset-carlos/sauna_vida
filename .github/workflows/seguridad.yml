@@ -1,0 +1,38 @@
+name: Seguridad de secretos
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener código e historial de la propuesta
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Instalar Gitleaks verificado
+        run: |
+          curl -fsSLo /tmp/gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz
+          echo 'a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb  /tmp/gitleaks.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+      - name: Comprobar detección y redacción
+        run: bash .github/scripts/probar-gitleaks.sh /tmp/gitleaks
+      - name: Analizar cambios de la solicitud o push
+        env:
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+          HEAD_PR: ${{ github.event.pull_request.head.sha }}
+          ANTES: ${{ github.event.before }}
+          ACTUAL: ${{ github.sha }}
+        run: |
+          base="${BASE_PR:-$ANTES}"
+          head="${HEAD_PR:-$ACTUAL}"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo 'No se conoce el commit base; se analiza el commit actual.'
+            opciones="-1 $head"
+          else
+            opciones="$base..$head"
+          fi
+          /tmp/gitleaks git --log-opts="$opciones" --redact=100 --no-banner --log-level error

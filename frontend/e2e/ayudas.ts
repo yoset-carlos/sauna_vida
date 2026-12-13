@@ -55,39 +55,19 @@ export async function abrirPestana(page: Page, etiqueta: string): Promise<void> 
 }
 
 /** Contexto de API autenticado, para preparar y limpiar datos sin pasar por la interfaz. */
-export async function contextoApi(
-    quien: keyof typeof USUARIOS = 'admin'
-): Promise<{ api: APIRequestContext; token: string }> {
-    const anonimo = await request.newContext();
-
-    const respuesta = await anonimo.post(`${API}/login`, {
-        headers: { Accept: 'application/json' },
-        data: USUARIOS[quien],
-    });
-
-    if (!respuesta.ok()) {
-        throw new Error(
-            `No se pudo autenticar como ${quien} (HTTP ${respuesta.status()}). ` +
-            '¿Está Laravel en :8000 y existen los usuarios QA? ' +
-            'Ver docs/pruebas/plan-de-pruebas.md.'
-        );
-    }
-
-    const { access_token } = await respuesta.json();
-    await anonimo.dispose();
-
-    // El baseURL es el ORIGEN, sin `/api`, y las rutas de las pruebas lo llevan delante.
-    // Con baseURL 'http://localhost:8000/api' y una ruta '/caja/estado', la resolución de
-    // URL relativa descarta el segmento `/api` y todas las llamadas caían en 404.
-    const api = await request.newContext({
-        baseURL: ORIGEN_API,
-        extraHTTPHeaders: {
-            Accept: 'application/json',
-            Authorization: `Bearer ${access_token}`,
-        },
-    });
-
-    return { api, token: access_token };
+export async function contextoApi(quien: keyof typeof USUARIOS = 'admin'): Promise<{ api: APIRequestContext }> {
+    const api = await request.newContext({ baseURL: ORIGEN_API, ignoreHTTPSErrors: true, extraHTTPHeaders: { Accept: 'application/json' } });
+    await api.get('/api/csrf-cookie');
+    const estado = await api.storageState();
+    const csrf = decodeURIComponent(estado.cookies.find(c => c.name === 'XSRF-TOKEN')!.value);
+    const respuesta = await api.post('/api/login', { headers: { 'X-XSRF-TOKEN': csrf }, data: quien === 'admin' ? { ...USUARIOS.admin, username: 'qa_e2e_soporte' } : USUARIOS[quien] });
+    if (!respuesta.ok()) { await api.dispose(); throw new Error('No se pudo autenticar el usuario de prueba: HTTP '+respuesta.status()); }
+    const cookies = await api.storageState();
+    const actualizado = decodeURIComponent(cookies.cookies.find(c => c.name === 'XSRF-TOKEN')!.value);
+    // Conserva el mismo jar y usa el CSRF regenerado tras autenticar.
+    const contexto = await request.newContext({ baseURL: ORIGEN_API, ignoreHTTPSErrors: true, storageState: cookies, extraHTTPHeaders: { Accept: 'application/json', 'X-XSRF-TOKEN': actualizado } });
+    await api.dispose();
+    return { api: contexto };
 }
 
 /**

@@ -1,3 +1,4 @@
+import { sanearImpresion } from '../../utils/impresionSegura';
 import React from 'react';
 import ReactDOM from 'react-dom';
 import { Printer, X } from 'lucide-react';
@@ -117,35 +118,15 @@ const ComandaTicket = ({ items, itemNombre, cantidad, clienteNombre, llaves, tot
                 <div class="border-t text-center">
                     <p class="footer">Sauna Vida y Salud</p>
                 </div>
-                
-                <script>
-                    window.onload = function() {
-                        window.print();
-                        setTimeout(function() {
-                            window.parent.postMessage("CERRAR_COMANDA_TICKET", "*");
-                        }, 500);
-                    }
-                    window.onafterprint = function() {
-                        window.parent.postMessage("CERRAR_COMANDA_TICKET", "*");
-                    }
-                </script>
             </body>
             </html>
         `;
 
-        const handleMessage = (event: MessageEvent) => {
-            if (event.data === "CERRAR_COMANDA_TICKET") {
-                if (document.body.contains(iframe)) {
-                    document.body.removeChild(iframe);
-                }
-                window.removeEventListener("message", handleMessage);
-                onPrintAndClose();
-            }
-        };
-        window.addEventListener("message", handleMessage);
+        contentWindow.addEventListener('load', () => { contentWindow.focus(); contentWindow.print(); }, { once: true });
+        contentWindow.addEventListener('afterprint', () => { iframe.remove(); onClose(); }, { once: true });
 
         contentWindow.document.open();
-        contentWindow.document.write(htmlRaw);
+        contentWindow.document.write(sanearImpresion(htmlRaw));
         contentWindow.document.close();
     };
 

@@ -56,7 +56,11 @@ const LoginPage: React.FC = () => {
             await login(username, password);
             navigate('/dashboard');
         } catch (err: any) {
-            setError(err.response?.data?.message || 'Error al iniciar sesión');
+            const estado = err.response?.status;
+            setError(estado === 419 ? 'La verificación de acceso venció. Vuelve a intentarlo.'
+                : !err.response ? 'No se confirmó el acceso con el servidor. Comprueba tu conexión.'
+                : estado >= 500 ? 'El servidor no pudo completar el acceso. Vuelve a intentarlo.'
+                : err.response?.data?.errors?.username?.[0] || err.response?.data?.message || 'No se pudo iniciar sesión.');
         } finally {
             setLoading(false);
         }

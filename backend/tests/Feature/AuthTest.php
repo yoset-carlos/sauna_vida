@@ -22,7 +22,7 @@ class AuthTest extends SaunaVidaTestCase
             'password' => 'QaPrueba2026!',
         ])
             ->assertOk()
-            ->assertJsonStructure(['access_token', 'token_type', 'user' => ['id', 'username', 'rol']])
+            ->assertJsonStructure(['sesion' => ['vence_en', 'aviso_minutos'], 'user' => ['id', 'username', 'rol']])
             ->assertJsonPath('user.rol', 'Administrador');
     }
 
@@ -64,6 +64,8 @@ class AuthTest extends SaunaVidaTestCase
         $this->postJson('/api/login', ['username' => $usuario->username, 'password' => 'QaPrueba2026!'])
             ->assertStatus(422);
 
+        \Illuminate\Support\Facades\DB::table('auth_session_events')->where('user_id', $usuario->id)->delete();
+        \Illuminate\Support\Facades\DB::table('user_session_controls')->where('user_id', $usuario->id)->delete();
         User::withTrashed()->where('id', $usuario->id)->forceDelete();
     }
 
@@ -108,6 +110,8 @@ class AuthTest extends SaunaVidaTestCase
         ])->assertStatus(429);
 
         RateLimiter::clear('login:'.strtolower($usuario->username).'|127.0.0.1');
+        \Illuminate\Support\Facades\DB::table('auth_session_events')->where('user_id', $usuario->id)->delete();
+        \Illuminate\Support\Facades\DB::table('user_session_controls')->where('user_id', $usuario->id)->delete();
         User::withTrashed()->where('id', $usuario->id)->forceDelete();
     }
 
@@ -206,12 +210,14 @@ class AuthTest extends SaunaVidaTestCase
             'rol' => 'Admin',
         ]);
 
-        $this->withHeader('Accept', 'application/json')->actingAs($usuario, 'sanctum')
+        $this->withHeader('Accept', 'application/json')->autorizarSesion($usuario)
             ->getJson('/api/compras')->assertOk();
 
-        $this->withHeader('Accept', 'application/json')->actingAs($usuario, 'sanctum')
+        $this->withHeader('Accept', 'application/json')->autorizarSesion($usuario)
             ->getJson('/api/users')->assertOk();
 
+        \Illuminate\Support\Facades\DB::table('auth_session_events')->where('user_id', $usuario->id)->delete();
+        \Illuminate\Support\Facades\DB::table('user_session_controls')->where('user_id', $usuario->id)->delete();
         User::withTrashed()->where('id', $usuario->id)->forceDelete();
     }
 

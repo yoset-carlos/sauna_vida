@@ -197,7 +197,7 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                             </h4>
                             <p className="text-sm font-semibold text-amber-800/80 max-w-2xl leading-relaxed">
                                 Hay cobros registrados localmente mientras el sistema estuvo sin conexión. 
-                                Debes sincronizarlos para que cuadren con el reporte oficial del servidor.
+                                Deben conciliarse con el historial del servidor antes de retirarlos.
                             </p>
                         </div>
                         <button

@@ -35,7 +35,7 @@ class UserController extends Controller
     {
         if (! $this->esAdministrador($request->user())) {
             abort(response()->json([
-                'message' => 'Solo un Administrador puede gestionar usuarios.'
+                'message' => 'Solo un Administrador puede gestionar usuarios.',
             ], 403));
         }
     }
@@ -75,7 +75,7 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'username' => ['required', 'string', 'max:255', 'unique:users,username'],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
-            'rol' => ['required', 'string', 'in:' . implode(',', self::ROLES)],
+            'rol' => ['required', 'string', 'in:'.implode(',', self::ROLES)],
         ], self::MENSAJES);
 
         // El modelo castea 'password' => 'hashed', así que no hay que hashear aquí.
@@ -88,52 +88,56 @@ class UserController extends Controller
 
         return response()->json([
             'message' => 'Usuario creado exitosamente',
-            'user' => $user
+            'user' => $user,
         ], 201);
     }
 
     public function update(Request $request, string $id)
     {
-        $this->soloAdministrador($request);
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $id) {
 
-        $user = User::withTrashed()->findOrFail($id);
+            $this->soloAdministrador($request);
 
-        $rules = [
-            'name' => ['sometimes', 'required', 'string', 'max:255'],
-            // El unique ignora al propio usuario para poder guardar sin cambiar el username
-            'username' => ['sometimes', 'required', 'string', 'max:255', 'unique:users,username,' . $id],
-            'rol' => ['sometimes', 'required', 'string', 'in:' . implode(',', self::ROLES)],
-        ];
+            $user = User::withTrashed()->lockForUpdate()->findOrFail($id);
 
-        if ($request->has('password')) {
-            $rules['password'] = ['required', 'confirmed', Rules\Password::defaults()];
-        }
+            $rules = [
+                'name' => ['sometimes', 'required', 'string', 'max:255'],
+                // El unique ignora al propio usuario para poder guardar sin cambiar el username
+                'username' => ['sometimes', 'required', 'string', 'max:255', 'unique:users,username,'.$id],
+                'rol' => ['sometimes', 'required', 'string', 'in:'.implode(',', self::ROLES)],
+            ];
 
-        $request->validate($rules, self::MENSAJES);
+            if ($request->has('password')) {
+                $rules['password'] = ['required', 'confirmed', Rules\Password::defaults()];
+            }
 
-        // Quitarse a uno mismo el rol de administrador deja el sistema sin quien lo gestione
-        $sePierdeElUltimoAdmin = $request->filled('rol')
-            && $request->rol !== 'Administrador'
-            && $this->esAdministrador($user)
-            && $this->contarAdministradores($user->id) === 0;
+            $request->validate($rules, self::MENSAJES);
 
-        if ($sePierdeElUltimoAdmin) {
+            // Quitarse a uno mismo el rol de administrador deja el sistema sin quien lo gestione
+            $sePierdeElUltimoAdmin = $request->filled('rol')
+                && $request->rol !== 'Administrador'
+                && $this->esAdministrador($user)
+                && $this->contarAdministradores($user->id) === 0;
+
+            if ($sePierdeElUltimoAdmin) {
+                return response()->json([
+                    'message' => 'No puedes quitar el rol de Administrador: es el único que queda.',
+                ], 422);
+            }
+
+            $data = $request->only(['name', 'username', 'rol']);
+            if ($request->has('password')) {
+                $data['password'] = $request->password;
+            }
+
+            $user->update($data);
+
             return response()->json([
-                'message' => 'No puedes quitar el rol de Administrador: es el único que queda.'
-            ], 422);
-        }
+                'message' => 'Usuario actualizado exitosamente',
+                'user' => $user->fresh(),
+            ]);
 
-        $data = $request->only(['name', 'username', 'rol']);
-        if ($request->has('password')) {
-            $data['password'] = $request->password;
-        }
-
-        $user->update($data);
-
-        return response()->json([
-            'message' => 'Usuario actualizado exitosamente',
-            'user' => $user->fresh()
-        ]);
+        });
     }
 
     /**
@@ -142,30 +146,34 @@ class UserController extends Controller
      */
     public function destroy(Request $request, string $id)
     {
-        $this->soloAdministrador($request);
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $id) {
 
-        $user = User::findOrFail($id);
+            $this->soloAdministrador($request);
 
-        if ((int) $user->id === (int) $request->user()->id) {
+            $user = User::findOrFail($id);
+
+            if ((int) $user->id === (int) $request->user()->id) {
+                return response()->json([
+                    'message' => 'No puedes darte de baja a ti mismo.',
+                ], 422);
+            }
+
+            if ($this->esAdministrador($user) && $this->contarAdministradores($user->id) === 0) {
+                return response()->json([
+                    'message' => 'No puedes dar de baja al único Administrador del sistema.',
+                ], 422);
+            }
+
+            $user->delete();
+
+            // Sin tokens no puede seguir usando la sesión que tuviera abierta
+            $user->tokens()->delete();
+
             return response()->json([
-                'message' => 'No puedes darte de baja a ti mismo.'
-            ], 422);
-        }
+                'message' => 'Usuario desactivado. Su historial de cajas y ventas se conserva.',
+            ]);
 
-        if ($this->esAdministrador($user) && $this->contarAdministradores($user->id) === 0) {
-            return response()->json([
-                'message' => 'No puedes dar de baja al único Administrador del sistema.'
-            ], 422);
-        }
-
-        $user->delete();
-
-        // Sin tokens no puede seguir usando la sesión que tuviera abierta
-        $user->tokens()->delete();
-
-        return response()->json([
-            'message' => 'Usuario desactivado. Su historial de cajas y ventas se conserva.'
-        ]);
+        });
     }
 
     /**
@@ -173,22 +181,26 @@ class UserController extends Controller
      */
     public function restaurar(Request $request, string $id)
     {
-        $this->soloAdministrador($request);
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $id) {
 
-        $user = User::withTrashed()->findOrFail($id);
+            $this->soloAdministrador($request);
 
-        if (!$user->trashed()) {
+            $user = User::withTrashed()->lockForUpdate()->findOrFail($id);
+
+            if (! $user->trashed()) {
+                return response()->json([
+                    'message' => 'Este usuario ya está activo.',
+                ], 422);
+            }
+
+            $user->restore();
+
             return response()->json([
-                'message' => 'Este usuario ya está activo.'
-            ], 422);
-        }
+                'message' => 'Usuario reactivado exitosamente',
+                'user' => $user->fresh(),
+            ]);
 
-        $user->restore();
-
-        return response()->json([
-            'message' => 'Usuario reactivado exitosamente',
-            'user' => $user->fresh()
-        ]);
+        });
     }
 
     /**

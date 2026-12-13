@@ -1,3 +1,4 @@
+import { sanearImpresion } from '../../utils/impresionSegura';
 import React, { useState, useEffect } from 'react';
 import api from '../../api/axios';
 import { Printer, X, Loader2, TrendingUp, CheckSquare, Square, FileText } from 'lucide-react';
@@ -599,7 +600,7 @@ const ActaCierreModal = ({ cajaId, onClose }: ActaCierreModalProps) => {
             const win = window.open('', '_blank', 'width=400,height=600');
             if (!win) return;
             win.document.open();
-            win.document.write(html);
+            win.document.write(sanearImpresion(html));
             win.document.close();
             win.addEventListener('load', () => {
                 // Calculate exact content height and set @page dynamically

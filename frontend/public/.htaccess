@@ -1,5 +1,20 @@
+<IfModule mod_headers.c>
+    Header always set Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'self'"
+    Header always set X-Content-Type-Options "nosniff"
+</IfModule>
+# Restringe archivos sensibles y scripts administrativos residuales.
+<FilesMatch "(?i)^(?:\.env(?:\..*)?|\.git.*|.*\.(?:sql|log|bak|backup|pem|key)|(?:fix|diagnostico|limpiar_cache)\.php)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
 <IfModule mod_rewrite.c>
   RewriteEngine On
+    RewriteRule (^|/)(\.git|\.env|storage/logs)(/|$) - [F,NC]
   RewriteBase /
 
   # 1. Ignorar la carpeta 'api' para que las peticiones al backend pasen de largo

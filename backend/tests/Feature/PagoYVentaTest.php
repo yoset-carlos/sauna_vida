@@ -70,6 +70,7 @@ class PagoYVentaTest extends SaunaVidaTestCase
 
     public function test_sin_caja_abierta_no_se_cobra(): void
     {
+        $this->usarEscenarioSinCajaAbierta();
         if (\App\Models\Caja::where('estado', 'abierta')->exists()) {
             $this->markTestSkipped('Hay una caja abierta.');
         }
@@ -173,6 +174,7 @@ class PagoYVentaTest extends SaunaVidaTestCase
 
     public function test_sin_caja_abierta_no_se_vende(): void
     {
+        $this->usarEscenarioSinCajaAbierta();
         if (\App\Models\Caja::where('estado', 'abierta')->exists()) {
             $this->markTestSkipped('Hay una caja abierta.');
         }

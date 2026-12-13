@@ -1,3 +1,4 @@
+import { sanearImpresion } from '../../utils/impresionSegura';
 ﻿import React from 'react';
 import ReactDOM from 'react-dom';
 import { Printer, X } from 'lucide-react';
@@ -121,36 +122,15 @@ const TicketPago = ({ pago, cliente, consumos, llaves, onClose }: TicketPagoProp
                 <div class="text-center" style="margin-top: 20px;">
                     <p style="font-size: 14px; font-weight: bold; text-transform: uppercase; letter-spacing: 2px; margin: 0;">¡GRACIAS!</p>
                 </div>
-                
-                <script>
-                    window.onload = function() {
-                        window.print();
-                        // Algunas versiones de navegador necesitan tiempo o disparan el evento afterprint
-                        setTimeout(function() {
-                            window.parent.postMessage("CERRAR_TICKET_PAGO", "*");
-                        }, 500);
-                    }
-                    window.onafterprint = function() {
-                        window.parent.postMessage("CERRAR_TICKET_PAGO", "*");
-                    }
-                </script>
             </body>
             </html>
         `;
 
-        const handleMessage = (event: MessageEvent) => {
-            if (event.data === "CERRAR_TICKET_PAGO") {
-                if (document.body.contains(iframe)) {
-                    document.body.removeChild(iframe);
-                }
-                window.removeEventListener("message", handleMessage);
-                onClose();
-            }
-        };
-        window.addEventListener("message", handleMessage);
+        contentWindow.addEventListener('load', () => { contentWindow.focus(); contentWindow.print(); }, { once: true });
+        contentWindow.addEventListener('afterprint', () => { iframe.remove(); onClose(); }, { once: true });
 
         contentWindow.document.open();
-        contentWindow.document.write(htmlRaw);
+        contentWindow.document.write(sanearImpresion(htmlRaw));
         contentWindow.document.close();
     };
 

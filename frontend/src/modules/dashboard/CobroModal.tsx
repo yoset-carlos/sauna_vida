@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import api from '../../api/axios';
+import { Boton } from '../../ui';
 import { CreditCard, Smartphone, Banknote, X, CheckCircle2, Loader2, Key, User, Trash2, Plus, AlertCircle } from 'lucide-react';
 import TicketPago from './TicketPago';
 import DevolucionModal from './DevolucionModal';
-import { queueOfflinePayment } from '../../utils/syncQueue';
+
 
 interface Consumo {
     id: number;
@@ -52,6 +53,21 @@ interface CobroModalProps {
 
 const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
     const [loading, setLoading] = useState(false);
+    const [pagoEnDuda, setPagoEnDuda] = useState(false);
+    const [solicitudIniciada, setSolicitudIniciada] = useState(false);
+    const uuidPago = useRef(crypto.randomUUID());
+    const pagoConfirmado = useRef<any>(null);
+    const solicitudPago = useRef<any>(null);
+    const comprobarPago = async () => {
+        setLoading(true);
+        try {
+            const res = await api.get('/sesion/operacion', { params: { uuid: uuidPago.current } });
+            if (res.data.registrado) pagoConfirmado.current = res.data.pago;
+            setPagoEnDuda(false);
+            alert(res.data.registrado ? 'El cobro está confirmado. Puedes continuar con el cierre sin cobrar otra vez.' : 'No aparece registrado todavía. Si decides reintentar se utilizará el mismo identificador y el mismo importe.');
+        } catch { alert('No se pudo comprobar el resultado. Conserva el formulario.'); }
+        finally { setLoading(false); }
+    };
     const [fetching, setFetching] = useState(true);
 
     const [visitaState, setVisitaState] = useState<Visita>(visita);
@@ -183,9 +199,9 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
 
     const isPaymentValid = () => {
         if (montoTotal <= 0) return true;
-        
+
         const valorRecibido = parseFloat(montoRecibido) || 0;
-        
+
         if (medioPago === 'efectivo') {
             return valorRecibido >= montoTotal;
         }
@@ -203,6 +219,7 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
     const procesarPago = async (tipo: 'completo' | 'parcial', e?: React.FormEvent) => {
         if (e) e.preventDefault();
 
+        if (pagoEnDuda) return;
         if (!isPaymentValid()) {
             if (medioPago === 'mixto') {
                 alert('La suma de efectivo y yape debe coincidir con el total a cobrar');
@@ -216,62 +233,25 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
         const isOffline = !navigator.onLine;
 
         try {
-            let pagoParaTicket = null;
+            let pagoParaTicket = pagoConfirmado.current;
 
-            if (isOffline) {
-                // Registrar pago localmente en la cola offline
-                if (montoTotal > 0) {
-                    queueOfflinePayment({
-                        cliente_id: visita.cliente.id,
-                        visita_id: visita.id,
-                        monto_total: montoTotal,
-                        medio_pago: medioPago as any,
-                        monto_efectivo: medioPago === 'mixto' ? parseFloat(montoEfectivo) : null,
-                        monto_yape: medioPago === 'mixto' ? parseFloat(montoYape) : null,
-                        cliente_nombre: visita.cliente.nombre
-                    });
-                    
-                    pagoParaTicket = {
-                        id: `OFFLINE-${Math.random().toString(36).substring(2, 9).toUpperCase()}`,
-                        cliente_id: visita.cliente.id,
-                        visita_id: visita.id,
-                        monto_total: montoTotal,
-                        medio_pago: medioPago,
-                        monto_efectivo: medioPago === 'mixto' ? parseFloat(montoEfectivo) : null,
-                        monto_yape: medioPago === 'mixto' ? parseFloat(montoYape) : null,
-                        created_at: new Date().toISOString(),
-                        is_offline: true
-                    };
-                }
-
-                if (tipo === 'completo') {
-                    // Para cobro completo offline, simulamos finalizar
-                    setPagoRealizado(pagoParaTicket || {
-                        id: 'N/A',
-                        monto_total: 0,
-                        medio_pago: 'efectivo',
-                        created_at: new Date().toISOString(),
-                        is_offline: true
-                    } as any);
-                } else {
-                    if (pagoParaTicket) {
-                        alert('Pago adelantado registrado localmente de forma provisional (Modo Offline). Se sincronizará cuando regrese la conexión.');
-                    }
-                    onSuccess();
-                    onClose();
-                }
-            } else {
+            if (isOffline) throw new Error('Se necesita conexión al servidor para cobrar.');
+            {
                 // Proceso ONLINE normal
-                if (montoTotal > 0) {
-                    const pagoRes = await api.post('/pagos', {
+                if (montoTotal > 0 && !pagoConfirmado.current) {
+                    solicitudPago.current ??= {
+                        uuid: uuidPago.current,
                         cliente_id: visita.cliente.id,
                         visita_id: visita.id,
                         monto_total: montoTotal,
                         medio_pago: medioPago,
                         monto_efectivo: medioPago === 'mixto' ? parseFloat(montoEfectivo) : null,
                         monto_yape: medioPago === 'mixto' ? parseFloat(montoYape) : null,
-                    });
+                    };
+                    setSolicitudIniciada(true);
+                    const pagoRes = await api.post('/pagos', solicitudPago.current);
                     pagoParaTicket = pagoRes.data.pago;
+                    pagoConfirmado.current = pagoParaTicket;
                 }
 
                 if (tipo === 'completo') {
@@ -292,7 +272,8 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
             }
 
         } catch (error: any) {
-            console.error(`Error en el proceso de cobro (${tipo}):`, error);
+            if (solicitudPago.current && (!error.response || error.response.status >= 500)) setPagoEnDuda(true);
+            else if (!pagoConfirmado.current) { solicitudPago.current = null; setSolicitudIniciada(false); }
             const errorMsg = error.response?.data?.message || error.message || 'Error desconocido al procesar la operación.';
             alert(`Error: ${errorMsg}`);
         } finally {
@@ -325,7 +306,7 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                 </div>
 
                 <div className="flex-1 overflow-hidden flex flex-col lg:flex-row">
-                    
+
                     {/* COLUMN 1: Items and Info */}
                     <div className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-5 custom-scrollbar bg-white border-r border-emerald-50">
                         <div className="space-y-4">
@@ -416,7 +397,7 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                     {visitaState.llaves.map((ll) => {
                                         const isReturned = llavesDevueltas.includes(ll.id);
                                         const isPerdida = ll.estado === 'perdido';
-                                        
+
                                         return (
                                             <div key={ll.id} className="flex-1 min-w-[80px] flex flex-col gap-2">
                                                 <button
@@ -440,31 +421,31 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                                         <span className="absolute -top-1 -right-1 bg-rose-600 text-white text-[6px] font-black px-1 rounded-sm uppercase">Perdida</span>
                                                     )}
                                                 </button>
-                                                
+
                                                 {llavePerdidaPrompt === ll.id ? (
                                                     <div className="flex flex-col gap-1 items-center bg-rose-50 p-1.5 rounded-lg border border-rose-200 w-full animate-fade-in mt-1 shadow-sm">
                                                         <div className="flex w-full items-center relative">
                                                             <span className="absolute left-1.5 text-rose-400 font-black text-[9px] pointer-events-none">S/</span>
-                                                            <input 
-                                                                type="number" step="0.5" 
+                                                            <input disabled={solicitudIniciada}
+                                                                type="number" step="0.5"
                                                                 value={llavePerdidaMonto}
                                                                 onChange={e => setLlavePerdidaMonto(e.target.value)}
-                                                                className="w-full text-xs pl-5 py-1 pr-1 font-black text-center text-rose-600 border border-rose-200 rounded focus:outline-none focus:border-rose-400" 
+                                                                className="w-full text-xs pl-5 py-1 pr-1 font-black text-center text-rose-600 border border-rose-200 rounded focus:outline-none focus:border-rose-400"
                                                                 autoFocus
                                                             />
                                                         </div>
                                                         <div className="flex gap-1 w-full mt-1">
-                                                            <button 
-                                                                type="button" 
-                                                                onClick={() => setLlavePerdidaPrompt(null)} 
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setLlavePerdidaPrompt(null)}
                                                                 className="flex-1 bg-white text-gray-400 hover:text-rose-500 rounded border border-gray-200 text-[9px] font-black p-1 transition-colors"
                                                             >
                                                                 X
                                                             </button>
-                                                            <button 
-                                                                type="button" 
-                                                                onClick={confirmReportarLlavePerdida} 
-                                                                disabled={loading} 
+                                                            <button
+                                                                type="button"
+                                                                onClick={confirmReportarLlavePerdida}
+                                                                disabled={loading}
                                                                 className="flex-[2] bg-rose-500 hover:bg-rose-600 text-white rounded font-black text-[9px] uppercase tracking-widest p-1 transition-colors disabled:opacity-50"
                                                             >
                                                                 OK
@@ -499,8 +480,8 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                         {alquileresActivos.map((a) => (
                                             <div key={a.id} className="flex justify-between items-center gap-2">
                                                 <p className="text-sm font-black text-gray-700 truncate">{a.cantidad} {a.producto.nombre}</p>
-                                                <button 
-                                                    type="button" 
+                                                <button
+                                                    type="button"
                                                     onClick={() => setSelectedAlquiler(a)}
                                                     className="px-4 py-2 bg-white hover:bg-rose-500 hover:text-white text-rose-500 rounded-lg border border-rose-200 transition-all font-black text-xs uppercase whitespace-nowrap"
                                                 >
@@ -565,25 +546,25 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                             <div className="space-y-2.5">
                                 <label className="text-[10px] font-black text-emerald-900/40 uppercase tracking-[0.2em] ml-2">Método de Pago</label>
                                 <div className="bg-gray-100 p-1 rounded-2xl flex relative overflow-hidden border border-gray-200 shadow-inner">
-                                    <SegmentedOption 
-                                        active={medioPago === 'efectivo'} 
-                                        onClick={() => setMedioPago('efectivo')} 
-                                        icon={<Banknote size={14} />} 
-                                        label="Efectivo" 
+                                    <SegmentedOption
+                                        active={medioPago === 'efectivo'}
+                                        onClick={() => !solicitudIniciada && setMedioPago('efectivo')}
+                                        icon={<Banknote size={14} />}
+                                        label="Efectivo"
                                         color="emerald"
                                     />
-                                    <SegmentedOption 
-                                        active={medioPago === 'yape'} 
-                                        onClick={() => setMedioPago('yape')} 
-                                        icon={<Smartphone size={14} />} 
-                                        label="Yape/Plin" 
+                                    <SegmentedOption
+                                        active={medioPago === 'yape'}
+                                        onClick={() => !solicitudIniciada && setMedioPago('yape')}
+                                        icon={<Smartphone size={14} />}
+                                        label="Yape/Plin"
                                         color="sky"
                                     />
-                                    <SegmentedOption 
-                                        active={medioPago === 'mixto'} 
-                                        onClick={() => setMedioPago('mixto')} 
-                                        icon={<CreditCard size={14} />} 
-                                        label="Mixto" 
+                                    <SegmentedOption
+                                        active={medioPago === 'mixto'}
+                                        onClick={() => !solicitudIniciada && setMedioPago('mixto')}
+                                        icon={<CreditCard size={14} />}
+                                        label="Mixto"
                                         color="violet"
                                     />
                                 </div>
@@ -595,11 +576,11 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                     <div className="grid grid-cols-1 gap-2.5">
                                         <div className="space-y-1">
                                             <label className="text-[9px] font-black text-gray-400 uppercase ml-2">Efectivo</label>
-                                            <input type="number" step="0.01" className="w-full bg-white border border-emerald-100 rounded-xl py-2.5 px-4 text-emerald-950 font-black text-base outline-none" placeholder="0.00" value={montoEfectivo} onChange={e => setMontoEfectivo(e.target.value)} />
+                                            <input disabled={solicitudIniciada} type="number" step="0.01" className="w-full bg-white border border-emerald-100 rounded-xl py-2.5 px-4 text-emerald-950 font-black text-base outline-none" placeholder="0.00" value={montoEfectivo} onChange={e => setMontoEfectivo(e.target.value)} />
                                         </div>
                                         <div className="space-y-1">
                                             <label className="text-[9px] font-black text-gray-400 uppercase ml-2">Yape</label>
-                                            <input type="number" step="0.01" className="w-full bg-white border border-emerald-100 rounded-xl py-2.5 px-4 text-emerald-950 font-black text-base outline-none" placeholder="0.00" value={montoYape} onChange={e => setMontoYape(e.target.value)} />
+                                            <input disabled={solicitudIniciada} type="number" step="0.01" className="w-full bg-white border border-emerald-100 rounded-xl py-2.5 px-4 text-emerald-950 font-black text-base outline-none" placeholder="0.00" value={montoYape} onChange={e => setMontoYape(e.target.value)} />
                                         </div>
                                     </div>
                                 ) : (
@@ -609,25 +590,25 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                             {medioPago === 'efectivo' && (
                                                 <div className="flex flex-wrap gap-2">
                                                     {[10, 20, 50, 100].map(v => (
-                                                        <button 
-                                                            key={v} 
-                                                            type="button" 
-                                                            onClick={() => setMontoRecibido(v.toString())} 
+                                                        <button
+                                                            key={v}
+                                                            type="button"
+                                                            onClick={() => setMontoRecibido(v.toString())}
                                                             className="px-4 py-3 bg-white text-base font-black border-2 border-emerald-100 rounded-2xl text-emerald-700 hover:bg-emerald-700 hover:text-white hover:border-emerald-700 transition-all active:scale-90 shadow-sm flex-1 min-w-[70px]"
                                                         >
                                                             S/ {v}
                                                         </button>
                                                     ))}
-                                                    <button 
-                                                        type="button" 
-                                                        onClick={() => setMontoRecibido(montoTotal.toFixed(2))} 
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setMontoRecibido(montoTotal.toFixed(2))}
                                                         className="px-4 py-3 bg-emerald-500 text-white text-xs font-black border-2 border-emerald-400 rounded-2xl hover:bg-emerald-600 transition-all active:scale-95 shadow-md flex-1 min-w-[80px] uppercase tracking-widest"
                                                     >
                                                         Exacto
                                                     </button>
-                                                    <button 
-                                                        type="button" 
-                                                        onClick={() => setMontoRecibido('')} 
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setMontoRecibido('')}
                                                         className="px-3 py-3 bg-rose-50 text-xs font-black border-2 border-rose-100 rounded-2xl text-rose-500 hover:bg-rose-500 hover:text-white hover:border-rose-500 transition-all active:scale-90 shadow-sm"
                                                     >
                                                         X
@@ -637,12 +618,12 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                         </div>
                                         <div className="relative">
                                             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-300 font-black text-base">S/</span>
-                                            <input 
-                                                type="number" 
-                                                className="w-full bg-white border border-emerald-100 rounded-xl py-3 pl-8 pr-8 text-xl font-black text-emerald-950 focus:ring-2 focus:ring-emerald-600/20 outline-none" 
-                                                placeholder="0.00" 
-                                                value={montoRecibido} 
-                                                onChange={e => setMontoRecibido(e.target.value)} 
+                                            <input disabled={solicitudIniciada}
+                                                type="number"
+                                                className="w-full bg-white border border-emerald-100 rounded-xl py-3 pl-8 pr-8 text-xl font-black text-emerald-950 focus:ring-2 focus:ring-emerald-600/20 outline-none"
+                                                placeholder="0.00"
+                                                value={montoRecibido}
+                                                onChange={e => setMontoRecibido(e.target.value)}
                                             />
                                         </div>
                                     </div>
@@ -664,9 +645,9 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                                     vuelto < 0 && parseFloat(montoRecibido) > 0 ? 'text-rose-600' :
                                                     'text-gray-400'
                                                 }`}>
-                                                    {Math.abs(vuelto) < 0.01 && parseFloat(montoRecibido) > 0 ? '✨ Pago Exacto' : 
-                                                     vuelto > 0 ? (medioPago === 'yape' ? 'Verificado' : 'Vuelto') : 
-                                                     vuelto < 0 && parseFloat(montoRecibido) > 0 ? 'Falta' : 
+                                                    {Math.abs(vuelto) < 0.01 && parseFloat(montoRecibido) > 0 ? '✨ Pago Exacto' :
+                                                     vuelto > 0 ? (medioPago === 'yape' ? 'Verificado' : 'Vuelto') :
+                                                     vuelto < 0 && parseFloat(montoRecibido) > 0 ? 'Falta' :
                                                      'Pendiente'}
                                                 </span>
                                             </div>
@@ -697,7 +678,7 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                 <button
                                     form="cobro-form"
                                     type="submit"
-                                    disabled={loading || alquileresActivos.length > 0 || llavesDevueltas.length + visitaState.llaves.filter(l => l.estado === 'perdido').length !== visitaState.llaves.length || !isPaymentValid()}
+                                    disabled={pagoEnDuda || loading || alquileresActivos.length > 0 || llavesDevueltas.length + visitaState.llaves.filter(l => l.estado === 'perdido').length !== visitaState.llaves.length || !isPaymentValid()}
                                     className="w-full bg-emerald-700 hover:bg-emerald-600 disabled:bg-gray-200 disabled:text-gray-400 text-white font-black py-4 rounded-2xl shadow-xl shadow-emerald-700/10 transition-all flex items-center justify-center gap-2 active:scale-95 text-base"
                                 >
                                     {loading ? <Loader2 className="animate-spin" /> : <> <CheckCircle2 size={18} /> <span>Finalizar</span> </>}
@@ -706,7 +687,7 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                 <button
                                     type="button"
                                     onClick={() => procesarPago('parcial')}
-                                    disabled={loading || montoTotal === 0 || !isPaymentValid()}
+                                    disabled={pagoEnDuda || loading || montoTotal === 0 || !isPaymentValid()}
                                     className="w-full text-gray-400 hover:text-emerald-700 font-bold py-1 text-[9px] uppercase tracking-widest transition-all"
                                 >
                                     Registrar pago parcial
@@ -716,6 +697,7 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                     </div>
                 </div>
 
+                {pagoEnDuda && <div role="alert" className="p-4"><p>El resultado del cobro es incierto. Comprueba el servidor antes de volver a enviarlo.</p><Boton onClick={comprobarPago} disabled={loading}>Comprobar cobro en servidor</Boton></div>}
                 <form id="cobro-form" onSubmit={(e) => procesarPago('completo', e)} className="hidden"></form>
             </div>
 
@@ -769,4 +751,3 @@ const SegmentedOption = ({ active, onClick, icon, label, color }: { active: bool
 };
 
 export default CobroModal;
-
