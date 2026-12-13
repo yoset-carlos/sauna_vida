@@ -192,7 +192,7 @@ const UsuariosModulo = () => {
     };
 
     return (
-        <div className="mx-auto max-w-6xl space-y-6 animate-fade-in">
+        <div className="w-full min-w-0 space-y-5 animate-fade-in">
             <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h1 className="text-2xl font-black tracking-tight text-emerald-950">Usuarios</h1>
@@ -208,7 +208,7 @@ const UsuariosModulo = () => {
             </div>}
             {!hayModal && avisoError}
 
-            <Tarjeta sinRelleno>
+            <Tarjeta sinRelleno clase="!rounded-2xl">
                 <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
                     <div className="w-full sm:max-w-sm">
                         <Campo id="buscar-usuarios" aria-label="Buscar usuarios" type="search" icono={<Search size={18} aria-hidden="true" />} placeholder="Buscar por nombre o usuario" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
@@ -219,7 +219,7 @@ const UsuariosModulo = () => {
                     </p>
                 </div>
 
-                <div aria-hidden="true" className="hidden grid-cols-[minmax(0,1fr)_160px_110px_208px] items-center gap-4 border-y border-emerald-100 bg-emerald-50/40 px-6 py-3 text-xs font-semibold text-gray-500 lg:grid">
+                <div aria-hidden="true" className="hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_120px_200px] items-center gap-4 border-y border-emerald-100 bg-emerald-50/40 px-6 py-3 text-xs font-semibold text-gray-500 lg:grid">
                     <span>Nombre y usuario</span><span>Rol</span><span>Estado</span><span className="text-right">Acciones</span>
                 </div>
 
@@ -227,7 +227,7 @@ const UsuariosModulo = () => {
                 : errorCarga ? <div role="alert" className="space-y-4 p-8 text-center"><p className="text-sm text-gray-500">{errorCarga}</p><Boton tono="neutro" variante="suave" icono={<RotateCcw size={16} />} onClick={() => { setLoading(true); void fetchUsers(); }}>Volver a intentar</Boton></div>
                 : filteredUsers.length ? <ul aria-label="Lista de usuarios" className="divide-y divide-emerald-100/70">
                     {filteredUsers.map(u => (
-                        <li key={u.id} className="grid grid-cols-1 items-center gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_208px] sm:px-5 lg:grid-cols-[minmax(0,1fr)_160px_110px_208px] lg:gap-4 lg:px-6">
+                        <li key={u.id} className="grid grid-cols-1 items-center gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_208px] sm:px-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_120px_200px] lg:gap-4 lg:px-6 lg:py-3">
                             <div className="min-w-0">
                                 <div className="flex items-start gap-2">
                                     <h2 className="min-w-0 break-words text-sm font-semibold leading-6 text-emerald-950">{u.name}</h2>
