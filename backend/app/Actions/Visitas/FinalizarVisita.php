@@ -31,7 +31,7 @@ final class FinalizarVisita
             }
             $visita->update(['estado' => 'completado', 'fecha_salida' => now()]);
             foreach ($visita->llaves()->lockForUpdate()->get() as $llave) {
-                $otraVisita = $llave->visitas()->where('visitas.id', '!=', $visita->id)->where('visitas.estado', 'activo')->exists();
+                $otraVisita = $llave->visitasConLlave()->where('visitas.id', '!=', $visita->id)->where('visitas.estado', 'activo')->exists();
                 if (!$otraVisita && $llave->estado === 'en uso') $llave->update(['estado' => 'disponible']);
             }
             return $visita;

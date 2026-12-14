@@ -23,7 +23,7 @@ class Visita extends Model
         'is_invitado',
     ];
 
-    protected $appends = ['total_personas'];
+    protected $appends = ['total_personas', 'adultos_presentes', 'ninos_presentes', 'personas_presentes'];
 
     /**
      * `fecha_entrada` y `fecha_salida` se castean para poder compararlas como fechas.
@@ -36,6 +36,8 @@ class Visita extends Model
         'fecha_salida' => 'datetime',
         'cantidad_adultos' => 'integer',
         'cantidad_ninos' => 'integer',
+        'adultos_salidos' => 'integer',
+        'ninos_salidos' => 'integer',
         'is_invitado' => 'boolean',
     ];
 
@@ -52,7 +54,12 @@ class Visita extends Model
 
     public function llaves()
     {
-        return $this->belongsToMany(Llave::class, 'llave_visita')->withTimestamps();
+        return $this->llavesHistoricas()->wherePivotNull('devuelta_at');
+    }
+
+    public function llavesHistoricas()
+    {
+        return $this->belongsToMany(Llave::class, 'llave_visita')->withPivot('devuelta_at')->withTimestamps();
     }
 
     public function caja()
@@ -78,5 +85,20 @@ class Visita extends Model
     public function getTotalPersonasAttribute()
     {
         return ($this->cantidad_adultos ?? 0) + ($this->cantidad_ninos ?? 0);
+    }
+
+    public function getAdultosPresentesAttribute(): int
+    {
+        return max(0, ($this->cantidad_adultos ?? 0) - ($this->adultos_salidos ?? 0));
+    }
+
+    public function getNinosPresentesAttribute(): int
+    {
+        return max(0, ($this->cantidad_ninos ?? 0) - ($this->ninos_salidos ?? 0));
+    }
+
+    public function getPersonasPresentesAttribute(): int
+    {
+        return $this->adultos_presentes + $this->ninos_presentes;
     }
 }

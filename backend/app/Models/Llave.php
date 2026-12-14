@@ -18,4 +18,9 @@ class Llave extends Model
     {
         return $this->belongsToMany(Visita::class, 'llave_visita')->withTimestamps();
     }
+
+    public function visitasConLlave()
+    {
+        return $this->visitas()->wherePivotNull('devuelta_at');
+    }
 }

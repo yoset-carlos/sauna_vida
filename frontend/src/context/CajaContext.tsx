@@ -30,7 +30,7 @@ interface CajaContextType {
     origenBalance: OrigenDato;
     /** Efectivo de cobros offline que el servidor todavía no conoce. */
     efectivoPendienteSync: number;
-    /** Personas en sala: suma de adultos + ninos de las visitas activas. */
+    /** Personas presentes en las visitas activas después de las salidas parciales. */
     visitasActivasCount: number;
     /** Cuentas abiertas: numero de visitas activas (una por tarjeta en Clientes). */
     cuentasActivasCount: number;
@@ -144,13 +144,13 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
 
         if (rVisitas.status === 'fulfilled') {
             const visitas = rVisitas.value.data || [];
-            setVisitasActivasCount(visitas.reduce((acc: number, v: any) => acc + (v.total_personas || 0), 0));
+            setVisitasActivasCount(visitas.reduce((acc: number, v: any) => acc + (v.personas_presentes ?? v.total_personas ?? 0), 0));
             setCuentasActivasCount(visitas.length);
             cacheData('visitas_activas', visitas);
         } else if (esFalloDeRed(rVisitas.reason)) {
             const cacheadas = getCachedData<any[]>('visitas_activas');
             if (cacheadas) {
-                setVisitasActivasCount(cacheadas.reduce((acc: number, v: any) => acc + (v.total_personas || 0), 0));
+                setVisitasActivasCount(cacheadas.reduce((acc: number, v: any) => acc + (v.personas_presentes ?? v.total_personas ?? 0), 0));
                 setCuentasActivasCount(cacheadas.length);
             }
         }

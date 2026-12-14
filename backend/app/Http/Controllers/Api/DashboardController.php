@@ -351,7 +351,8 @@ class DashboardController extends Controller
             'llaves_pendientes' => DB::table('llave_visita')
                 ->join('visitas', 'llave_visita.visita_id', '=', 'visitas.id')
                 ->where('visitas.estado', 'activo')
-                ->count(),
+                ->whereNull('llave_visita.devuelta_at')
+                ->distinct()->count('llave_visita.llave_id'),
             'pedidos_pendientes' => \App\Models\ConsumoVisita::with(['producto:id,nombre,descripcion,precio,unidades_por_paquete,categoria,requiere_preparacion,es_alquiler,activo', 'servicio', 'visita.cliente', 'visita.llaves'])
                 ->where('estado', 'pendiente')
                 ->whereHas('visita', function($q) {

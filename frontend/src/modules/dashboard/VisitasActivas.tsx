@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { isAxiosError } from 'axios';
 import api from '../../api/axios';
-import { User, Key, Clock, CreditCard, ChevronRight, Loader2, Search, Plus, Minus, UserPlus, Sliders, Check, X as CloseIcon, Users, GlassWater, Trash2, Gift, Edit2 } from 'lucide-react';
+import { User, Key, Clock, CreditCard, ChevronRight, Loader2, Search, Plus, Minus, UserPlus, Sliders, Check, X as CloseIcon, Users, GlassWater, Trash2, Gift, Edit2, LogOut } from 'lucide-react';
 import CobroModal from './CobroModal';
 import AgregarConsumoModal from './AgregarConsumoModal';
+import SalidaParcialModal from './visitas/SalidaParcialModal';
+import { BotonIcono } from '../../ui';
 import { useCaja } from '../../context/CajaContext';
 import { guardarBackupEmergencia } from '../../utils/localCache';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -24,6 +27,8 @@ interface Visita {
     estado: string;
     cantidad_adultos: number;
     cantidad_ninos: number;
+    adultos_presentes?: number;
+    ninos_presentes?: number;
     consumos_sum_subtotal?: string | number;
     pagos_sum_monto_total?: string | number;
     consumos_pendientes_count?: number;
@@ -56,6 +61,7 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
     const [loading, setLoading] = useState(true);
     const [visitaSeleccionada, setVisitaSeleccionada] = useState<Visita | null>(null);
     const [visitaParaConsumo, setVisitaParaConsumo] = useState<Visita | null>(null);
+    const [visitaSalidaParcial, setVisitaSalidaParcial] = useState<Visita | null>(null);
     const [visitaParaLlaves, setVisitaParaLlaves] = useState<Visita | null>(null);
     const [availableLlaves, setAvailableLlaves] = useState<any[]>([]);
     const [selectedLlavesIds, setSelectedLlavesIds] = useState<number[]>([]);
@@ -163,13 +169,20 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
         setLoading(true);
         try {
             await api.post(`/visitas/${visitaParaLlaves.id}/llaves`, {
-                llaves_ids: selectedLlavesIds
+                llaves_ids: selectedLlavesIds,
+                llaves_actuales_ids: visitaParaLlaves.llaves.map((llave) => llave.id),
             });
             setVisitaParaLlaves(null);
             await fetchVisitas();
         } catch (error) {
             console.error('Error updating llaves:', error);
-            alert('Error al actualizar llaves');
+            if (isAxiosError(error) && error.response?.status === 409) {
+                setVisitaParaLlaves(null);
+                await fetchVisitas();
+                alert(error.response.data.message);
+            } else {
+                alert('Error al actualizar llaves');
+            }
         } finally {
             setLoading(false);
         }
@@ -282,6 +295,16 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
 
                                     {/* Botones de Gestión Movidos al Header */}
                                     <div className="flex gap-2 shrink-0">
+                                        {can('visitas.finalizar') && (
+                                            (visita.adultos_presentes ?? visita.cantidad_adultos)
+                                            + (visita.ninos_presentes ?? visita.cantidad_ninos) > 1
+                                        ) && (
+                                            <BotonIcono tono="editar" tamano="sm" titulo="Registrar salida parcial"
+                                                icono={<LogOut size={14} />} onClick={(evento) => {
+                                                    evento.stopPropagation();
+                                                    setVisitaSalidaParcial(visita);
+                                                }} />
+                                        )}
                                         {can('llaves.asignar') && (
                                             <button
                                                 onClick={(e) => {
@@ -329,11 +352,11 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
                                         </div>
                                     </div>
                                     <div className="col-span-2 pt-2 border-t border-gray-200 flex items-center justify-between">
-                                        <p className="text-[8px] font-black uppercase tracking-widest text-gray-500">Total Personas</p>
+                                        <p className="text-[8px] font-black uppercase tracking-widest text-gray-500">Personas en sala</p>
                                         <div className="flex items-center gap-2">
                                             <Users size={12} className="text-gray-400" />
                                             <span className="text-[10px] font-black text-gray-700">
-                                                {visita.cantidad_adultos + visita.cantidad_ninos} ({visita.cantidad_adultos} A / {visita.cantidad_ninos} N)
+                                                {(visita.adultos_presentes ?? visita.cantidad_adultos) + (visita.ninos_presentes ?? visita.cantidad_ninos)} ({visita.adultos_presentes ?? visita.cantidad_adultos} A · {visita.ninos_presentes ?? visita.cantidad_ninos} N)
                                             </span>
                                         </div>
                                     </div>
@@ -410,6 +433,22 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
                         </div>
                     ))}
                 </div>
+            )}
+
+            {visitaSalidaParcial && (
+                <SalidaParcialModal
+                    visitaId={visitaSalidaParcial.id}
+                    titular={visitaSalidaParcial.cliente.nombre}
+                    adultosPresentes={visitaSalidaParcial.adultos_presentes ?? visitaSalidaParcial.cantidad_adultos}
+                    ninosPresentes={visitaSalidaParcial.ninos_presentes ?? visitaSalidaParcial.cantidad_ninos}
+                    llaves={can('llaves.asignar') ? visitaSalidaParcial.llaves : []}
+                    onCerrar={() => setVisitaSalidaParcial(null)}
+                    onExito={() => {
+                        setVisitaSalidaParcial(null);
+                        void refrescarEstado();
+                        void fetchVisitas();
+                    }}
+                />
             )}
 
             {/* Modal de Cobro */}

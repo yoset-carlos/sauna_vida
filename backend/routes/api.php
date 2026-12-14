@@ -141,6 +141,7 @@ Route::middleware(['auth:web', 'sesion.activa'])->group(function () {
     Route::get('/visitas/activas', [ServicioClienteController::class, 'visitasActivas'])->middleware('can:visitas.ver_activas');
     Route::get('/visitas/finalizadas', [ServicioClienteController::class, 'visitasFinalizadas'])->middleware('can:clientes.ver_historial');
     Route::post('/visitas/{id}/finalizar', [ServicioClienteController::class, 'finalizarVisita'])->middleware('can:visitas.finalizar');
+    Route::post('/visitas/{id}/salidas-parciales', [ServicioClienteController::class, 'registrarSalidaParcial'])->middleware('can:visitas.finalizar');
     Route::post('/visitas/{id}/llaves', [ServicioClienteController::class, 'gestionarLlaves'])->middleware('can:llaves.asignar');
     Route::post('/visitas/{id}/llaves/{llaveId}/perdida', [ServicioClienteController::class, 'reportarLlavePerdida'])->middleware('can:llaves.reportar_perdida');
     Route::post('/visitas/{id}/personas', [ServicioClienteController::class, 'agregarPersona'])->middleware('can:visitas.registrar');

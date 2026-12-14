@@ -85,7 +85,7 @@ class LlaveController extends Controller
                 $this->authorize('llaves.editar');
             }
             if ($cambiaEstado) {
-                $enVisitaActiva = $llave->visitas()->where('visitas.estado', 'activo')->exists();
+                $enVisitaActiva = $llave->visitasConLlave()->where('visitas.estado', 'activo')->exists();
                 if ($enVisitaActiva || $llave->estado === 'en uso') {
                     return response()->json([
                         'message' => 'No se puede cambiar manualmente el estado de una llave asignada a una visita activa.',
@@ -135,7 +135,7 @@ class LlaveController extends Controller
         return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $id) {
             $llave = Llave::whereKey($id)->lockForUpdate()->firstOrFail();
 
-            if ($llave->estado === 'en uso' || $llave->visitas()->where('visitas.estado', 'activo')->exists()) {
+            if ($llave->estado === 'en uso' || $llave->visitasConLlave()->where('visitas.estado', 'activo')->exists()) {
                 return response()->json(['message' => 'No se puede eliminar una llave que está en uso'], 422);
             }
 
@@ -177,7 +177,7 @@ class LlaveController extends Controller
         $historialVisitas = $llave->visitas()
             ->with('cliente')
             ->orderBy('visitas.created_at', 'desc')
-            ->get();
+            ->get()->unique('id')->values();
 
         if ($historialVisitas->isEmpty()) {
             return response()->json([

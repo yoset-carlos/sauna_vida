@@ -139,7 +139,7 @@ class ReporteController extends Controller
             ->get();
 
         // 7. Listado cronológico de pagos (cuentas + ventas directas)
-        $pagosCuentas = Pago::with(['cliente', 'visita.llaves'])
+        $pagosCuentas = Pago::with('cliente')
             ->where('caja_id', $caja->id)
             ->where('estado', 'completado')
             ->orderBy('created_at', 'asc')
@@ -178,7 +178,7 @@ class ReporteController extends Controller
             });
 
         // 8. Listado de Anulaciones
-        $anulacionesDia = Pago::with(['cliente', 'visita.llaves', 'usuarioAnulador'])
+        $anulacionesDia = Pago::with(['cliente', 'visita.llavesHistoricas', 'usuarioAnulador'])
             ->where('caja_id', $caja->id)
             ->where('estado', 'anulado')
             ->orderBy('created_at', 'asc')
@@ -186,7 +186,7 @@ class ReporteController extends Controller
             ->map(function($p) {
                 return [
                     'hora' => $p->created_at ? $p->created_at->format('H:i') : '--:--',
-                    'llave' => $p->visita && $p->visita->llaves->count() > 0 ? '#' . $p->visita->llaves->pluck('numero')->join(', #') : '---',
+                    'llave' => $p->visita && $p->visita->llavesHistoricas->isNotEmpty() ? '#' . $p->visita->llavesHistoricas->pluck('numero')->unique()->join(', #') : '---',
                     'cliente' => $p->cliente ? $p->cliente->nombre : 'Anónimo',
                     'monto' => (float)$p->monto_total,
                     'motivo' => $p->motivo_anulacion ?? 'Sin motivo registrado',
@@ -195,7 +195,7 @@ class ReporteController extends Controller
             });
 
         // 9. Detalle de ventas por cliente (Ventas de turno por persona)
-        $ventasCliente = Pago::with(['cliente', 'visita.llaves'])
+        $ventasCliente = Pago::with(['cliente', 'visita.llavesHistoricas'])
             ->where('caja_id', $caja->id)
             ->where('estado', 'completado')
             ->get()
@@ -206,7 +206,7 @@ class ReporteController extends Controller
                 $first = $group->first();
                 return [
                     'cliente' => $first->cliente ? $first->cliente->nombre : 'Anónimo',
-                    'llave' => $first->visita && $first->visita->llaves->count() > 0 ? '#' . $first->visita->llaves->pluck('numero')->join(', #') : '---',
+                    'llave' => $first->visita && $first->visita->llavesHistoricas->isNotEmpty() ? '#' . $first->visita->llavesHistoricas->pluck('numero')->unique()->join(', #') : '---',
                     'total_gastado' => (float)$group->sum('monto_total')
                 ];
             })
@@ -369,7 +369,7 @@ class ReporteController extends Controller
             ->sum('monto') : null;
 
         // 7. Detalle por cliente en rango
-        $ventasCliente = ($puedeIngresos && $usuario->can('clientes.buscar')) ? Pago::with(['cliente', 'visita.llaves'])
+        $ventasCliente = ($puedeIngresos && $usuario->can('clientes.buscar')) ? Pago::with(['cliente', 'visita.llavesHistoricas'])
             ->whereBetween('created_at', [$desde, $hasta])
             ->where('estado', 'completado')
             ->get()
@@ -380,7 +380,7 @@ class ReporteController extends Controller
                 $first = $group->first();
                 return [
                     'cliente' => $first->cliente ? $first->cliente->nombre : 'Anónimo',
-                    'llave' => $first->visita && $first->visita->llaves->count() > 0 ? '#' . $first->visita->llaves->pluck('numero')->join(', #') : '---',
+                    'llave' => $first->visita && $first->visita->llavesHistoricas->isNotEmpty() ? '#' . $first->visita->llavesHistoricas->pluck('numero')->unique()->join(', #') : '---',
                     'total_gastado' => (float)$group->sum('monto_total')
                 ];
             })

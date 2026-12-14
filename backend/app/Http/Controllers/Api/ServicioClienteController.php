@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Visitas\RegistrarSalidaParcial;
 use App\Http\Controllers\Controller;
 use App\Models\Visita;
 use App\Models\Llave;
@@ -30,6 +31,22 @@ class ServicioClienteController extends Controller
         $request->validate(['forzar' => 'sometimes|boolean', 'motivo' => 'sometimes|required|string|min:5|max:500']);
         $visita = app(\App\Actions\Visitas\FinalizarVisita::class)->ejecutar($request->user(), (int) $id, $request->boolean('forzar'), $request->input('motivo'));
         return response()->json(['message' => 'Visita finalizada.', 'visita' => $visita]);
+    }
+
+    public function registrarSalidaParcial(Request $request, int $id, RegistrarSalidaParcial $accion)
+    {
+        $datos = $request->validate([
+            'operacion_id' => 'required|uuid',
+            'adultos' => 'required|integer|min:0',
+            'ninos' => 'required|integer|min:0',
+            'llaves_ids' => 'sometimes|array',
+            'llaves_ids.*' => 'required|integer|min:1|distinct',
+        ]);
+
+        return response()->json([
+            'message' => 'Salida parcial registrada.',
+            'visita' => $accion->ejecutar($request->user(), $id, $datos),
+        ], 201);
     }
 
     /**
@@ -70,7 +87,7 @@ class ServicioClienteController extends Controller
     {
         $buscar = trim((string) $request->query('buscar', ''));
 
-        $query = Visita::with(['cliente', 'consumos.producto:id,nombre,descripcion,precio,unidades_por_paquete,categoria,requiere_preparacion,es_alquiler,activo', 'consumos.servicio', 'llaves', 'pagos'])
+        $query = Visita::with(['cliente', 'consumos.producto:id,nombre,descripcion,precio,unidades_por_paquete,categoria,requiere_preparacion,es_alquiler,activo', 'consumos.servicio', 'llavesHistoricas', 'pagos'])
             ->withSum('consumos', 'subtotal')
             ->withSum('pagos', 'monto_total')
             ->where('estado', 'completado');
@@ -81,7 +98,7 @@ class ServicioClienteController extends Controller
                 $q->whereHas('cliente', function ($cq) use ($like) {
                     $cq->where('nombre', 'like', $like)
                         ->orWhere('dni', 'like', $like);
-                })->orWhereHas('llaves', function ($lq) use ($like) {
+                })->orWhereHas('llavesHistoricas', function ($lq) use ($like) {
                     $lq->where('numero', 'like', $like);
                 });
             });
@@ -91,6 +108,9 @@ class ServicioClienteController extends Controller
             $query->orderBy('fecha_salida', 'desc')
                 ->take(50)
                 ->get()
+                ->each(fn (Visita $visita) => $visita
+                    ->setRelation('llaves', $visita->llavesHistoricas->unique('id')->values())
+                    ->unsetRelation('llavesHistoricas'))
         );
     }
 
@@ -99,44 +119,58 @@ class ServicioClienteController extends Controller
      */
     public function gestionarLlaves(Request $request, $id)
     {
-        $request->validate([
-            'llaves_ids' => 'required|array',
-            'llaves_ids.*' => 'exists:llaves,id'
+        $datos = $request->validate([
+            'llaves_ids' => 'present|array',
+            'llaves_ids.*' => 'required|integer|distinct|exists:llaves,id',
+            'llaves_actuales_ids' => 'sometimes|array',
+            'llaves_actuales_ids.*' => 'required|integer|min:1|distinct',
         ]);
 
-        $visita = Visita::findOrFail($id);
-        if ($visita->estado !== 'activo') {
-            return response()->json(['message' => 'La visita no está activa'], 422);
-        }
-
-        return DB::transaction(function () use ($request, $visita) {
-            $nuevasLlavesIds = $request->llaves_ids;
-            $actualesLlavesIds = $visita->llaves()->pluck('llave_id')->toArray();
-
-            // Llaves a quitar (estaban y ya no están)
-            $aQuitar = array_diff($actualesLlavesIds, $nuevasLlavesIds);
-            if (!empty($aQuitar)) {
-                Llave::whereIn('id', $aQuitar)->update(['estado' => 'disponible']);
+        return DB::transaction(function () use ($datos, $id) {
+            $visita = Visita::whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($visita->estado !== 'activo') {
+                return response()->json(['message' => 'La visita no está activa'], 422);
             }
 
-            // Llaves a poner (no estaban y ahora están)
-            $aPoner = array_diff($nuevasLlavesIds, $actualesLlavesIds);
-            if (!empty($aPoner)) {
-                // Validar que las nuevas estén disponibles
-                $ocupadas = Llave::whereIn('id', $aPoner)->where('estado', '!=', 'disponible')->count();
-                if ($ocupadas > 0) {
-                    throw new \Exception("Una o más llaves seleccionadas ya no están disponibles.");
+            $actuales = $visita->llaves()->pluck('llave_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            if (array_key_exists('llaves_actuales_ids', $datos)) {
+                $esperadas = array_map('intval', $datos['llaves_actuales_ids']);
+                sort($esperadas);
+                if ($esperadas !== $actuales) {
+                    return response()->json(['message' => 'Las llaves cambiaron en otra terminal. Abre de nuevo la gestión de llaves.'], 409);
                 }
-                Llave::whereIn('id', $aPoner)->update(['estado' => 'en uso']);
+            }
+            $aQuitar = array_diff($actuales, $datos['llaves_ids']);
+            $aPoner = array_diff($datos['llaves_ids'], $actuales);
+            $llaves = Llave::whereKey(array_merge($aQuitar, $aPoner))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            foreach ($aPoner as $llaveId) {
+                if ($llaves->get($llaveId)?->estado !== 'disponible') {
+                    return response()->json(['message' => 'Una o más llaves seleccionadas ya no están disponibles.'], 422);
+                }
+            }
+            foreach ($aQuitar as $llaveId) {
+                if ($llaves->get($llaveId)?->estado !== 'en uso'
+                    || $llaves[$llaveId]->visitasConLlave()->where('visitas.id', '!=', $visita->id)->where('visitas.estado', 'activo')->exists()) {
+                    return response()->json(['message' => 'La llave no se puede liberar desde la gestión de llaves.'], 422);
+                }
             }
 
-            $visita->llaves()->sync($nuevasLlavesIds);
+            if ($aQuitar !== []) {
+                $ahora = now();
+                DB::table('llave_visita')->where('visita_id', $visita->id)->whereIn('llave_id', $aQuitar)
+                    ->whereNull('devuelta_at')->update(['devuelta_at' => $ahora, 'updated_at' => $ahora]);
+                Llave::whereKey($aQuitar)->update(['estado' => 'disponible']);
+            }
+            if ($aPoner !== []) {
+                $visita->llaves()->attach($aPoner);
+                Llave::whereKey($aPoner)->update(['estado' => 'en uso']);
+            }
 
             return response()->json([
                 'message' => 'Llaves actualizadas correctamente',
                 'visita' => $visita->load('llaves')
             ]);
-        });
+        }, 3);
     }
 
     /**
@@ -231,6 +265,9 @@ class ServicioClienteController extends Controller
             if ($visita->$campo <= 0) {
                 return response()->json(['message' => "No hay registradas personas de tipo " . $request->tipo], 422);
             }
+            if (($esAdulto ? $visita->adultos_presentes : $visita->ninos_presentes) === 0) {
+                return response()->json(['message' => 'La corrección afectaría a un integrante cuya salida ya fue registrada.'], 422);
+            }
 
             // 2. Buscar el ÚLTIMO consumo de este tipo de entrada
             // Primero buscamos el servicio_id
@@ -275,15 +312,14 @@ class ServicioClienteController extends Controller
      */
     public function reportarLlavePerdida(Request $request, $id, $llaveId)
     {
-        $visita = Visita::findOrFail($id);
-        $llave = Llave::findOrFail($llaveId);
+        return DB::transaction(function () use ($request, $id, $llaveId) {
+            $visita = Visita::whereKey($id)->lockForUpdate()->firstOrFail();
+            $llave = Llave::whereKey($llaveId)->lockForUpdate()->firstOrFail();
+            if ($visita->estado !== 'activo' || $llave->estado !== 'en uso'
+                || ! $visita->llaves()->whereKey($llaveId)->exists()) {
+                return response()->json(['message' => 'La llave no está en uso en esta visita activa.'], 422);
+            }
 
-        // Verificar que la llave pertenece a la visita
-        if (!$visita->llaves->contains($llave->id)) {
-            return response()->json(['message' => 'La llave no pertenece a esta visita'], 422);
-        }
-
-        return DB::transaction(function () use ($request, $visita, $llave) {
             // 1. Marcar llave como perdida
             $llave->update(['estado' => 'perdido']);
 
@@ -314,7 +350,7 @@ class ServicioClienteController extends Controller
                     ->loadSum('consumos', 'subtotal')
                     ->loadSum('pagos', 'monto_total')
             ]);
-        });
+        }, 3);
     }
 
     /**

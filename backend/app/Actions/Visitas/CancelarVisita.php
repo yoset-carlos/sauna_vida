@@ -51,7 +51,7 @@ final class CancelarVisita
             $visita->update(['estado' => 'cancelado', 'fecha_salida' => now()]);
             $llaves = $visita->llaves()->lockForUpdate()->get();
             foreach ($llaves as $llave) {
-                $otraVisita = $llave->visitas()->where('visitas.id', '!=', $visita->id)->where('visitas.estado', 'activo')->exists();
+                $otraVisita = $llave->visitasConLlave()->where('visitas.id', '!=', $visita->id)->where('visitas.estado', 'activo')->exists();
                 if (! $otraVisita && $llave->estado === 'en uso') {
                     $llave->update(['estado' => 'disponible']);
                 }
