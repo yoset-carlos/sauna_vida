@@ -4,7 +4,7 @@ import api from '../../api/axios';
 import { Boton, Insignia, cx } from '../../ui';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useConfirmarOperacion } from '../../context/ConfirmacionOperativaContext';
-import { CreditCard, Smartphone, Banknote, X, CheckCircle2, Loader2, KeyRound, User, Trash2, Plus, AlertCircle, Package, Zap, Receipt, Coins, ShoppingBag } from 'lucide-react';
+import { CreditCard, Smartphone, Banknote, X, CheckCircle2, Loader2, KeyRound, User, Users, Trash2, Plus, AlertCircle, Package, Zap, Receipt, Coins, ShoppingBag } from 'lucide-react';
 import TicketPago from './TicketPago';
 import DevolucionModal from './DevolucionModal';
 import { coincideDesglose } from './caja/importes';
@@ -33,8 +33,18 @@ interface Visita {
         numero: number;
         estado: string;
     }>;
+    llaves_devueltas?: Array<{
+        id: number;
+        numero: number;
+        estado: string;
+    }>;
     cantidad_adultos: number;
     cantidad_ninos: number;
+    adultos_salidos?: number;
+    ninos_salidos?: number;
+    adultos_presentes?: number;
+    ninos_presentes?: number;
+    total_personas?: number;
     fecha_entrada?: string;
     estado?: string;
     consumos?: Consumo[];
@@ -100,6 +110,22 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
     // Calcular Vuelto
     const cashToBePaid = medioPago === 'efectivo' ? montoTotal : (parseFloat(montoEfectivo) || 0);
     const vuelto = montoRecibido ? parseFloat(montoRecibido) - cashToBePaid : 0;
+
+    const llavesDevueltasPrevias = Array.from(
+        new Map((visitaState.llaves_devueltas || []).map((l) => [l.id, l])).values()
+    ).sort((a, b) => a.numero - b.numero);
+    const llavesResueltasActuales =
+        llavesDevueltas.length + visitaState.llaves.filter((l) => l.estado === 'perdido').length;
+    const totalIngresados =
+        visitaState.total_personas ?? (visitaState.cantidad_adultos + visitaState.cantidad_ninos);
+    const presentesAhora =
+        (visitaState.adultos_presentes ?? visitaState.cantidad_adultos) +
+        (visitaState.ninos_presentes ?? visitaState.cantidad_ninos);
+    const salidosAntes = Math.max(
+        0,
+        ((visitaState.adultos_salidos ?? 0) + (visitaState.ninos_salidos ?? 0)) ||
+            (totalIngresados - presentesAhora)
+    );
 
     const cargarDatos = async () => {
         try {
@@ -324,30 +350,113 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
         }
     };
 
+    const cambiarMedioPago = (nuevo: 'efectivo' | 'yape' | 'mixto') => {
+        if (solicitudIniciada) return;
+        setMedioPago(nuevo);
+        if (nuevo === 'yape' && montoTotal > 0) {
+            setMontoRecibido(montoTotal.toFixed(2));
+        } else if (nuevo === 'mixto' && montoTotal > 0 && !montoEfectivo && !montoYape) {
+            const mitad = Math.floor(montoTotal / 2);
+            setMontoEfectivo(mitad > 0 ? mitad.toFixed(2) : '');
+            setMontoYape((montoTotal - mitad).toFixed(2));
+        }
+    };
+
+    const handleCambioEfectivoMixto = (valor: string) => {
+        setMontoEfectivo(valor);
+        const num = parseFloat(valor);
+        if (!Number.isNaN(num) && num >= 0 && num <= montoTotal) {
+            setMontoYape((montoTotal - num).toFixed(2));
+        } else if (valor === '') {
+            setMontoYape(montoTotal > 0 ? montoTotal.toFixed(2) : '');
+        }
+    };
+
+    const handleCambioYapeMixto = (valor: string) => {
+        setMontoYape(valor);
+        const num = parseFloat(valor);
+        if (!Number.isNaN(num) && num >= 0 && num <= montoTotal) {
+            setMontoEfectivo((montoTotal - num).toFixed(2));
+        } else if (valor === '') {
+            setMontoEfectivo(montoTotal > 0 ? montoTotal.toFixed(2) : '');
+        }
+    };
+
+    const llavesEnUso = visitaState.llaves.filter((l) => l.estado !== 'perdido');
+    const todasLasLlavesRecibidas = llavesResueltasActuales === visitaState.llaves.length;
+    const totalConsumido = consumos.reduce((acc, c) => acc + (parseFloat(c.subtotal) || 0), 0);
+    const adelantoPagado = parseFloat(visitaState.pagos_sum_monto_total?.toString() || '0') || 0;
+
+    const motivoBloqueoFinalizar = !todasLasLlavesRecibidas
+        ? 'Paso 1: marca las llaves recibidas para continuar'
+        : alquileresActivos.length > 0
+          ? 'Paso 1: registra la devolución de las prendas alquiladas'
+          : !isPaymentValid()
+            ? medioPago === 'mixto'
+                ? `Efectivo + Yape debe sumar S/ ${montoTotal.toFixed(2)}`
+                : 'Paso 2: elige un billete o ingresa el monto recibido'
+            : null;
+
     return ReactDOM.createPortal(
         <div className="fixed inset-0 z-modal flex items-center justify-center p-4 bg-emerald-950/40 animate-fade-in" onClick={onClose}>
-            <div className="bg-white max-w-5xl w-full rounded-[2.5rem] border border-gray-200 shadow-[0_30px_100px_rgba(15,23,42,0.18)] overflow-hidden animate-zoom-in flex flex-col max-h-[88vh]" onClick={(e) => e.stopPropagation()}>
+            <div className="bg-white max-w-5xl w-full rounded-[2rem] border border-emerald-100 shadow-2xl overflow-hidden animate-zoom-in flex flex-col max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
 
-                {/* Header */}
-                <div className="p-3 sm:p-4 border-b border-gray-200 flex justify-between items-center bg-gray-50/80">
-                    <div className="flex gap-4 items-center min-w-0">
-                        <div className="w-12 h-12 shrink-0 bg-emerald-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-emerald-600/20">
-                            <Receipt size={22} />
+                {/* Cabecera limpia y unificada */}
+                <header className="px-5 py-4 border-b border-emerald-100 flex justify-between items-center bg-emerald-50/40 shrink-0">
+                    <div className="flex gap-3.5 items-center min-w-0">
+                        <div className="w-11 h-11 shrink-0 bg-emerald-600 rounded-2xl flex items-center justify-center text-white shadow-sm">
+                            <Receipt size={20} />
                         </div>
                         <div className="min-w-0">
-                            <h2 className="text-xl sm:text-2xl font-black text-emerald-950 tracking-tight leading-tight">Liquidar Cuenta</h2>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h2 className="text-lg sm:text-xl font-black text-emerald-950 tracking-tight leading-tight">
+                                    Liquidar Cuenta
+                                </h2>
+                                <span className="text-gray-300 hidden sm:inline">•</span>
+                                <span className="text-sm font-extrabold text-emerald-800 truncate max-w-[260px]">
+                                    {visitaState.cliente.nombre}
+                                </span>
+                                {visitaState.cliente.dni && (
+                                    <span className="text-[11px] font-bold text-gray-500 tabular-nums">
+                                        (DNI {visitaState.cliente.dni})
+                                    </span>
+                                )}
+                            </div>
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
                                 {visitaState.llaves.length > 0 ? (
                                     <Insignia
-                                        tono="editar"
+                                        tono={todasLasLlavesRecibidas ? 'crear' : 'neutro'}
                                         tamano="sm"
                                         icono={<KeyRound size={11} aria-hidden="true" />}
                                     >
                                         {visitaState.llaves.length > 1 ? 'Llaves N° ' : 'Llave N° '}
                                         {visitaState.llaves.map(ll => ll.numero).sort((a, b) => a - b).join(', ')}
                                     </Insignia>
+                                ) : llavesDevueltasPrevias.length > 0 ? (
+                                    <Insignia
+                                        tono="crear"
+                                        tamano="sm"
+                                        icono={<CheckCircle2 size={11} aria-hidden="true" />}
+                                    >
+                                        {llavesDevueltasPrevias.length > 1 ? 'Llaves ya devueltas N° ' : 'Llave ya devuelta N° '}
+                                        {llavesDevueltasPrevias.map(ll => ll.numero).join(', ')}
+                                    </Insignia>
                                 ) : (
                                     <Insignia tono="neutro" tamano="sm">Sin llave asignada</Insignia>
+                                )}
+                                {visitaState.llaves.length > 0 && llavesDevueltasPrevias.length > 0 && (
+                                    <Insignia tono="crear" tamano="sm">
+                                        Devuelta antes: N° {llavesDevueltasPrevias.map(ll => ll.numero).join(', ')}
+                                    </Insignia>
+                                )}
+                                {salidosAntes > 0 && (
+                                    <Insignia
+                                        tono="stock"
+                                        tamano="sm"
+                                        icono={<Users size={11} aria-hidden="true" />}
+                                    >
+                                        Grupo de {totalIngresados} · {salidosAntes} {salidosAntes === 1 ? 'salió' : 'salieron'} antes · Salen ahora: {presentesAhora}
+                                    </Insignia>
                                 )}
                             </div>
                         </div>
@@ -356,279 +465,335 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                         type="button"
                         onClick={onClose}
                         aria-label="Cerrar"
-                        className="w-10 h-10 shrink-0 flex items-center justify-center bg-white border border-gray-200 hover:bg-rose-50 hover:border-rose-200 rounded-xl text-gray-400 hover:text-rose-500 transition-colors active:scale-95"
+                        className="w-9 h-9 shrink-0 flex items-center justify-center bg-white border border-emerald-200 hover:bg-rose-50 hover:border-rose-200 rounded-xl text-gray-400 hover:text-rose-600 transition-colors active:scale-95"
                     >
-                        <X size={20} />
+                        <X size={18} />
                     </button>
-                </div>
+                </header>
 
-                <div className="flex-1 overflow-hidden flex flex-col lg:flex-row">
+                <div className="flex-1 overflow-hidden flex flex-col lg:flex-row min-h-0">
 
-                    {/* COLUMN 1: Items and Info */}
-                    <div className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-5 custom-scrollbar bg-white border-r border-gray-200">
-                        <div className="space-y-4">
-                            {/* Client Header */}
-                            <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-sky-50/50 border border-sky-200/80">
-                                <div className="w-10 h-10 shrink-0 bg-white rounded-xl flex items-center justify-center text-sky-600 shadow-sm border border-sky-200">
-                                    <User size={18} />
-                                </div>
-                                <div className="min-w-0">
-                                    <p className="text-emerald-950 font-black text-base leading-none truncate">{visitaState.cliente.nombre}</p>
-                                    <p className="text-sky-700 text-[10px] font-black uppercase tracking-widest mt-1">
-                                        {visitaState.cliente.dni ? `DNI: ${visitaState.cliente.dni}` : 'Sin DNI registrado'}
-                                    </p>
-                                </div>
+                    {/* ═══ COLUMNA 1: DETALLE DE CONSUMOS ═══ */}
+                    <div className="flex-1 min-w-0 overflow-y-auto p-5 custom-scrollbar bg-white lg:border-r border-emerald-100">
+                        <section className="space-y-3">
+                            <div className="flex justify-between items-center">
+                                <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-widest flex items-center gap-1.5">
+                                    <ShoppingBag size={13} className="text-emerald-600" aria-hidden="true" />
+                                    Detalle de consumos ({consumos.length})
+                                </h3>
+                                {adelantoPagado > 0 && (
+                                    <Insignia tamano="sm" tono="crear">
+                                        Adelanto: S/ {adelantoPagado.toFixed(2)}
+                                    </Insignia>
+                                )}
                             </div>
 
-                            {/* Section: Account Summary */}
-                            <section className="space-y-3">
-                                <div className="flex justify-between items-center px-1">
-                                    <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] flex items-center gap-2">
-                                        <ShoppingBag size={12} className="text-violet-600" aria-hidden="true" />
-                                        Consumos ({consumos.length})
-                                    </h3>
-                                </div>
+                            <div className="bg-emerald-50/25 rounded-2xl border border-emerald-100 overflow-hidden">
+                                {fetching ? (
+                                    <div className="p-8 flex flex-col items-center gap-2">
+                                        <Loader2 className="animate-spin text-emerald-600" size={20} />
+                                        <p className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Cargando cuenta...</p>
+                                    </div>
+                                ) : (
+                                    <div className="divide-y divide-emerald-100/80">
+                                        {consumos.length > 0 ? (
+                                            consumos.map((c: Consumo) => {
+                                                const nombreItem = c.producto?.nombre || c.servicio?.nombre || c.descripcion || '';
+                                                const esEntrada = ['Entrada Adulto', 'Entrada Niño'].includes(c.servicio?.nombre || '');
+                                                const esMulta = nombreItem.toLowerCase().includes('multa') || (!c.producto && !c.servicio);
+                                                const esProducto = Boolean(c.producto);
 
-                                <div className="bg-gray-50/60 rounded-2xl border border-gray-200 overflow-hidden">
-                                    {fetching ? (
-                                        <div className="p-6 flex flex-col items-center gap-2">
-                                            <Loader2 className="animate-spin text-emerald-600" size={20} />
-                                            <p className="text-[9px] uppercase font-black text-gray-400 tracking-widest">Cargando...</p>
-                                        </div>
-                                    ) : (
-                                        <div className="divide-y divide-gray-200/70">
-                                            {consumos.length > 0 ? (
-                                                consumos.map((c: Consumo) => {
-                                                    const nombreItem = c.producto?.nombre || c.servicio?.nombre || c.descripcion || '';
-                                                    const esEntrada = ['Entrada Adulto', 'Entrada Niño'].includes(c.servicio?.nombre || '');
-                                                    const esMulta = nombreItem.toLowerCase().includes('multa') || (!c.producto && !c.servicio);
-                                                    const esProducto = Boolean(c.producto);
+                                                const chipClase = esMulta
+                                                    ? 'bg-rose-50 border-rose-200 text-rose-600'
+                                                    : 'bg-white border-emerald-100 text-emerald-700';
 
-                                                    const chipClase = esEntrada
-                                                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                                                        : esMulta
-                                                            ? 'bg-rose-50 border-rose-200 text-rose-600'
-                                                            : esProducto
-                                                                ? 'bg-amber-50 border-amber-200 text-amber-600'
-                                                                : 'bg-violet-50 border-violet-200 text-violet-600';
-
-                                                    const precioClase = esEntrada
-                                                        ? 'text-emerald-950'
-                                                        : esMulta
-                                                            ? 'text-rose-700'
-                                                            : esProducto
-                                                                ? 'text-amber-700'
-                                                                : 'text-violet-700';
-
-                                                    return (
-                                                        <div key={c.id} className="p-3 flex justify-between items-center gap-3 hover:bg-white transition-colors group">
-                                                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                                                <span className={cx('w-8 h-8 rounded-xl border flex items-center justify-center shrink-0', chipClase)}>
-                                                                    {esEntrada ? <User size={14} /> : esMulta ? <AlertCircle size={14} /> : esProducto ? <Package size={14} /> : <Zap size={14} />}
-                                                                </span>
-                                                                <div className="min-w-0 flex-1">
-                                                                    <p className="text-xs font-black truncate text-emerald-950">
-                                                                        {nombreItem}
-                                                                    </p>
-                                                                    <p className="text-xs font-bold mt-0.5 text-gray-500 tabular-nums">
-                                                                        {c.cantidad} × S/ {parseFloat(c.precio_unitario || "0").toFixed(2)}
-                                                                    </p>
-                                                                </div>
-                                                            </div>
-                                                            <div className="flex items-center gap-3 shrink-0">
-                                                                <div className="text-right">
-                                                                    <span className={cx('text-xs font-black tabular-nums', precioClase)}>
-                                                                        S/ {parseFloat(c.subtotal || "0").toFixed(2)}
-                                                                    </span>
-                                                                </div>
-                                                                {!esEntrada && puedeRetirarConsumo(c) && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => handleEliminarConsumo(c)}
-                                                                        disabled={fetching}
-                                                                        className="w-7 h-7 flex items-center justify-center rounded-lg text-rose-500 bg-rose-50 hover:bg-rose-500 hover:text-white border border-rose-200 shadow-sm transition-all shadow-rose-500/10 active:scale-90 disabled:opacity-50"
-                                                                        title="Eliminar registro"
-                                                                    >
-                                                                        <Trash2 size={14} strokeWidth={2.5} />
-                                                                    </button>
-                                                                )}
+                                                return (
+                                                    <div key={c.id} className="px-3.5 py-3 flex justify-between items-center gap-3 hover:bg-white transition-colors">
+                                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                            <span className={cx('w-8 h-8 rounded-xl border flex items-center justify-center shrink-0', chipClase)}>
+                                                                {esEntrada ? <User size={14} /> : esMulta ? <AlertCircle size={14} /> : esProducto ? <Package size={14} /> : <Zap size={14} />}
+                                                            </span>
+                                                            <div className="min-w-0 flex-1">
+                                                                <p className="text-xs font-black truncate text-emerald-950">
+                                                                    {nombreItem}
+                                                                </p>
+                                                                <p className="text-[11px] font-semibold mt-0.5 text-gray-500 tabular-nums">
+                                                                    {c.cantidad} × S/ {parseFloat(c.precio_unitario || '0').toFixed(2)}
+                                                                </p>
                                                             </div>
                                                         </div>
-                                                    );
-                                                })
-                                            ) : (
-                                                <div className="p-8 text-center opacity-40">
-                                                    <Trash2 size={24} className="mx-auto mb-2 text-gray-400" />
-                                                    <p className="text-[9px] uppercase tracking-widest font-black italic text-gray-500">Sin movimientos</p>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                            </section>
-                        </div>
-                    </div>
-
-                    {/* COLUMN 2: Mandatory Actions (Keys & Rentals) */}
-                    <div className="w-full lg:w-[340px] bg-gray-50/70 p-4 sm:p-5 flex flex-col border-r border-gray-200 overflow-y-auto custom-scrollbar">
-                        <div className="space-y-6">
-                            {/* RECOJO DE LLAVES */}
-                            <div className="space-y-3">
-                                <div className="flex justify-between items-center px-1">
-                                    <label className="text-[10px] font-black text-emerald-950 uppercase tracking-[0.2em] flex items-center gap-1.5">
-                                        <KeyRound size={13} className="text-amber-600" aria-hidden="true" />
-                                        Recojo de Llaves
-                                    </label>
-                                    <Insignia
-                                        tono={llavesDevueltas.length === visitaState.llaves.length ? 'crear' : 'editar'}
-                                        punto
-                                        tamano="sm"
-                                        clase="tabular-nums"
-                                    >
-                                        {llavesDevueltas.length} de {visitaState.llaves.length}
-                                    </Insignia>
-                                </div>
-                                <div className="flex flex-wrap gap-2 p-4 bg-white rounded-2xl border border-amber-200/70 shadow-sm">
-                                    {visitaState.llaves.map((ll) => {
-                                        const isReturned = llavesDevueltas.includes(ll.id);
-                                        const isPerdida = ll.estado === 'perdido';
-
-                                        return (
-                                            <div key={ll.id} className="flex-1 min-w-[80px] flex flex-col gap-2">
-                                                <button
-                                                    type="button"
-                                                    disabled={isPerdida}
-                                                    onClick={() => setLlavesDevueltas(prev => isReturned ? prev.filter(id => id !== ll.id) : [...prev, ll.id])}
-                                                    className={cx(
-                                                        'w-full h-14 rounded-xl border-2 transition-all flex flex-col items-center justify-center relative active:scale-95',
-                                                        isPerdida
-                                                            ? 'bg-rose-50 text-rose-500 border-rose-200 opacity-80 cursor-not-allowed'
-                                                            : isReturned
-                                                                ? 'bg-emerald-600 text-white border-emerald-700 shadow-md shadow-emerald-600/20'
-                                                                : 'bg-amber-50/70 text-amber-800 border-amber-300 hover:bg-amber-100 hover:border-amber-400',
-                                                    )}
-                                                >
-                                                    <KeyRound size={13} className="mb-0.5" />
-                                                    <span className="text-base font-black leading-none tabular-nums">{ll.numero}</span>
-                                                    {isReturned && (
-                                                        <div className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-white text-emerald-600 rounded-full border-2 border-emerald-600 flex items-center justify-center shadow-sm">
-                                                            <CheckCircle2 size={10} />
-                                                        </div>
-                                                    )}
-                                                    {isPerdida && (
-                                                        <span className="absolute -top-1 -right-1 bg-rose-600 text-white text-[6px] font-black px-1 rounded-sm uppercase">Perdida</span>
-                                                    )}
-                                                </button>
-
-                                                {llavePerdidaPrompt === ll.id ? (
-                                                    <div className="flex flex-col gap-1 items-center bg-rose-50 p-1.5 rounded-lg border border-rose-200 w-full animate-fade-in mt-1 shadow-sm">
-                                                        <div className="flex w-full items-center relative">
-                                                            <span className="absolute left-1.5 text-rose-400 font-black text-[9px] pointer-events-none">S/</span>
-                                                            <input disabled={solicitudIniciada}
-                                                                type="number" step="0.5"
-                                                                value={llavePerdidaMonto}
-                                                                onChange={e => setLlavePerdidaMonto(e.target.value)}
-                                                                className="w-full text-xs pl-5 py-1 pr-1 font-black text-center text-rose-600 border border-rose-200 rounded focus:outline-none focus:border-rose-400"
-                                                                autoFocus
-                                                            />
-                                                        </div>
-                                                        <div className="flex gap-1 w-full mt-1">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setLlavePerdidaPrompt(null)}
-                                                                className="flex-1 bg-white text-gray-400 hover:text-rose-500 rounded border border-gray-200 text-[9px] font-black p-1 transition-colors"
-                                                            >
-                                                                X
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={confirmReportarLlavePerdida}
-                                                                disabled={loading}
-                                                                className="flex-[2] bg-rose-500 hover:bg-rose-600 text-white rounded font-black text-[9px] uppercase tracking-widest p-1 transition-colors disabled:opacity-50"
-                                                            >
-                                                                OK
-                                                            </button>
+                                                        <div className="flex items-center gap-2.5 shrink-0">
+                                                            <span className={cx('text-xs font-black tabular-nums', esMulta ? 'text-rose-700' : 'text-emerald-950')}>
+                                                                S/ {parseFloat(c.subtotal || '0').toFixed(2)}
+                                                            </span>
+                                                            {!esEntrada && puedeRetirarConsumo(c) && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleEliminarConsumo(c)}
+                                                                    disabled={fetching}
+                                                                    className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-400 hover:bg-rose-50 hover:text-rose-600 transition-colors active:scale-90 disabled:opacity-50"
+                                                                    title="Anular consumo"
+                                                                >
+                                                                    <Trash2 size={14} strokeWidth={2.2} />
+                                                                </button>
+                                                            )}
                                                         </div>
                                                     </div>
-                                                ) : (
-                                                    !isPerdida && !isReturned && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setLlavePerdidaPrompt(ll.id);
-                                                                setLlavePerdidaMonto('20.00');
-                                                            }}
-                                                            className="text-[9px] font-black text-rose-400 hover:text-rose-600 uppercase tracking-widest transition-colors mt-0.5"
-                                                        >
-                                                            Perdí llave
-                                                        </button>
-                                                    )
-                                                )}
+                                                );
+                                            })
+                                        ) : (
+                                            <div className="p-8 text-center">
+                                                <p className="text-xs font-bold text-gray-400">Sin cargos registrados</p>
                                             </div>
-                                        );
-                                    })}
-                                </div>
+                                        )}
+                                    </div>
+                                )}
                             </div>
 
-                            {/* Alquileres Pendientes */}
+                            {adelantoPagado > 0 && totalConsumido > 0 && (
+                                <div className="rounded-xl bg-gray-50 border border-gray-200 px-3.5 py-2.5 space-y-1 text-xs">
+                                    <div className="flex justify-between text-gray-500 font-semibold">
+                                        <span>Total consumido</span>
+                                        <span className="tabular-nums">S/ {totalConsumido.toFixed(2)}</span>
+                                    </div>
+                                    <div className="flex justify-between text-emerald-700 font-bold">
+                                        <span>Pagado por adelantado</span>
+                                        <span className="tabular-nums">− S/ {adelantoPagado.toFixed(2)}</span>
+                                    </div>
+                                </div>
+                            )}
+                        </section>
+                    </div>
+
+                    {/* ═══ COLUMNA 2: PASO 1 — RECOJO DE LLAVES Y PRENDAS ═══ */}
+                    <div className="w-full lg:w-[330px] bg-gray-50/50 p-5 flex flex-col justify-between gap-5 lg:border-r border-emerald-100 overflow-y-auto custom-scrollbar">
+                        <div className="space-y-5">
+                            {/* PASO 1: LLAVES */}
+                            <div className="space-y-2.5">
+                                <div className="flex justify-between items-center">
+                                    <label className="text-[10px] font-black text-emerald-900 uppercase tracking-widest flex items-center gap-1.5">
+                                        <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[10px] font-black inline-flex items-center justify-center">
+                                            1
+                                        </span>
+                                        Recibir Llaves
+                                    </label>
+
+                                    <div className="flex items-center gap-1.5">
+                                        {llavesEnUso.length > 1 && llavesDevueltas.length < llavesEnUso.length && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setLlavesDevueltas(llavesEnUso.map((l) => l.id))}
+                                                className="text-[10px] font-black text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-lg transition-colors"
+                                            >
+                                                Marcar todas
+                                            </button>
+                                        )}
+                                        {visitaState.llaves.length > 0 && (
+                                            <Insignia
+                                                tono={todasLasLlavesRecibidas ? 'crear' : 'neutro'}
+                                                tamano="sm"
+                                                clase="tabular-nums"
+                                            >
+                                                {llavesResueltasActuales}/{visitaState.llaves.length}
+                                            </Insignia>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {visitaState.llaves.length === 0 ? (
+                                    <div className="p-3.5 bg-white rounded-2xl border border-emerald-200/80 flex items-center gap-3">
+                                        <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
+                                            <CheckCircle2 size={17} />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-black text-emerald-950">
+                                                {llavesDevueltasPrevias.length > 0
+                                                    ? 'Llaves ya entregadas'
+                                                    : 'Sin llaves por recoger'}
+                                            </p>
+                                            {llavesDevueltasPrevias.length > 0 && (
+                                                <p className="text-[11px] font-bold text-emerald-700 mt-0.5 tabular-nums">
+                                                    Recibidas antes: N° {llavesDevueltasPrevias.map((l) => l.numero).join(', ')}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-2">
+                                        {!todasLasLlavesRecibidas && (
+                                            <p className="text-[11px] font-semibold text-gray-500">
+                                                Toca cada llave cuando el cliente te la entregue:
+                                            </p>
+                                        )}
+
+                                        <div className="space-y-2">
+                                            {visitaState.llaves.map((ll) => {
+                                                const isReturned = llavesDevueltas.includes(ll.id);
+                                                const isPerdida = ll.estado === 'perdido';
+
+                                                return (
+                                                    <div key={ll.id} className="space-y-1.5">
+                                                        <div className="flex items-center gap-2">
+                                                            <button
+                                                                type="button"
+                                                                disabled={isPerdida}
+                                                                aria-pressed={isReturned}
+                                                                onClick={() =>
+                                                                    setLlavesDevueltas((prev) =>
+                                                                        isReturned
+                                                                            ? prev.filter((id) => id !== ll.id)
+                                                                            : [...prev, ll.id]
+                                                                    )
+                                                                }
+                                                                className={cx(
+                                                                    'flex-1 h-12 px-3.5 rounded-xl border-2 transition-all flex items-center justify-between active:scale-[0.98]',
+                                                                    isPerdida
+                                                                        ? 'bg-rose-50/70 text-rose-600 border-rose-200 cursor-not-allowed'
+                                                                        : isReturned
+                                                                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                                                          : 'bg-white text-emerald-950 border-emerald-200 hover:border-emerald-500 hover:bg-emerald-50/40 shadow-sm'
+                                                                )}
+                                                            >
+                                                                <span className="flex items-center gap-2.5">
+                                                                    <span
+                                                                        className={cx(
+                                                                            'w-5 h-5 rounded-md border-2 flex items-center justify-center transition-colors',
+                                                                            isPerdida
+                                                                                ? 'border-rose-300 bg-rose-100 text-rose-600'
+                                                                                : isReturned
+                                                                                  ? 'border-white bg-white text-emerald-600'
+                                                                                  : 'border-gray-300 bg-gray-50'
+                                                                        )}
+                                                                    >
+                                                                        {isReturned && <CheckCircle2 size={13} strokeWidth={3} />}
+                                                                    </span>
+                                                                    <span className="text-sm font-black tabular-nums">
+                                                                        Llave N° {ll.numero}
+                                                                    </span>
+                                                                </span>
+
+                                                                <span
+                                                                    className={cx(
+                                                                        'text-[10px] font-black uppercase tracking-wider',
+                                                                        isPerdida
+                                                                            ? 'text-rose-600'
+                                                                            : isReturned
+                                                                              ? 'text-emerald-100'
+                                                                              : 'text-emerald-700'
+                                                                    )}
+                                                                >
+                                                                    {isPerdida ? 'Perdida' : isReturned ? 'Recibida ✓' : 'Recibir'}
+                                                                </span>
+                                                            </button>
+
+                                                            {!isPerdida && !isReturned && llavePerdidaPrompt !== ll.id && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setLlavePerdidaPrompt(ll.id);
+                                                                        setLlavePerdidaMonto('20.00');
+                                                                    }}
+                                                                    title="Reportar llave perdida"
+                                                                    className="h-12 px-2.5 rounded-xl border border-gray-200 bg-white text-[9px] font-bold uppercase tracking-wider text-gray-400 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition-colors shrink-0"
+                                                                >
+                                                                    Perdió
+                                                                </button>
+                                                            )}
+                                                        </div>
+
+                                                        {llavePerdidaPrompt === ll.id && (
+                                                            <div className="flex items-center gap-2 bg-rose-50 p-2 rounded-xl border border-rose-200 animate-fade-in">
+                                                                <span className="text-[10px] font-black text-rose-700 uppercase pl-1">
+                                                                    Multa S/
+                                                                </span>
+                                                                <input
+                                                                    disabled={solicitudIniciada}
+                                                                    type="number"
+                                                                    step="0.5"
+                                                                    value={llavePerdidaMonto}
+                                                                    onChange={(e) => setLlavePerdidaMonto(e.target.value)}
+                                                                    className="w-20 h-8 text-xs px-2 font-black text-center text-rose-700 bg-white border border-rose-200 rounded-lg focus:outline-none focus:border-rose-400 tabular-nums"
+                                                                    autoFocus
+                                                                />
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={confirmReportarLlavePerdida}
+                                                                    disabled={loading}
+                                                                    className="flex-1 h-8 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-black text-[10px] uppercase tracking-wider transition-colors disabled:opacity-50"
+                                                                >
+                                                                    Aplicar
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setLlavePerdidaPrompt(null)}
+                                                                    className="h-8 px-2.5 bg-white text-gray-500 hover:text-rose-600 rounded-lg border border-gray-200 text-[10px] font-black transition-colors"
+                                                                >
+                                                                    Cancelar
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+
+                                        {llavesDevueltasPrevias.length > 0 && (
+                                            <p className="text-[11px] font-bold text-emerald-700 pt-1">
+                                                Entregadas antes: N° {llavesDevueltasPrevias.map((l) => l.numero).join(', ')}
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Prendas / Alquileres Pendientes */}
                             {alquileresActivos.length > 0 && (
-                                <div className="space-y-3">
-                                    <label className="text-[10px] font-black text-rose-500 uppercase tracking-[0.2em] ml-2">Pendientes de Devolución</label>
-                                    <div className="p-4 bg-rose-50/50 rounded-2xl border border-rose-100 space-y-2">
+                                <div className="space-y-2 pt-3 border-t border-emerald-100">
+                                    <label className="text-[10px] font-black text-rose-600 uppercase tracking-widest block">
+                                        Prendas por devolver ({alquileresActivos.length})
+                                    </label>
+                                    <div className="space-y-2">
                                         {alquileresActivos.map((a) => (
-                                            <div key={a.id} className="flex justify-between items-center gap-2">
-                                                <p className="text-sm font-black text-gray-700 truncate">{a.cantidad} {a.producto.nombre}</p>
+                                            <div key={a.id} className="p-3 bg-white rounded-xl border border-rose-200 flex justify-between items-center gap-2">
+                                                <p className="text-xs font-black text-emerald-950 truncate">
+                                                    {a.cantidad} × {a.producto.nombre}
+                                                </p>
                                                 <button
                                                     type="button"
                                                     onClick={() => setSelectedAlquiler(a)}
-                                                    className="px-4 py-2 bg-white hover:bg-rose-500 hover:text-white text-rose-500 rounded-lg border border-rose-200 transition-all font-black text-xs uppercase whitespace-nowrap"
+                                                    className="px-3 py-1.5 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 rounded-lg border border-rose-200 transition-all font-black text-[10px] uppercase tracking-wider whitespace-nowrap"
                                                 >
-                                                    Devolver
+                                                    Recibir
                                                 </button>
                                             </div>
                                         ))}
                                     </div>
                                 </div>
                             )}
+                        </div>
 
-                            {/* Hints */}
-                            {(alquileresActivos.length > 0 || llavesDevueltas.length !== visitaState.llaves.length) && (
-                                <div className="flex flex-col gap-2">
-                                    {alquileresActivos.length > 0 && (
-                                        <p className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-[10px] font-black text-rose-700 uppercase tracking-wider flex items-center gap-2">
-                                            <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse shrink-0" />
-                                            Hay prendas sin devolver
-                                        </p>
-                                    )}
-                                    {llavesDevueltas.length !== visitaState.llaves.length && (
-                                        <p className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[10px] font-black text-amber-800 uppercase tracking-wider flex items-center gap-2">
-                                            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
-                                            Confirma el recojo de llaves
-                                        </p>
-                                    )}
-                                </div>
-                            )}
-
-                            {/* Botón de Rotura - Prominente */}
-                            {can('multas.modificar') && (
+                        {/* Acción secundaria discreta: Reportar rotura (sin distraer en cobros normales) */}
+                        {can('multas.modificar') && (
+                            <div className="pt-3 border-t border-gray-200/80 space-y-2.5">
                                 <button
                                     type="button"
                                     onClick={() => setShowMultaForm(!showMultaForm)}
-                                    className={`w-full py-4 rounded-2xl border-2 transition-all text-sm font-black uppercase tracking-[0.15em] flex items-center justify-center gap-3 active:scale-[0.97] ${showMultaForm
-                                        ? 'bg-rose-500 text-white border-rose-400 shadow-lg shadow-rose-500/30'
-                                        : 'bg-rose-50 text-rose-500 border-rose-200 hover:bg-rose-100 hover:border-rose-300 hover:shadow-md'}`}
+                                    className={cx(
+                                        'w-full h-10 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-2 transition-colors',
+                                        showMultaForm
+                                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                            : 'bg-white text-gray-500 border-gray-200 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50/50'
+                                    )}
                                 >
-                                    <AlertCircle size={20} />
-                                    {showMultaForm ? 'Cerrar Formulario' : '+ Reportar Rotura'}
+                                    <AlertCircle size={14} />
+                                    {showMultaForm ? 'Cancelar cargo extra' : 'Agregar cargo por rotura o daño'}
                                 </button>
-                            )}
 
-                            {showMultaForm && (
-                                <div className="bg-rose-50 border border-rose-100 rounded-2xl p-4 space-y-3 animate-fade-in shadow-sm">
-                                    <div className="grid grid-cols-1 gap-3">
+                                {showMultaForm && (
+                                    <div className="bg-white border border-rose-200 rounded-2xl p-3 space-y-2.5 animate-fade-in shadow-sm">
                                         <input
                                             type="text"
-                                            className="w-full bg-white border border-rose-200 rounded-xl py-3 px-4 text-emerald-950 font-black text-xs outline-none"
+                                            className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-rose-400 rounded-xl py-2.5 px-3 text-emerald-950 font-bold text-xs outline-none"
                                             placeholder="¿Qué se dañó?"
                                             value={multaData.descripcion}
                                             onChange={(e) => setMultaData({ ...multaData, descripcion: e.target.value })}
@@ -636,45 +801,55 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                         <div className="flex gap-2">
                                             <input
                                                 type="number"
-                                                className="w-full bg-white border border-rose-200 rounded-xl py-3 px-4 text-emerald-950 font-black text-xs outline-none"
+                                                className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-rose-400 rounded-xl py-2.5 px-3 text-emerald-950 font-bold text-xs outline-none tabular-nums"
                                                 placeholder="Monto S/"
                                                 value={multaData.monto}
                                                 onChange={(e) => setMultaData({ ...multaData, monto: e.target.value })}
                                             />
-                                            <button onClick={handleRegistrarMulta} disabled={multaLoading} className="px-5 bg-rose-500 text-white rounded-xl font-black text-xs uppercase">
-                                                {multaLoading ? <Loader2 className="animate-spin" size={14} /> : <Plus size={14} />}
+                                            <button
+                                                type="button"
+                                                onClick={handleRegistrarMulta}
+                                                disabled={multaLoading}
+                                                className="px-4 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-black text-[10px] uppercase tracking-wider"
+                                            >
+                                                {multaLoading ? <Loader2 className="animate-spin" size={14} /> : 'Sumar'}
                                             </button>
                                         </div>
                                     </div>
-                                </div>
-                            )}
-                        </div>
+                                )}
+                            </div>
+                        )}
                     </div>
 
-                    {/* COLUMN 3: Payment and Actions */}
-                    <div className="w-full lg:w-[380px] bg-gray-50/80 p-4 sm:p-5 flex flex-col border-t lg:border-t-0 overflow-y-auto custom-scrollbar">
-                        <div className="flex-1 space-y-5">
-                            {/* Selector de Medio de Pago */}
-                            <div className="space-y-2.5">
-                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] ml-1">Método de Pago</label>
-                                <div className="bg-gray-200/60 p-1.5 rounded-2xl flex gap-1 relative overflow-hidden border border-gray-200 shadow-inner">
+                    {/* ═══ COLUMNA 3: PASO 2 — COBRO Y CIERRE ═══ */}
+                    <div className="w-full lg:w-[370px] bg-emerald-50/30 p-5 flex flex-col justify-between border-t lg:border-t-0 border-emerald-100 overflow-y-auto custom-scrollbar">
+                        <div className="space-y-4">
+                            {/* Paso 2: Selector de Medio de Pago */}
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black text-emerald-900 uppercase tracking-widest flex items-center gap-1.5">
+                                    <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[10px] font-black inline-flex items-center justify-center">
+                                        2
+                                    </span>
+                                    Método de Pago
+                                </label>
+                                <div className="grid grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl border border-emerald-100 shadow-sm">
                                     <SegmentedOption
                                         active={medioPago === 'efectivo'}
-                                        onClick={() => !solicitudIniciada && setMedioPago('efectivo')}
+                                        onClick={() => cambiarMedioPago('efectivo')}
                                         icon={<Banknote size={15} />}
                                         label="Efectivo"
                                         color="emerald"
                                     />
                                     <SegmentedOption
                                         active={medioPago === 'yape'}
-                                        onClick={() => !solicitudIniciada && setMedioPago('yape')}
+                                        onClick={() => cambiarMedioPago('yape')}
                                         icon={<Smartphone size={15} />}
                                         label="Yape/Plin"
                                         color="violet"
                                     />
                                     <SegmentedOption
                                         active={medioPago === 'mixto'}
-                                        onClick={() => !solicitudIniciada && setMedioPago('mixto')}
+                                        onClick={() => cambiarMedioPago('mixto')}
                                         icon={<CreditCard size={15} />}
                                         label="Mixto"
                                         color="sky"
@@ -682,157 +857,215 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                                 </div>
                             </div>
 
-                            {/* Payment Inputs */}
-                            <div className="space-y-4">
-                                {medioPago === 'mixto' ? (
-                                    <div className="grid grid-cols-1 gap-3">
-                                        <div className="space-y-1">
-                                            <label className="text-[10px] font-black text-emerald-700 uppercase tracking-wider ml-1 flex items-center gap-1.5">
-                                                <Banknote size={12} /> Efectivo (S/)
-                                            </label>
-                                            <input disabled={solicitudIniciada} type="number" step="0.01" className="w-full bg-white border border-emerald-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 rounded-xl py-2.5 px-4 text-emerald-950 font-black text-base outline-none tabular-nums transition-all" placeholder="0.00" value={montoEfectivo} onChange={e => setMontoEfectivo(e.target.value)} />
+                            {/* Entradas de monto */}
+                            {montoTotal > 0 && (
+                                <div className="space-y-3">
+                                    {medioPago === 'mixto' ? (
+                                        <div className="grid grid-cols-2 gap-2.5 bg-white p-3.5 rounded-2xl border border-emerald-100">
+                                            <div className="space-y-1">
+                                                <label className="text-[10px] font-black text-emerald-700 uppercase tracking-wider flex items-center gap-1">
+                                                    <Banknote size={12} /> Efectivo S/
+                                                </label>
+                                                <input
+                                                    disabled={solicitudIniciada}
+                                                    type="number"
+                                                    step="0.01"
+                                                    className="w-full bg-gray-50 focus:bg-white border border-emerald-200 focus:border-emerald-500 rounded-xl py-2.5 px-3 text-emerald-950 font-black text-sm outline-none tabular-nums transition-all"
+                                                    placeholder="0.00"
+                                                    value={montoEfectivo}
+                                                    onChange={(e) => handleCambioEfectivoMixto(e.target.value)}
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <label className="text-[10px] font-black text-violet-700 uppercase tracking-wider flex items-center gap-1">
+                                                    <Smartphone size={12} /> Yape S/
+                                                </label>
+                                                <input
+                                                    disabled={solicitudIniciada}
+                                                    type="number"
+                                                    step="0.01"
+                                                    className="w-full bg-gray-50 focus:bg-white border border-violet-200 focus:border-violet-500 rounded-xl py-2.5 px-3 text-emerald-950 font-black text-sm outline-none tabular-nums transition-all"
+                                                    placeholder="0.00"
+                                                    value={montoYape}
+                                                    onChange={(e) => handleCambioYapeMixto(e.target.value)}
+                                                />
+                                            </div>
                                         </div>
-                                        <div className="space-y-1">
-                                            <label className="text-[10px] font-black text-violet-700 uppercase tracking-wider ml-1 flex items-center gap-1.5">
-                                                <Smartphone size={12} /> Yape / Plin (S/)
-                                            </label>
-                                            <input disabled={solicitudIniciada} type="number" step="0.01" className="w-full bg-white border border-violet-200 focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10 rounded-xl py-2.5 px-4 text-emerald-950 font-black text-base outline-none tabular-nums transition-all" placeholder="0.00" value={montoYape} onChange={e => setMontoYape(e.target.value)} />
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div className="space-y-2.5">
-                                        <div className="flex flex-col gap-2">
-                                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-wider ml-1">
-                                                {medioPago === 'yape' ? 'Total Yape / Plin' : 'Monto recibido'}
-                                            </label>
-                                            {medioPago === 'efectivo' && (
-                                                <div className="flex flex-wrap gap-1.5">
-                                                    {[10, 20, 50, 100].map(v => (
-                                                        <button
-                                                            key={v}
-                                                            type="button"
-                                                            onClick={() => setMontoRecibido(v.toString())}
-                                                            className="px-3 py-2.5 bg-white text-sm font-black border-2 border-gray-200 rounded-xl text-gray-700 hover:bg-sky-600 hover:text-white hover:border-sky-600 transition-all active:scale-90 shadow-sm flex-1 min-w-[60px] tabular-nums"
-                                                        >
-                                                            S/ {v}
-                                                        </button>
-                                                    ))}
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setMontoRecibido(montoTotal.toFixed(2))}
-                                                        className="px-3 py-2.5 bg-emerald-600 text-white text-[11px] font-black border-2 border-emerald-600 rounded-xl hover:bg-emerald-700 transition-all active:scale-95 shadow-sm flex-1 min-w-[74px] uppercase tracking-widest"
-                                                    >
-                                                        Exacto
-                                                    </button>
+                                    ) : (
+                                        <div className="space-y-2.5 bg-white p-3.5 rounded-2xl border border-emerald-100 shadow-sm">
+                                            <div className="flex items-center justify-between">
+                                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-wider">
+                                                    {medioPago === 'yape' ? 'Monto Yape / Plin' : 'Monto recibido'}
+                                                </label>
+                                                {montoRecibido && (
                                                     <button
                                                         type="button"
                                                         onClick={() => setMontoRecibido('')}
                                                         aria-label="Limpiar monto"
-                                                        className="px-3 py-2.5 bg-rose-50 text-xs font-black border-2 border-rose-200 rounded-xl text-rose-600 hover:bg-rose-500 hover:text-white hover:border-rose-500 transition-all active:scale-90 shadow-sm"
+                                                        className="text-[10px] font-bold text-gray-400 hover:text-rose-600 transition-colors"
                                                     >
-                                                        X
+                                                        Limpiar
                                                     </button>
+                                                )}
+                                            </div>
+
+                                            {medioPago === 'efectivo' && (
+                                                <div className="flex gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setMontoRecibido(montoTotal.toFixed(2))}
+                                                        className={cx(
+                                                            'px-2.5 h-9 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all active:scale-95 shrink-0',
+                                                            Math.abs((parseFloat(montoRecibido) || 0) - montoTotal) < 0.01 && montoRecibido !== ''
+                                                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                                                : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                                                        )}
+                                                    >
+                                                        Exacto
+                                                    </button>
+                                                    {[10, 20, 50, 100].map((v) => {
+                                                        const activo = Math.abs((parseFloat(montoRecibido) || 0) - v) < 0.01;
+                                                        return (
+                                                            <button
+                                                                key={v}
+                                                                type="button"
+                                                                onClick={() => setMontoRecibido(v.toString())}
+                                                                className={cx(
+                                                                    'flex-1 h-9 rounded-xl text-xs font-black border transition-all active:scale-95 tabular-nums',
+                                                                    activo
+                                                                        ? 'bg-emerald-600 text-white border-emerald-600'
+                                                                        : 'bg-white text-emerald-950 border-gray-200 hover:border-emerald-400 hover:bg-emerald-50/40'
+                                                                )}
+                                                            >
+                                                                S/{v}
+                                                            </button>
+                                                        );
+                                                    })}
                                                 </div>
                                             )}
-                                        </div>
-                                        <div className="relative">
-                                            <span className={cx('absolute left-3.5 top-1/2 -translate-y-1/2 font-black text-base', medioPago === 'yape' ? 'text-violet-500' : 'text-emerald-600')}>S/</span>
-                                            <input disabled={solicitudIniciada}
-                                                type="number"
-                                                className={cx(
-                                                    'w-full bg-white border rounded-xl py-3 pl-9 pr-4 text-xl font-black text-emerald-950 outline-none tabular-nums transition-all focus:ring-4',
-                                                    medioPago === 'yape'
-                                                        ? 'border-violet-200 focus:border-violet-500 focus:ring-violet-500/10'
-                                                        : 'border-emerald-200 focus:border-emerald-500 focus:ring-emerald-500/10',
-                                                )}
-                                                placeholder="0.00"
-                                                value={montoRecibido}
-                                                onChange={e => setMontoRecibido(e.target.value)}
-                                            />
-                                        </div>
-                                    </div>
-                                )}
 
-                                {/* Indicador Dinámico de Vuelto/Saldo */}
-                                {montoTotal > 0 && (() => {
-                                    const recibidoNum = parseFloat(montoRecibido) || 0;
-                                    const esExacto = Math.abs(vuelto) < 0.01 && recibidoNum > 0;
-                                    const hayVuelto = vuelto > 0;
-                                    const falta = vuelto < 0 && recibidoNum > 0;
-
-                                    const cajaClase = esExacto
-                                        ? 'bg-emerald-50 border-emerald-200'
-                                        : hayVuelto
-                                            ? (medioPago === 'yape' ? 'bg-violet-50 border-violet-200' : 'bg-sky-50 border-sky-200')
-                                            : falta
-                                                ? 'bg-rose-50 border-rose-200'
-                                                : 'bg-white border-gray-200';
-
-                                    const textoClase = esExacto
-                                        ? 'text-emerald-700'
-                                        : hayVuelto
-                                            ? (medioPago === 'yape' ? 'text-violet-700' : 'text-sky-700')
-                                            : falta
-                                                ? 'text-rose-700'
-                                                : 'text-gray-400';
-
-                                    return (
-                                        <div className={cx('p-4 rounded-2xl border-2 transition-all duration-300 shadow-sm', cajaClase)}>
-                                            <div className="flex justify-between items-center px-1">
-                                                <span className={cx('text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-1.5', textoClase)}>
-                                                    {esExacto && <><CheckCircle2 size={14} /> Pago Exacto</>}
-                                                    {hayVuelto && (medioPago === 'yape'
-                                                        ? <><CheckCircle2 size={14} /> Verificado</>
-                                                        : <><Coins size={14} /> Vuelto</>)}
-                                                    {falta && <><AlertCircle size={14} /> Falta</>}
-                                                    {!esExacto && !hayVuelto && !falta && 'Pendiente'}
+                                            <div className="relative">
+                                                <span className={cx('absolute left-3.5 inset-y-0 flex items-center font-black text-base pointer-events-none', medioPago === 'yape' ? 'text-violet-600' : 'text-emerald-600')}>
+                                                    S/
                                                 </span>
-                                                <span className={cx('text-2xl font-black tracking-tight tabular-nums', textoClase)}>
+                                                <input
+                                                    disabled={solicitudIniciada}
+                                                    type="number"
+                                                    className={cx(
+                                                        'w-full bg-gray-50/70 focus:bg-white border rounded-xl py-2.5 pl-9 pr-4 text-xl font-black text-emerald-950 outline-none tabular-nums transition-all focus:ring-4',
+                                                        medioPago === 'yape'
+                                                            ? 'border-violet-200 focus:border-violet-500 focus:ring-violet-500/10'
+                                                            : 'border-emerald-200 focus:border-emerald-500 focus:ring-emerald-500/10'
+                                                    )}
+                                                    placeholder="0.00"
+                                                    value={montoRecibido}
+                                                    onChange={(e) => setMontoRecibido(e.target.value)}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Vuelto / Estado del pago */}
+                                    {medioPago !== 'mixto' && (() => {
+                                        const recibidoNum = parseFloat(montoRecibido) || 0;
+                                        const esExacto = Math.abs(vuelto) < 0.01 && recibidoNum > 0;
+                                        const hayVuelto = vuelto > 0;
+                                        const falta = vuelto < 0 && recibidoNum > 0;
+
+                                        return (
+                                            <div
+                                                className={cx(
+                                                    'px-4 py-3 rounded-2xl border flex justify-between items-center transition-colors',
+                                                    esExacto
+                                                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                                        : hayVuelto
+                                                          ? medioPago === 'yape'
+                                                              ? 'bg-violet-50 border-violet-200 text-violet-800'
+                                                              : 'bg-sky-50 border-sky-200 text-sky-800'
+                                                          : falta
+                                                            ? 'bg-rose-50 border-rose-200 text-rose-700'
+                                                            : 'bg-white border-gray-200 text-gray-400'
+                                                )}
+                                            >
+                                                <span className="text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5">
+                                                    {esExacto && <><CheckCircle2 size={14} /> Pago exacto</>}
+                                                    {hayVuelto && (medioPago === 'yape'
+                                                        ? <><CheckCircle2 size={14} /> Monto verificado</>
+                                                        : <><Coins size={14} /> Vuelto a entregar</>)}
+                                                    {falta && <><AlertCircle size={14} /> Falta cubrir</>}
+                                                    {!esExacto && !hayVuelto && !falta && 'Vuelto'}
+                                                </span>
+                                                <span className="text-xl font-black tracking-tight tabular-nums">
                                                     S/ {Math.abs(vuelto).toFixed(2)}
                                                 </span>
                                             </div>
-                                        </div>
-                                    );
-                                })()}
-                            </div>
+                                        );
+                                    })()}
+                                </div>
+                            )}
                         </div>
 
-                        {/* TOTAL Y BOTONES */}
-                        <div className="mt-4 space-y-3 pt-3 border-t border-gray-200">
-                            <div className="flex justify-between items-center px-1">
-                                <span className="text-[11px] font-black text-gray-500 uppercase tracking-widest leading-none">Total</span>
-                                <span className="text-3xl font-black text-emerald-950 tracking-tighter leading-none tabular-nums">S/ {montoTotal.toFixed(2)}</span>
+                        {/* TOTAL Y BOTÓN FINALIZAR */}
+                        <div className="mt-5 space-y-3 pt-4 border-t border-emerald-200/80">
+                            <div className="flex justify-between items-baseline px-1">
+                                <span className="text-[11px] font-black text-gray-500 uppercase tracking-widest">
+                                    Total a cobrar
+                                </span>
+                                <span className="text-3xl font-black text-emerald-950 tracking-tight leading-none tabular-nums">
+                                    S/ {montoTotal.toFixed(2)}
+                                </span>
                             </div>
+
+                            {motivoBloqueoFinalizar && (
+                                <p className="text-[11px] font-bold text-gray-500 text-center bg-white border border-emerald-100 rounded-xl px-3 py-2">
+                                    {motivoBloqueoFinalizar}
+                                </p>
+                            )}
 
                             <div className="flex flex-col gap-2">
                                 <button
                                     form="cobro-form"
                                     type="submit"
-                                    disabled={pagoEnDuda || loading || alquileresActivos.length > 0 || llavesDevueltas.length + visitaState.llaves.filter(l => l.estado === 'perdido').length !== visitaState.llaves.length || !isPaymentValid()}
-                                    className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 text-white font-black py-4 rounded-2xl shadow-lg shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 active:scale-95 text-base"
+                                    disabled={
+                                        pagoEnDuda ||
+                                        loading ||
+                                        alquileresActivos.length > 0 ||
+                                        !todasLasLlavesRecibidas ||
+                                        !isPaymentValid()
+                                    }
+                                    className="w-full h-14 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:shadow-none text-white font-black rounded-2xl shadow-lg shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 active:scale-[0.98] text-sm uppercase tracking-widest"
                                 >
-                                    {loading ? <Loader2 className="animate-spin" /> : <> <CheckCircle2 size={18} /> <span>Finalizar</span> </>}
+                                    {loading ? (
+                                        <Loader2 className="animate-spin" size={18} />
+                                    ) : (
+                                        <>
+                                            <CheckCircle2 size={18} />
+                                            <span>Finalizar y cobrar</span>
+                                        </>
+                                    )}
                                 </button>
 
-                                <button
-                                    type="button"
-                                    onClick={() => procesarPago('parcial')}
-                                    disabled={pagoEnDuda || loading || montoTotal === 0 || !isPaymentValid()}
-                                    className="w-full text-sky-600 hover:text-sky-700 disabled:text-gray-300 font-bold py-1 text-[10px] uppercase tracking-widest transition-all"
-                                >
-                                    Registrar pago parcial
-                                </button>
-
-                                {montoTotal > 0 && can('visitas.condonar_saldo') && (
+                                <div className="flex items-center justify-center gap-4 pt-1">
                                     <button
                                         type="button"
-                                        onClick={handleCondonarYFinalizar}
-                                        disabled={pagoEnDuda || loading || alquileresActivos.length > 0 || llavesDevueltas.length + visitaState.llaves.filter(l => l.estado === 'perdido').length !== visitaState.llaves.length}
-                                        className="w-full text-amber-600 hover:text-amber-700 disabled:text-gray-300 font-black py-1 text-[10px] uppercase tracking-widest transition-all"
+                                        onClick={() => procesarPago('parcial')}
+                                        disabled={pagoEnDuda || loading || montoTotal === 0 || !isPaymentValid()}
+                                        className="text-sky-700 hover:text-sky-900 disabled:text-gray-300 font-extrabold py-1 text-[10px] uppercase tracking-wider transition-colors"
                                     >
-                                        Condonar saldo y finalizar
+                                        Registrar adelanto
                                     </button>
-                                )}
+
+                                    {montoTotal > 0 && can('visitas.condonar_saldo') && (
+                                        <button
+                                            type="button"
+                                            onClick={handleCondonarYFinalizar}
+                                            disabled={pagoEnDuda || loading || alquileresActivos.length > 0 || !todasLasLlavesRecibidas}
+                                            className="text-gray-500 hover:text-amber-700 disabled:text-gray-300 font-extrabold py-1 text-[10px] uppercase tracking-wider transition-colors"
+                                        >
+                                            Condonar saldo
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </div>

@@ -327,17 +327,20 @@ const DashboardPage = () => {
                 así el contenido nunca se desplaza. La navegación vive en el eje vertical,
                 donde el espacio sobra: 7 tabs × 56px = 392px de ~800px disponibles. */}
             <div className="hidden lg:block w-[72px] shrink-0 relative z-[110]">
-                <nav className="group absolute inset-y-0 left-0 w-[72px] hover:w-[210px] transition-[width] duration-200 ease-out overflow-hidden flex flex-col border-r border-emerald-300 bg-emerald-100 shadow-[4px_0_20px_rgba(6,78,59,0.06)]">
+                <nav className="group absolute inset-y-0 left-0 w-[72px] hover:w-[224px] transition-[width] duration-200 ease-out overflow-hidden flex flex-col border-r border-emerald-200 bg-gradient-to-b from-emerald-50/95 via-white to-emerald-50/90 shadow-[4px_0_24px_rgba(6,78,59,0.06)]">
 
                     {/* Marca */}
                     <div className="h-16 flex items-center gap-3 px-3 shrink-0 cursor-pointer" onClick={() => setActiveTab('dashboard')}>
-                        <div className="w-12 h-12 shrink-0 rounded-xl bg-white flex items-center justify-center shadow-sm border border-emerald-300 overflow-hidden">
+                        <div className="w-12 h-12 shrink-0 rounded-2xl bg-white flex items-center justify-center shadow-sm border border-emerald-200 overflow-hidden">
                             <img src="/logo-sauna.jpg" alt="Sauna Vida" className="w-full h-full object-cover" />
                         </div>
-                        <h1 className="text-xl font-black tracking-tighter leading-none whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200 text-emerald-900">SAUNA<span className="text-emerald-600">VIDA</span></h1>
+                        <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 whitespace-nowrap">
+                            <h1 className="text-lg font-black tracking-tight leading-none text-emerald-950">SAUNA<span className="text-emerald-600">VIDA</span></h1>
+                            <p className="text-[9px] font-extrabold uppercase tracking-widest text-emerald-600/80 mt-0.5">POS & Control</p>
+                        </div>
                     </div>
 
-                    <div className="h-px mx-3 bg-emerald-300/50 shrink-0"></div>
+                    <div className="h-px mx-3 bg-emerald-200/70 shrink-0"></div>
 
                     {/* Navegación */}
                     <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar flex flex-col gap-1 p-3">
@@ -373,21 +376,20 @@ const DashboardPage = () => {
                     </div>
 
                     {/* Usuario + salir */}
-                    <div className="shrink-0 p-3 border-t border-emerald-300/50">
+                    <div className="shrink-0 p-3 border-t border-emerald-200/70 bg-emerald-50/40">
                         <div className="flex items-center gap-3 px-[3px] mb-2">
-                            <div className="w-[42px] h-[42px] shrink-0 rounded-xl bg-white border border-emerald-300 flex items-center justify-center text-emerald-600">
+                            <div className="w-[42px] h-[42px] shrink-0 rounded-xl bg-white border border-emerald-200 shadow-sm flex items-center justify-center text-emerald-600">
                                 <UserIcon size={18} strokeWidth={2.5} />
                             </div>
                             <div className="flex flex-col justify-center min-w-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                                <span className="font-black text-[12px] leading-tight capitalize truncate whitespace-nowrap text-emerald-900">{user?.name || 'Administrador'}</span>
+                                <span className="font-black text-[12px] leading-tight capitalize truncate whitespace-nowrap text-emerald-950">{user?.name || 'Administrador'}</span>
                                 <span className="text-[9px] font-black uppercase tracking-widest whitespace-nowrap text-emerald-600">{user?.rol || 'Recepcionista'}</span>
                             </div>
                         </div>
                         <button
                             onClick={logout}
                             aria-label="Cerrar sesión"
-                            className="w-full flex items-center gap-3 px-[15px] py-3 rounded-xl transition-all border active:scale-95 hover:bg-rose-50"
-                            style={{color: '#ef4444', borderColor: '#fca5a5', background: '#fff'}}
+                            className="w-full flex items-center gap-3 px-[15px] py-3 rounded-xl transition-all border border-rose-200 bg-rose-50/70 text-rose-600 hover:bg-rose-100 hover:border-rose-300 active:scale-95"
                         >
                             <LogOut size={18} className="shrink-0" />
                             <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200">Cerrar Sesión</span>
@@ -399,27 +401,28 @@ const DashboardPage = () => {
             {/* ═╦═ COLUMNA DERECHA: barra de acciones + contenido ═╦═ */}
             <div className="flex-1 flex flex-col min-w-0 min-h-0">
 
-                {/* Acciones rápidas: disponibles desde CUALQUIER módulo, no solo el dashboard */}
-                <header className="relative z-panel h-16 px-3 lg:px-5 flex items-center justify-between gap-3 shrink-0 border-b border-emerald-300 bg-emerald-100 shadow-[0_4px_20px_rgba(6,78,59,0.06)]">
-                    <div className="flex items-center gap-2 min-w-0 overflow-x-auto custom-scrollbar">
-                        <QuickAction icon={<Key size={18} strokeWidth={2.5} />} label="Buscar Llave" hotkey="F1" onClick={() => setShowBuscadorLlave(true)} variant="sky" />
-                        <Permitir permiso={"ventas.registrar"}><QuickAction icon={<ShoppingCart size={18} strokeWidth={2.5} />} label="Venta Rápida" hotkey="F2" onClick={() => setShowVentaDirecta(true)} variant="purple" /></Permitir>
-                        <Permitir permiso={"visitas.registrar"}><QuickAction icon={<UserPlus size={18} strokeWidth={2.5} />} label="Nuevo Ingreso" hotkey="F3" onClick={() => setShowNuevoIngreso(true)} variant="sky" /></Permitir>
-                        <Permitir permiso={"caja.egreso_manual"}><QuickAction icon={<Banknote size={18} strokeWidth={2.5} />} label="Gasto" hotkey="F4" onClick={() => setShowRegistrarGasto(true)} variant="amber" /></Permitir>
-                        <QuickAction icon={<Receipt size={18} strokeWidth={2.5} />} label="Cobrar" hotkey="F6" onClick={irACobrar} variant="emerald" />
-                        <Permitir permiso={"caja.cerrar"}><QuickAction icon={<Lock size={18} strokeWidth={2.5} />} label="Cerrar Caja" onClick={() => setShowCierreCaja(true)} variant="rose" /></Permitir>
+                {/* Acciones rápidas: disponibles desde CUALQUIER módulo, con color semántico en reposo */}
+                <header className="relative z-panel h-16 px-3 lg:px-5 flex items-center justify-between gap-3 shrink-0 border-b border-emerald-200/90 bg-white/95 shadow-[0_2px_16px_rgba(6,78,59,0.04)]">
+                    <div className="flex items-center gap-2 min-w-0 overflow-x-auto custom-scrollbar py-1">
+                        <Permitir permiso={"ventas.registrar"}><QuickAction icon={<ShoppingCart size={17} strokeWidth={2.5} />} label="Venta Rápida" hotkey="F2" onClick={() => setShowVentaDirecta(true)} variant="violet" /></Permitir>
+                        <Permitir permiso={"visitas.registrar"}><QuickAction icon={<UserPlus size={17} strokeWidth={2.5} />} label="Nuevo Ingreso" hotkey="F3" onClick={() => setShowNuevoIngreso(true)} variant="emerald" /></Permitir>
+                        <QuickAction icon={<Receipt size={17} strokeWidth={2.5} />} label="Cobrar" hotkey="F6" onClick={irACobrar} variant="sky" />
+                        <QuickAction icon={<Key size={17} strokeWidth={2.5} />} label="Buscar Llave" hotkey="F1" onClick={() => setShowBuscadorLlave(true)} variant="neutro" />
+                        <Permitir permiso={"caja.egreso_manual"}><QuickAction icon={<Banknote size={17} strokeWidth={2.5} />} label="Gasto" hotkey="F4" onClick={() => setShowRegistrarGasto(true)} variant="gasto" /></Permitir>
+                        <Permitir permiso={"caja.cerrar"}><QuickAction icon={<Lock size={17} strokeWidth={2.5} />} label="Cerrar Caja" onClick={() => setShowCierreCaja(true)} variant="rose" /></Permitir>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                        <div className="hidden md:flex items-center gap-2.5 px-3 py-2 rounded-xl border bg-white border-emerald-300">
-                            <div className="w-2 h-2 rounded-full animate-pulse bg-emerald-600"></div>
-                            <span className="text-[10px] font-black uppercase tracking-[0.2em] whitespace-nowrap text-emerald-800">Sesión #{caja?.id || '2'}</span>
+                        <div className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-xl border bg-emerald-50/70 border-emerald-200">
+                            <div className={`w-2 h-2 rounded-full ${abierta ? 'animate-pulse bg-emerald-500' : 'bg-amber-500'}`}></div>
+                            <span className="text-[10px] font-black uppercase tracking-[0.16em] whitespace-nowrap text-emerald-900">
+                                {abierta ? `Turno #${caja?.id || '—'}` : 'Caja Cerrada'}
+                            </span>
                         </div>
                         <button
                             onClick={logout}
                             aria-label="Cerrar sesión"
-                            className="lg:hidden p-2.5 rounded-xl border active:scale-95"
-                            style={{color: '#ef4444', borderColor: '#fca5a5', background: '#fff'}}
+                            className="lg:hidden p-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 active:scale-95 transition-colors"
                         >
                             <LogOut size={16} />
                         </button>
@@ -582,10 +585,9 @@ const DashboardPage = () => {
                 {/* Other Modules */}
                 {activeTab !== 'dashboard' && (
                     <div className="h-full relative z-10 overflow-y-auto custom-scrollbar pb-32 lg:pb-0 cursor-default">
-                        {/* Superficie a ancho completo: sin marco ni límite de 1600px, para que
-                            los módulos aprovechen toda la pantalla. Se conserva el fondo claro
-                            porque varios módulos asumen superficie clara. */}
-                        <div className="min-h-full w-full p-4 lg:p-6 flex flex-col bg-white">
+                        {/* Superficie a ancho completo: degradado muy sutil para que las tarjetas
+                            blancas de cada módulo tengan separación y jerarquía visual limpia. */}
+                        <div className="min-h-full w-full p-4 lg:p-6 flex flex-col bg-gradient-to-b from-emerald-50/45 via-white to-white">
                                 {activeTab === 'clientes' && <ClientesModulo onNuevoIngreso={() => setShowNuevoIngreso(true)} focoBuscador={focoClientes} />}
                                 {activeTab === 'inventario' && <InventarioModulo />}
                                 {activeTab === 'reportes' && (
@@ -715,9 +717,9 @@ const TabButton = ({ icon, label, active, onClick }: { icon: React.ReactNode; la
     <button
         onClick={onClick}
         aria-label={label}
-        className={`w-full flex items-center gap-3 shrink-0 px-[15px] py-3.5 rounded-2xl transition-all font-black text-[11px] uppercase tracking-[0.15em] active:scale-95 ${active
-            ? 'bg-emerald-600 text-white shadow-md border border-emerald-600'
-            : 'text-emerald-800 hover:bg-emerald-200 border border-transparent'
+        className={`w-full flex items-center gap-3 shrink-0 px-[15px] py-3.5 rounded-2xl transition-all font-black text-[11px] uppercase tracking-[0.14em] active:scale-95 ${active
+            ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20 border border-emerald-600'
+            : 'text-emerald-900 hover:bg-emerald-100/80 hover:text-emerald-950 border border-transparent'
             }`}
     >
         <span className="shrink-0">{icon}</span>
@@ -726,35 +728,57 @@ const TabButton = ({ icon, label, active, onClick }: { icon: React.ReactNode; la
 );
 
 /**
- * Acción de venta de la barra superior. La etiqueta aparece desde xl; por debajo queda
- * el icono con tooltip, para que cinco acciones entren siempre sin competir por el ancho.
+ * Acción rápida de la barra superior.
+ * Muestra color semántico en reposo (regla del sistema) y conserva la etiqueta visible desde `md`
+ * para que en laptops de recepción el cajero reconozca cada acción sin adivinar íconos.
  */
 const QuickAction = ({ icon, label, hotkey, onClick, variant }: {
     icon: React.ReactNode; label: string; hotkey?: string; onClick: () => void; variant: string;
 }) => {
     const variants: Record<string, string> = {
-        purple:  'text-violet-600 border-violet-200 hover:bg-violet-50',
-        sky:     'text-sky-600 border-sky-200 hover:bg-sky-50',
-        amber:   'text-amber-600 border-amber-200 hover:bg-amber-50',
-        rose:    'text-rose-600 border-rose-200 hover:bg-rose-50',
-        emerald: 'text-emerald-600 border-emerald-200 hover:bg-emerald-50',
+        violet:  'bg-violet-50 text-violet-950 border-violet-300/90 hover:bg-violet-100 hover:border-violet-400',
+        emerald: 'bg-emerald-50 text-emerald-950 border-emerald-300/90 hover:bg-emerald-100 hover:border-emerald-400',
+        sky:     'bg-sky-50 text-sky-950 border-sky-300/90 hover:bg-sky-100 hover:border-sky-400',
+        neutro:  'bg-gray-100/80 text-gray-800 border-gray-300/90 hover:bg-gray-200/70 hover:border-gray-400',
+        gasto:   'bg-rose-50/60 text-rose-900 border-rose-200 hover:bg-rose-100/80 hover:border-rose-300',
+        rose:    'bg-rose-50 text-rose-900 border-rose-300/90 hover:bg-rose-100 hover:border-rose-400',
+    };
+    const iconColors: Record<string, string> = {
+        violet:  'text-violet-600',
+        emerald: 'text-emerald-600',
+        sky:     'text-sky-600',
+        neutro:  'text-sky-700',
+        gasto:   'text-rose-500',
+        rose:    'text-rose-600',
+    };
+    const kbdBorders: Record<string, string> = {
+        violet:  'border-violet-200 text-violet-700',
+        emerald: 'border-emerald-200 text-emerald-700',
+        sky:     'border-sky-200 text-sky-700',
+        neutro:  'border-gray-300 text-gray-600',
+        gasto:   'border-rose-200 text-rose-600',
+        rose:    'border-rose-200 text-rose-700',
     };
     return (
         <button
             onClick={onClick}
             aria-label={label}
             title={hotkey ? `${label} (${hotkey})` : label}
-            className={`group relative h-11 shrink-0 px-3 rounded-xl bg-white transition-all flex items-center gap-2.5 active:scale-95 border shadow-sm hover:shadow-md ${variants[variant] || variants.purple}`}
+            className={`group relative h-10 shrink-0 px-3 rounded-xl transition-all flex items-center gap-2 active:scale-95 border ${variants[variant] || variants.emerald}`}
         >
-            <span className="shrink-0">{icon}</span>
-            <span className="hidden xl:inline text-[11px] font-black uppercase tracking-[0.1em] text-gray-800 whitespace-nowrap">{label}</span>
-            {hotkey && (
-                <kbd className="hidden xl:inline text-[8px] font-black uppercase bg-gray-100 border border-gray-200 rounded px-1.5 py-0.5 text-gray-500">{hotkey}</kbd>
-            )}
-            {/* Tooltip cuando la etiqueta está oculta */}
-            <span className="xl:hidden pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2 px-2.5 py-1.5 rounded-lg bg-emerald-900 text-white text-[9px] font-black uppercase tracking-widest whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity shadow-lg z-panel">
-                {label}{hotkey ? ` · ${hotkey}` : ''}
+            <span className={`shrink-0 ${iconColors[variant] || 'text-emerald-600'}`}>{icon}</span>
+            <span className="hidden md:inline text-[11px] font-black uppercase tracking-[0.08em] whitespace-nowrap">
+                {label}
             </span>
+            {hotkey && (
+                <kbd
+                    className={`hidden lg:inline text-[9px] font-black uppercase rounded-md px-1.5 py-0.5 bg-white/90 border ${
+                        kbdBorders[variant] || 'border-emerald-200/80 text-gray-500'
+                    }`}
+                >
+                    {hotkey}
+                </kbd>
+            )}
         </button>
     );
 };

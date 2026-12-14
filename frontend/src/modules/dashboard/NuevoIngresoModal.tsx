@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import api from '../../api/axios';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -20,6 +20,9 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
     const { can } = usePermissions();
     const [loading, setLoading] = useState(false);
     const [searchingDni, setSearchingDni] = useState(false);
+    const [dniStatus, setDniStatus] = useState<{ text: string; type: 'info' | 'ok' | 'warn' } | null>(null);
+    const nombreAutocompletadoRef = useRef<string | null>(null);
+    const busquedaSeqRef = useRef(0);
     const [llaves, setLlaves] = useState<Llave[]>([]);
     const [fetchingLlaves, setFetchingLlaves] = useState(true);
     const [llavesError, setLlavesError] = useState<string | null>(null);
@@ -89,7 +92,11 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
 
     useEffect(() => {
         if (formData.dni.length === 8) {
-            buscarDni();
+            buscarDni(formData.dni);
+        } else {
+            busquedaSeqRef.current += 1;
+            setSearchingDni(false);
+            setDniStatus(null);
         }
     }, [formData.dni]);
 
@@ -107,26 +114,48 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
         }
     };
 
-    const buscarDni = async () => {
+    const buscarDni = async (dniObjetivo?: string) => {
+        const objetivo = (dniObjetivo ?? formData.dni).trim();
+        if (objetivo.length !== 8 || searchingDni) return;
+
+        const seq = ++busquedaSeqRef.current;
+
         setSearchingDni(true);
+        setDniStatus({ text: 'Consultando DNI...', type: 'info' });
         setMessage(null);
         try {
-            const res = await api.get(`/clientes/buscar/${formData.dni}`);
+            const res = await api.get(`/clientes/buscar/${objetivo}`, { params: { tipo: 'dni' } });
+            if (seq !== busquedaSeqRef.current) return;
+
+            const nombreEncontrado = res.data.cliente.nombre || '';
+            nombreAutocompletadoRef.current = nombreEncontrado;
+
             setFormData(prev => ({
                 ...prev,
-                nombre: res.data.cliente.nombre,
+                nombre: nombreEncontrado,
                 telefono: res.data.cliente.telefono || ''
             }));
 
             if (res.data.visita_activa) {
                 setMessage({ text: res.data.message, type: 'warning' });
+                setDniStatus({ text: 'Con visita activa', type: 'warn' });
+            } else if (res.data.origen === 'api_externa') {
+                setDniStatus({ text: 'Autocompletado RENIEC', type: 'ok' });
+            } else {
+                setDniStatus({ text: 'Cliente registrado', type: 'ok' });
             }
         } catch (error: any) {
-            if (error.response?.status !== 404) {
+            if (seq !== busquedaSeqRef.current) return;
+            if (error.response?.status === 404) {
+                setDniStatus({ text: 'No encontrado, ingresa nombre', type: 'warn' });
+            } else {
                 console.error('Error al buscar DNI:', error);
+                setDniStatus({ text: 'No se pudo consultar el DNI', type: 'warn' });
             }
         } finally {
-            setSearchingDni(false);
+            if (seq === busquedaSeqRef.current) {
+                setSearchingDni(false);
+            }
         }
     };
 
@@ -382,20 +411,54 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                         </button>
                     </div>
 
-                    <div className="px-5 pb-4 grid grid-cols-2 lg:grid-cols-[minmax(150px,190px)_1fr_auto_auto_auto] gap-3 items-end">
-                        <div>
-                            <span className={etiqueta}>DNI o llave</span>
+                    <div className="px-5 pb-6 grid grid-cols-2 lg:grid-cols-[minmax(175px,215px)_1fr_auto_auto_auto] gap-x-3 gap-y-7 items-end">
+                        <div className="relative">
+                            <div className="flex items-baseline justify-between mb-1">
+                                <span className={cx(etiqueta, 'mb-0')}>DNI (8 dígitos)</span>
+                                <span className="text-[9px] font-black tabular-nums text-gray-400">
+                                    {formData.dni.length}/8
+                                </span>
+                            </div>
                             <div className="relative group">
-                                <Search className={`absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors ${searchingDni ? 'text-sky-600 animate-pulse' : 'text-gray-400 group-focus-within:text-sky-600'}`} size={15} />
+                                <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center justify-center">
+                                    {searchingDni ? (
+                                        <Loader2 className="text-sky-600 animate-spin" size={15} />
+                                    ) : (
+                                        <Search className="text-gray-400 group-focus-within:text-sky-600 transition-colors" size={15} />
+                                    )}
+                                </span>
                                 <input
                                     type="text"
                                     autoFocus
-                                    maxLength={12}
+                                    maxLength={8}
                                     inputMode="numeric"
-                                    className="w-full h-12 bg-white border border-gray-200 rounded-xl pl-10 pr-3 text-emerald-950 font-black tabular-nums placeholder:text-gray-300 focus:outline-none focus:border-sky-400 focus:ring-4 focus:ring-sky-500/10 transition-all text-sm"
-                                    placeholder="Buscar"
+                                    pattern="[0-9]*"
+                                    className={cx(
+                                        'w-full h-12 bg-white border rounded-xl pl-10 pr-16 text-emerald-950 font-black tabular-nums placeholder:text-gray-300 focus:outline-none focus:ring-4 transition-all text-sm',
+                                        searchingDni
+                                            ? 'border-sky-400 ring-4 ring-sky-500/10 bg-sky-50/30'
+                                            : 'border-gray-200 focus:border-sky-400 focus:ring-sky-500/10'
+                                    )}
+                                    placeholder="8 dígitos"
                                     value={formData.dni}
-                                    onChange={(e) => setFormData({ ...formData, dni: e.target.value })}
+                                    onChange={(e) => {
+                                        const soloDigitos = e.target.value.replace(/\D/g, '').slice(0, 8);
+                                        if (soloDigitos === formData.dni) return;
+                                        busquedaSeqRef.current += 1;
+                                        setSearchingDni(false);
+                                        setDniStatus(null);
+                                        setMessage(null);
+                                        setFormData(prev => {
+                                            const limpiarNombre = prev.dni.length > 0 || nombreAutocompletadoRef.current !== null;
+                                            nombreAutocompletadoRef.current = null;
+                                            return {
+                                                ...prev,
+                                                dni: soloDigitos,
+                                                nombre: limpiarNombre ? '' : prev.nombre,
+                                                telefono: limpiarNombre ? '' : prev.telefono,
+                                            };
+                                        });
+                                    }}
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter') {
                                             e.preventDefault();
@@ -403,32 +466,116 @@ const NuevoIngresoModal = ({ onClose, onSuccess }: NuevoIngresoModalProps) => {
                                         }
                                     }}
                                 />
+                                {searchingDni ? (
+                                    <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center">
+                                        <span className="text-[9px] font-black uppercase tracking-wider text-sky-700 bg-sky-100 px-2 py-0.5 rounded-md animate-pulse">
+                                            Cargando
+                                        </span>
+                                    </span>
+                                ) : dniStatus && (
+                                    <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center">
+                                        <span
+                                            title={dniStatus.text}
+                                            className={cx(
+                                                'text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md',
+                                                dniStatus.type === 'ok'
+                                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                            )}
+                                        >
+                                            {dniStatus.type === 'ok' ? 'OK' : 'Aviso'}
+                                        </span>
+                                    </span>
+                                )}
                             </div>
+                            <p
+                                role="status"
+                                aria-live="polite"
+                                className={cx(
+                                    'absolute top-full left-0 text-[11px] font-bold mt-1 whitespace-nowrap',
+                                    searchingDni
+                                        ? 'text-sky-700 animate-pulse'
+                                        : dniStatus?.type === 'ok'
+                                          ? 'text-emerald-700'
+                                          : dniStatus?.type === 'warn'
+                                            ? 'text-amber-700'
+                                            : 'text-gray-500'
+                                )}
+                            >
+                                {searchingDni ? 'Obteniendo datos de RENIEC...' : dniStatus?.text}
+                            </p>
                         </div>
 
                         <div>
-                            <div className="flex items-baseline justify-between">
-                                <span className={etiqueta}>Nombre</span>
+                            <div className="flex items-center justify-between mb-1">
+                                <span className={cx(etiqueta, 'mb-0 inline-flex items-center gap-1.5')}>
+                                    <span>Nombre</span>
+                                    {searchingDni && (
+                                        <span className="text-sky-600 font-extrabold animate-pulse normal-case tracking-normal text-[10px]">
+                                            · Autocompletando...
+                                        </span>
+                                    )}
+                                    {!searchingDni && dniStatus?.type === 'ok' && formData.nombre && (
+                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 border border-emerald-200 text-emerald-800 text-[8px] font-black uppercase tracking-wider animate-fade-in">
+                                            <CheckCircle2 size={10} className="text-emerald-600" />
+                                            Autocompletado
+                                        </span>
+                                    )}
+                                </span>
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        setFormData(prev => ({ ...prev, dni: '', nombre: '' }));
+                                        busquedaSeqRef.current += 1;
+                                        nombreAutocompletadoRef.current = null;
+                                        setSearchingDni(false);
+                                        setDniStatus(null);
+                                        setMessage(null);
+                                        setFormData(prev => ({ ...prev, dni: '', nombre: '', telefono: '' }));
                                         document.getElementById('client-name-input')?.focus();
                                     }}
-                                    className="text-[8px] font-black text-sky-600 uppercase tracking-widest hover:text-sky-800 transition-colors mb-1"
+                                    className="text-[8px] font-black text-sky-600 uppercase tracking-widest hover:text-sky-800 transition-colors"
                                 >
                                     Sin DNI
                                 </button>
                             </div>
-                            <input
-                                id="client-name-input"
-                                type="text"
-                                className="w-full h-12 bg-white border border-gray-200 rounded-xl px-3.5 text-emerald-950 font-black placeholder:text-gray-300 focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 transition-all uppercase text-sm"
-                                placeholder="Nombre del cliente"
-                                value={formData.nombre}
-                                onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
-                                required
-                            />
+                            <div className="relative overflow-hidden rounded-xl">
+                                <input
+                                    id="client-name-input"
+                                    type="text"
+                                    className={cx(
+                                        'w-full h-12 border rounded-xl px-3.5 font-black focus:outline-none focus:ring-4 transition-all duration-300 uppercase text-sm',
+                                        searchingDni
+                                            ? 'border-sky-400 bg-sky-50/70 text-sky-900 ring-4 ring-sky-500/10 placeholder:text-transparent'
+                                            : dniStatus?.type === 'ok' && formData.nombre
+                                              ? 'border-emerald-400 bg-emerald-50/40 text-emerald-950 focus:border-emerald-500 focus:ring-emerald-500/10'
+                                              : 'bg-white border-gray-200 text-emerald-950 placeholder:text-gray-400 focus:border-emerald-500 focus:ring-emerald-500/10'
+                                    )}
+                                    placeholder={dniStatus?.type === 'warn' ? 'No encontrado, escribe el nombre' : 'Nombre del cliente'}
+                                    value={formData.nombre}
+                                    onChange={(e) => {
+                                        nombreAutocompletadoRef.current = null;
+                                        setFormData({ ...formData, nombre: e.target.value });
+                                    }}
+                                    required
+                                />
+
+                                {/* Indicador visible dentro del campo Nombre mientras consulta */}
+                                {searchingDni && !formData.nombre && (
+                                    <div className="pointer-events-none absolute inset-0 flex items-center gap-2.5 px-3.5 text-sky-800 animate-fade-in">
+                                        <Loader2 size={16} className="text-sky-600 animate-spin shrink-0" />
+                                        <span className="text-xs font-extrabold tracking-tight truncate">
+                                            Obteniendo nombre del DNI...
+                                        </span>
+                                    </div>
+                                )}
+
+                                {/* Barra inferior sutil de progreso durante la consulta */}
+                                {searchingDni && (
+                                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-sky-200 overflow-hidden">
+                                        <div className="h-full w-1/2 bg-sky-500 animate-pulse rounded-full" />
+                                    </div>
+                                )}
+                            </div>
                         </div>
 
                         {contador('cantidad_adultos', 'Adultos', adultos, 'adulto')}

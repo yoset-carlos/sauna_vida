@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, Plus, TrendingUp, History, Columns } from 'lucide-react';
+import { Search, Plus, TrendingUp, History, Columns, X } from 'lucide-react';
 import VisitasActivas from './VisitasActivas';
 import VisitasFinalizadas from './VisitasFinalizadas';
 import useDebounce from '../../hooks/useDebounce';
@@ -66,7 +66,7 @@ const ClientesModulo = ({ onNuevoIngreso, focoBuscador }: ClientesModuloProps) =
 
                 <div className="flex flex-col sm:flex-row gap-3 items-center w-full lg:w-auto">
                     <div className="relative group w-full sm:w-80">
-                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-400 group-focus-within:text-emerald-600 transition-all" size={18} />
+                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-500 group-focus-within:text-emerald-600 transition-all pointer-events-none" size={18} />
                         <input
                             ref={inputRef}
                             type="text"
@@ -74,19 +74,34 @@ const ClientesModulo = ({ onNuevoIngreso, focoBuscador }: ClientesModuloProps) =
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                             onKeyDown={handleBuscadorKeyDown}
-                            className="w-full h-11 bg-white border border-emerald-200 rounded-2xl pl-12 pr-20 text-emerald-900 text-sm font-bold focus:outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-200/20 transition-all placeholder:text-gray-400"
+                            className="w-full h-11 bg-white border-2 border-emerald-200 rounded-2xl pl-11 pr-24 text-emerald-950 text-sm font-bold focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 transition-all placeholder:text-gray-400 shadow-sm"
                         />
-                        {/* Con una sola coincidencia en Cuentas Activas, Enter abre el cobro directamente. */}
-                        {searchTerm && activeTab === 'activas' && (
-                            <kbd className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[9px] font-black uppercase bg-emerald-50 border border-emerald-200 rounded px-2 py-1 text-emerald-600">
-                                Enter
-                            </kbd>
-                        )}
+                        <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                            {searchTerm && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setSearchTerm('');
+                                        inputRef.current?.focus();
+                                    }}
+                                    aria-label="Limpiar búsqueda"
+                                    className="w-6 h-6 rounded-lg bg-gray-100 hover:bg-rose-50 text-gray-500 hover:text-rose-600 flex items-center justify-center transition-colors"
+                                >
+                                    <X size={13} strokeWidth={2.5} />
+                                </button>
+                            )}
+                            {/* Con una sola coincidencia en Cuentas Activas, Enter abre el cobro directamente. */}
+                            {searchTerm && activeTab === 'activas' && (
+                                <kbd className="pointer-events-none text-[9px] font-black uppercase bg-emerald-50 border border-emerald-200 rounded-md px-2 py-0.5 text-emerald-700">
+                                    Enter
+                                </kbd>
+                            )}
+                        </div>
                     </div>
                     {onNuevoIngreso && can('visitas.registrar') && (
                         <button
                             onClick={onNuevoIngreso}
-                            className="w-full sm:w-auto h-11 px-8 rounded-2xl bg-emerald-600 text-white font-black text-[11px] uppercase tracking-widest hover:bg-emerald-700 transition-all flex items-center justify-center gap-2 shadow-sm active:scale-95 whitespace-nowrap"
+                            className="w-full sm:w-auto h-11 px-7 rounded-2xl bg-emerald-600 text-white font-black text-[11px] uppercase tracking-widest hover:bg-emerald-700 transition-all flex items-center justify-center gap-2 shadow-md shadow-emerald-600/15 active:scale-95 whitespace-nowrap"
                         >
                             <Plus size={16} />
                             Ingreso Rápido

@@ -38,7 +38,7 @@ final class RegistrarSalidaParcial
                     throw ValidationException::withMessages(['operacion_id' => 'Esta salida ya se registró con otros datos.']);
                 }
 
-                return $visita->load('llaves');
+                return $visita->load(['llaves', 'llavesDevueltas']);
             }
 
             if ($visita->estado !== 'activo') {
@@ -75,7 +75,7 @@ final class RegistrarSalidaParcial
                 'llaves_devueltas' => $llaves,
             ], 'Salida parcial del grupo');
 
-            return $visita->load('llaves');
+            return $visita->load(['llaves', 'llavesDevueltas']);
         }, 3);
     }
 

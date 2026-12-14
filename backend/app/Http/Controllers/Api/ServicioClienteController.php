@@ -68,7 +68,7 @@ class ServicioClienteController extends Controller
     public function visitasActivas()
     {
         return response()->json(
-            Visita::with(['cliente', 'llaves', 'consumos.producto:id,nombre,descripcion,precio,unidades_por_paquete,categoria,requiere_preparacion,es_alquiler,activo', 'consumos.servicio'])
+            Visita::with(['cliente', 'llaves', 'llavesDevueltas', 'consumos.producto:id,nombre,descripcion,precio,unidades_por_paquete,categoria,requiere_preparacion,es_alquiler,activo', 'consumos.servicio'])
                 ->withSum('consumos', 'subtotal')
                 ->withSum('pagos', 'monto_total')
                 ->withCount(['consumos as consumos_pendientes_count' => function($q) {
@@ -346,7 +346,7 @@ class ServicioClienteController extends Controller
                 'message' => 'Llave reportada como perdida y multa aplicada',
                 'llave' => $llave,
                 'visita' => $visita->refresh()
-                    ->load(['llaves', 'cliente'])
+                    ->load(['llaves', 'llavesDevueltas', 'cliente'])
                     ->loadSum('consumos', 'subtotal')
                     ->loadSum('pagos', 'monto_total')
             ]);

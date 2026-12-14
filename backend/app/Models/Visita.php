@@ -57,6 +57,11 @@ class Visita extends Model
         return $this->llavesHistoricas()->wherePivotNull('devuelta_at');
     }
 
+    public function llavesDevueltas()
+    {
+        return $this->llavesHistoricas()->wherePivotNotNull('devuelta_at');
+    }
+
     public function llavesHistoricas()
     {
         return $this->belongsToMany(Llave::class, 'llave_visita')->withPivot('devuelta_at')->withTimestamps();

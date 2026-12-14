@@ -38,13 +38,19 @@ class ClienteIngresoController extends Controller
     /**
      * Buscar cliente por DNI
      */
-    public function searchByDni($identifier)
+    public function searchByDni(Request $request, string $identifier)
     {
+        $soloDni = $request->query('tipo') === 'dni';
+        $esDni = preg_match('/\A[0-9]{8}\z/', $identifier) === 1;
+        if ($soloDni && ! $esDni) {
+            return response()->json(['message' => 'El DNI debe tener ocho dígitos'], 422);
+        }
+
         // 1. Intentar buscar por DNI
         $cliente = Cliente::where('dni', $identifier)->first();
 
-        // 2. Si no se encuentra por DNI, intentar buscar por Número de Llave (Visita Activa)
-        if (! $cliente) {
+        // Las consultas generales también admiten números de llave.
+        if (! $cliente && ! $soloDni) {
             $visitaPorLlave = Visita::where('estado', 'activo')
                 ->whereHas('llaves', function ($q) use ($identifier) {
                     $q->where('numero', $identifier);
@@ -60,15 +66,23 @@ class ClienteIngresoController extends Controller
                     'origen' => 'llave',
                 ]);
             }
+        }
 
-            // 3. No existe localmente, intentar con Factiliza (solo si parece un DNI)
-            if (strlen($identifier) >= 8) {
+        if (! $cliente) {
+            if ($esDni) {
                 try {
                     $token = config('services.factiliza.token');
-                    $url = config('services.factiliza.url').$identifier;
+                    $url = rtrim((string) config('services.factiliza.url'), '/').'/'.$identifier;
 
                     $response = \Illuminate\Support\Facades\Http::withToken($token)
+                        ->timeout(8)
                         ->get($url);
+
+                    if (! $response->successful() && $response->status() !== 404) {
+                        \Illuminate\Support\Facades\Log::warning('Factiliza rechazó la consulta de DNI', ['status' => $response->status()]);
+
+                        return response()->json(['message' => 'No se pudo consultar el DNI en este momento'], 502);
+                    }
 
                     if ($response->successful()) {
                         $apiData = $response->json();
@@ -95,7 +109,9 @@ class ClienteIngresoController extends Controller
                         }
                     }
                 } catch (\Exception $e) {
-                    \Illuminate\Support\Facades\Log::error('Error API Factiliza: '.$e->getMessage());
+                    \Illuminate\Support\Facades\Log::error('Falló la conexión con Factiliza', ['excepcion' => $e::class]);
+
+                    return response()->json(['message' => 'No se pudo consultar el DNI en este momento'], 502);
                 }
             }
 

@@ -5,7 +5,7 @@ import { User, Key, Clock, CreditCard, ChevronRight, Loader2, Search, Plus, Minu
 import CobroModal from './CobroModal';
 import AgregarConsumoModal from './AgregarConsumoModal';
 import SalidaParcialModal from './visitas/SalidaParcialModal';
-import { BotonIcono } from '../../ui';
+import { Insignia } from '../../ui';
 import { useCaja } from '../../context/CajaContext';
 import { guardarBackupEmergencia } from '../../utils/localCache';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -23,12 +23,21 @@ interface Visita {
         numero: number;
         estado: string;
     }>;
+    llaves_devueltas?: Array<{
+        id: number;
+        numero: number;
+        estado: string;
+    }>;
     fecha_entrada: string;
     estado: string;
     cantidad_adultos: number;
     cantidad_ninos: number;
+    adultos_salidos?: number;
+    ninos_salidos?: number;
     adultos_presentes?: number;
     ninos_presentes?: number;
+    personas_presentes?: number;
+    total_personas?: number;
     consumos_sum_subtotal?: string | number;
     pagos_sum_monto_total?: string | number;
     consumos_pendientes_count?: number;
@@ -242,76 +251,131 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
                     <p className="text-emerald-500 font-black text-[8px] uppercase tracking-[0.4em]">Sin clientes activos</p>
                 </div>
             ) : (
-                <div className={`grid ${GRID_COLS[columnas] || GRID_COLS[4]} gap-6`}>
-                    {visitasFiltradas.map((visita) => (
-                        <div key={visita.id} className="bg-white p-6 rounded-[2.5rem] group relative overflow-hidden border-2 border-emerald-200 hover:border-emerald-400 shadow-xl shadow-emerald-900/5 hover:shadow-2xl hover:shadow-emerald-900/10 transition-all duration-300">
-                            <div className="flex flex-col gap-4 relative z-10">
-                                <div className="flex items-center gap-4">
+                <div className={`grid ${GRID_COLS[columnas] || GRID_COLS[4]} gap-5`}>
+                    {visitasFiltradas.map((visita) => {
+                        const tienePedidosPendientes = (visita.consumos_pendientes_count ?? 0) > 0;
+                        const saldoPendiente = Math.max(
+                            0,
+                            parseFloat((visita.consumos_sum_subtotal || 0).toString()) -
+                                parseFloat((visita.pagos_sum_monto_total || 0).toString())
+                        );
+                        const adultosPres = visita.adultos_presentes ?? visita.cantidad_adultos;
+                        const ninosPres = visita.ninos_presentes ?? visita.cantidad_ninos;
+                        const presentesTotales = adultosPres + ninosPres;
+                        const ingresadosTotales = visita.total_personas ?? (visita.cantidad_adultos + visita.cantidad_ninos);
+                        const salidosTotales = Math.max(
+                            0,
+                            (visita.adultos_salidos ?? 0) + (visita.ninos_salidos ?? 0) || (ingresadosTotales - presentesTotales)
+                        );
+                        const llavesDevueltasUnicas = Array.from(
+                            new Map((visita.llaves_devueltas || []).map((l) => [l.id, l])).values()
+                        ).sort((a, b) => a.numero - b.numero);
+                        const todasLlavesDevueltas = visita.llaves.length === 0 && llavesDevueltasUnicas.length > 0;
+                        const textoLlaves = visita.llaves.length > 0
+                            ? visita.llaves.map(ll => ll.numero).sort((a, b) => a - b).join(', ')
+                            : todasLlavesDevueltas
+                              ? llavesDevueltasUnicas.map(ll => ll.numero).join(', ')
+                              : 'S/L';
+                        const claseTamanoLlaves =
+                            textoLlaves.length >= 7
+                                ? 'text-[11px] leading-tight'
+                                : textoLlaves.length >= 4
+                                  ? 'text-sm leading-tight'
+                                  : 'text-xl leading-none';
+
+                        return (
+                        <div
+                            key={visita.id}
+                            className={`h-full flex flex-col bg-white p-5 rounded-3xl group relative overflow-hidden border border-t-4 shadow-sm hover:-translate-y-0.5 hover:shadow-xl transition-all duration-300 ${
+                                tienePedidosPendientes
+                                    ? 'border-amber-200 border-t-amber-500 hover:border-amber-300 hover:shadow-amber-900/10'
+                                    : 'border-emerald-200 border-t-emerald-500 hover:border-emerald-300 hover:shadow-emerald-900/10'
+                            }`}
+                        >
+                            <div className="flex-1 flex flex-col justify-between gap-3.5 relative z-10">
+                                <div className="flex items-center gap-3">
                                     <div className="relative shrink-0">
-                                        <div className={`w-14 h-14 rounded-2xl flex items-center justify-center border shadow-sm transition-colors duration-300 p-2 ${visita.llaves.length > 0 
-                                            ? 'bg-emerald-600 text-white border-emerald-500' 
-                                            : 'bg-gray-100 text-gray-400 border-gray-200'}`}>
-                                            <span className="text-xl font-black tracking-tighter text-center leading-none">
-                                                {visita.llaves.length > 0 
-                                                    ? visita.llaves.map(ll => ll.numero).sort((a, b) => a - b).join(', ')
-                                                    : 'S/L'}
+                                        <div
+                                            title={
+                                                todasLlavesDevueltas
+                                                    ? `Llaves ya devueltas: ${llavesDevueltasUnicas.map((l) => l.numero).join(', ')}`
+                                                    : `Llaves: ${textoLlaves}`
+                                            }
+                                            className={`w-14 h-14 rounded-2xl flex flex-col items-center justify-center border shadow-sm transition-colors duration-300 px-1.5 py-1 ${
+                                                visita.llaves.length > 0
+                                                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-emerald-600/20'
+                                                    : todasLlavesDevueltas
+                                                      ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                                      : 'bg-gray-100 text-gray-500 border-gray-200'
+                                            }`}
+                                        >
+                                            <span className={`${claseTamanoLlaves} font-black tracking-tight text-center tabular-nums line-clamp-2`}>
+                                                {textoLlaves}
                                             </span>
+                                            {todasLlavesDevueltas && (
+                                                <span className="text-[7px] font-black uppercase tracking-wider text-sky-600 mt-0.5 leading-none">
+                                                    Devuelta
+                                                </span>
+                                            )}
                                         </div>
-                                        <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-emerald-500 rounded-full border-2 border-white flex items-center justify-center">
-                                            <div className="w-1 h-1 bg-white rounded-full animate-ping"></div>
+                                        <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-500 rounded-full border-2 border-white flex items-center justify-center">
+                                            <div className="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></div>
                                         </div>
                                     </div>
 
                                     <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2">
-                                            <h4 className="text-base font-black text-gray-900 tracking-tight truncate leading-tight">{visita.cliente.nombre}</h4>
+                                        <div className="flex items-center gap-1.5">
+                                            <h4 className="text-base font-black text-emerald-950 tracking-tight truncate leading-tight" title={visita.cliente.nombre}>
+                                                {visita.cliente.nombre}
+                                            </h4>
                                             {can('clientes.editar') && (
                                                 <button
                                                     onClick={() => {
                                                         setEditingCliente(visita.cliente);
                                                         setNuevoNombre(visita.cliente.nombre);
                                                     }}
-                                                    className="text-gray-400 hover:text-emerald-600 transition-all shrink-0 p-0.5 rounded"
+                                                    className="text-violet-700 hover:text-violet-900 bg-violet-50 hover:bg-violet-100 border border-violet-200 hover:border-violet-300 transition-all shrink-0 p-1.5 rounded-lg"
                                                     title="Editar nombre"
                                                 >
-                                                    <Edit2 size={12} />
+                                                    <Edit2 size={11} strokeWidth={2.5} />
                                                 </button>
                                             )}
+                                        </div>
+                                        <div className="flex items-center gap-1.5 mt-1 overflow-hidden">
+                                            <span className="text-emerald-700 text-[9px] font-black uppercase tracking-widest shrink-0">En sala</span>
                                             {visita.is_invitado && (
-                                                <div className="flex items-center gap-1 px-2 py-0.5 bg-emerald-100 text-emerald-600 rounded-full border border-emerald-200" title="Cliente Invitado">
+                                                <div className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded-md border border-emerald-200 shrink-0" title="Cliente Invitado">
                                                     <Gift size={10} />
-                                                    <span className="text-[7px] font-black uppercase tracking-widest">Invitado</span>
+                                                    <span className="text-[8px] font-black uppercase tracking-wider">Invitado</span>
                                                 </div>
                                             )}
-                                            {(visita.consumos_pendientes_count ?? 0) > 0 && (
-                                                <div className="flex items-center gap-1 px-2 py-0.5 bg-amber-500 rounded-full animate-bounce" title="Bebida en preparación">
-                                                    <GlassWater size={12} className="text-white" />
-                                                    <span className="text-[8px] font-black text-white">{visita.consumos_pendientes_count}</span>
+                                            {visita.llaves.length > 0 && llavesDevueltasUnicas.length > 0 && (
+                                                <span
+                                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-sky-50 text-sky-700 rounded-md border border-sky-200 text-[8px] font-black uppercase tracking-wider tabular-nums truncate"
+                                                    title={`Llaves ya entregadas en salida parcial: #${llavesDevueltasUnicas.map((l) => l.numero).join(', #')}`}
+                                                >
+                                                    <Check size={9} strokeWidth={3} className="shrink-0" />
+                                                    Dev #{llavesDevueltasUnicas.map((l) => l.numero).join(',')}
+                                                </span>
+                                            )}
+                                            {tienePedidosPendientes && (
+                                                <div className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-500 rounded-md shadow-sm shrink-0" title="Pedido en preparación">
+                                                    <GlassWater size={11} className="text-white" />
+                                                    <span className="text-[9px] font-black text-white tabular-nums">{visita.consumos_pendientes_count}</span>
                                                 </div>
                                             )}
                                         </div>
-                                        <p className="text-emerald-600 text-[8px] font-black uppercase tracking-widest mt-1">Activo</p>
                                     </div>
 
-                                    {/* Botones de Gestión Movidos al Header */}
-                                    <div className="flex gap-2 shrink-0">
-                                        {can('visitas.finalizar') && (
-                                            (visita.adultos_presentes ?? visita.cantidad_adultos)
-                                            + (visita.ninos_presentes ?? visita.cantidad_ninos) > 1
-                                        ) && (
-                                            <BotonIcono tono="editar" tamano="sm" titulo="Registrar salida parcial"
-                                                icono={<LogOut size={14} />} onClick={(evento) => {
-                                                    evento.stopPropagation();
-                                                    setVisitaSalidaParcial(visita);
-                                                }} />
-                                        )}
+                                    {/* Botones de Gestión en Cabecera */}
+                                    <div className="flex gap-1.5 shrink-0">
                                         {can('llaves.asignar') && (
                                             <button
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     openManageLlaves(visita);
                                                 }}
-                                                className="w-8 h-8 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 rounded-xl border border-emerald-200 transition-all flex items-center justify-center active:scale-90"
+                                                className="w-8 h-8 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-xl border border-sky-200 transition-all flex items-center justify-center active:scale-90"
                                                 title="Gestionar Llaves"
                                             >
                                                 <Sliders size={14} />
@@ -325,7 +389,7 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
                                                     setVisitaToDelete(visita);
                                                 }}
                                                 disabled={deletingId === visita.id}
-                                                className="w-8 h-8 bg-rose-50 hover:bg-rose-100 text-rose-500 rounded-xl border border-rose-200 transition-all flex items-center justify-center disabled:opacity-50 active:scale-90"
+                                                className="w-8 h-8 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl border border-rose-200 transition-all flex items-center justify-center disabled:opacity-50 active:scale-90"
                                                 title="Cancelar Visita"
                                             >
                                                 <Trash2 size={14} />
@@ -334,104 +398,147 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-3 bg-gray-50 p-4 rounded-2xl border border-gray-100">
-                                    <div className="space-y-1">
-                                        <p className="text-[8px] font-black uppercase tracking-widest text-gray-500">Tiempo</p>
-                                        <div className="flex items-center gap-2">
-                                            <Clock size={14} className="text-emerald-500" />
-                                            <span className="text-sm font-black tracking-tight text-gray-900">{calcularTiempo(visita.fecha_entrada)}</span>
+                                <div className="grid grid-cols-2 gap-3 bg-emerald-50/45 p-3.5 rounded-2xl border border-emerald-100">
+                                    <div className="space-y-0.5">
+                                        <p className="text-[9px] font-black uppercase tracking-widest text-gray-500">Tiempo</p>
+                                        <div className="flex items-center gap-1.5">
+                                            <Clock size={14} className="text-sky-600 shrink-0" />
+                                            <span className="text-sm font-black tracking-tight text-emerald-950 tabular-nums">{calcularTiempo(visita.fecha_entrada)}</span>
                                         </div>
                                     </div>
-                                    <div className="space-y-1">
-                                        <p className="text-[8px] font-black uppercase tracking-widest text-gray-500">Balance</p>
-                                        <div className="flex items-center gap-2">
-                                            <CreditCard size={14} className="text-emerald-600" />
-                                            <span className="text-sm font-black tracking-tight text-emerald-900">
-                                                S/ {Math.max(0, parseFloat((visita.consumos_sum_subtotal || 0).toString()) - parseFloat((visita.pagos_sum_monto_total || 0).toString())).toFixed(2)}
+                                    <div className="space-y-0.5">
+                                        <p className="text-[9px] font-black uppercase tracking-widest text-gray-500">Por Cobrar</p>
+                                        <div className="flex items-center gap-1.5">
+                                            <CreditCard size={14} className="text-emerald-600 shrink-0" />
+                                            <span className="text-base font-black tracking-tight text-emerald-950 tabular-nums">
+                                                S/ {saldoPendiente.toFixed(2)}
                                             </span>
                                         </div>
                                     </div>
-                                    <div className="col-span-2 pt-2 border-t border-gray-200 flex items-center justify-between">
-                                        <p className="text-[8px] font-black uppercase tracking-widest text-gray-500">Personas en sala</p>
-                                        <div className="flex items-center gap-2">
-                                            <Users size={12} className="text-gray-400" />
-                                            <span className="text-[10px] font-black text-gray-700">
-                                                {(visita.adultos_presentes ?? visita.cantidad_adultos) + (visita.ninos_presentes ?? visita.cantidad_ninos)} ({visita.adultos_presentes ?? visita.cantidad_adultos} A · {visita.ninos_presentes ?? visita.cantidad_ninos} N)
+                                    <div className="col-span-2 pt-2.5 border-t border-emerald-100 h-9 flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                            <Users size={13} className="text-emerald-600 shrink-0" />
+                                            <span className="text-xs font-black text-emerald-950 tabular-nums whitespace-nowrap">
+                                                {presentesTotales} en sala
                                             </span>
+                                            <span className="text-[10px] font-bold text-gray-500 tabular-nums whitespace-nowrap">
+                                                ({adultosPres}A · {ninosPres}N)
+                                            </span>
+                                            {salidosTotales > 0 && (
+                                                <Insignia
+                                                    tamano="sm"
+                                                    tono="stock"
+                                                    clase="tabular-nums !px-1.5 !py-0.5 !text-[8px]"
+                                                >
+                                                    {salidosTotales} {salidosTotales === 1 ? 'salió' : 'salieron'}
+                                                </Insignia>
+                                            )}
+                                        </div>
+
+                                        {can('visitas.finalizar') && presentesTotales > 1 ? (
+                                            <button
+                                                type="button"
+                                                aria-label="Registrar salida parcial"
+                                                title="Registrar salida parcial del grupo (sin alterar la cuenta)"
+                                                onClick={(evento) => {
+                                                    evento.stopPropagation();
+                                                    setVisitaSalidaParcial(visita);
+                                                }}
+                                                className="h-7 px-2.5 rounded-lg bg-white hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 hover:border-sky-600 shadow-sm font-black uppercase text-[9px] tracking-wider transition-all inline-flex items-center gap-1 shrink-0 active:scale-95"
+                                            >
+                                                <LogOut size={11} strokeWidth={2.5} />
+                                                <span>Salida</span>
+                                            </button>
+                                        ) : salidosTotales > 0 ? (
+                                            <span
+                                                title={`Ingresaron ${ingresadosTotales}, ya salieron ${salidosTotales}`}
+                                                className="text-[9px] font-extrabold uppercase tracking-wider text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-md shrink-0 tabular-nums"
+                                            >
+                                                de {ingresadosTotales}
+                                            </span>
+                                        ) : (
+                                            <span className="text-[9px] font-bold uppercase tracking-wider text-gray-400 shrink-0">
+                                                Individual
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2.5">
+                                    <div className="grid grid-cols-2 gap-2.5">
+                                        <div className="flex bg-white rounded-xl overflow-hidden border border-emerald-200 shadow-sm">
+                                            {can('visitas.cancelar') && (
+                                                <button
+                                                    onClick={() => handleQuitarPersona(visita.id, 'adulto')}
+                                                    disabled={actionLoading === visita.id || adultosPres <= 0}
+                                                    className="w-10 h-10 flex items-center justify-center bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all disabled:opacity-30 border-r border-emerald-200"
+                                                    title="Corregir error de ingreso: restar 1 Adulto (revierte cargo)"
+                                                >
+                                                    <Minus size={15} strokeWidth={3} />
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={() => handleAgregarPersona(visita.id, 'adulto')}
+                                                disabled={actionLoading === visita.id || (Boolean(visita.is_invitado) && !can('visitas.autorizar_cortesia'))}
+                                                className="flex-1 h-10 font-black uppercase text-[10px] tracking-wider text-emerald-800 hover:bg-emerald-50 transition-all flex items-center justify-center gap-1.5 disabled:opacity-40"
+                                                title="Agregar 1 Adulto adicional a la cuenta"
+                                            >
+                                                <UserPlus size={15} strokeWidth={2.5} className="text-emerald-600" />
+                                                <span>Adulto</span>
+                                            </button>
+                                        </div>
+
+                                        <div className="flex bg-white rounded-xl overflow-hidden border border-emerald-200 shadow-sm">
+                                            {can('visitas.cancelar') && (
+                                                <button
+                                                    onClick={() => handleQuitarPersona(visita.id, 'nino')}
+                                                    disabled={actionLoading === visita.id || ninosPres <= 0}
+                                                    className="w-10 h-10 flex items-center justify-center bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all disabled:opacity-30 border-r border-emerald-200"
+                                                    title="Corregir error de ingreso: restar 1 Niño (revierte cargo)"
+                                                >
+                                                    <Minus size={15} strokeWidth={3} />
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={() => handleAgregarPersona(visita.id, 'nino')}
+                                                disabled={actionLoading === visita.id || (Boolean(visita.is_invitado) && !can('visitas.autorizar_cortesia'))}
+                                                className="flex-1 h-10 font-black uppercase text-[10px] tracking-wider text-emerald-800 hover:bg-emerald-50 transition-all flex items-center justify-center gap-1.5 disabled:opacity-40"
+                                                title="Agregar 1 Niño adicional a la cuenta"
+                                            >
+                                                <UserPlus size={15} strokeWidth={2.5} className="text-emerald-600" />
+                                                <span>Niño</span>
+                                            </button>
                                         </div>
                                     </div>
-                                </div>
 
-                                <div className="grid grid-cols-2 gap-4 mt-2">
-                                    <div className="flex bg-gray-50 rounded-2xl overflow-hidden border border-emerald-200 shadow-sm">
-                                        {can('visitas.cancelar') && (
-                                            <button
-                                                onClick={() => handleQuitarPersona(visita.id, 'adulto')}
-                                                disabled={actionLoading === visita.id}
-                                                className="w-12 h-12 flex items-center justify-center bg-rose-50 text-rose-500 hover:bg-rose-100 transition-all disabled:opacity-30 border-r border-emerald-200"
-                                                title="Restar Adulto"
-                                            >
-                                                <Minus size={18} strokeWidth={3} />
-                                            </button>
-                                        )}
+                                    <div className="flex gap-2.5">
                                         <button
-                                            onClick={() => handleAgregarPersona(visita.id, 'adulto')}
-                                            disabled={actionLoading === visita.id || (Boolean(visita.is_invitado) && !can('visitas.autorizar_cortesia'))}
-                                            className="flex-1 h-12 font-black uppercase text-[10px] tracking-[0.1em] text-emerald-700 hover:bg-emerald-100 transition-all flex items-center justify-center gap-2 disabled:opacity-40"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setVisitaParaConsumo(visita);
+                                            }}
+                                            className="flex-1 bg-violet-50 hover:bg-violet-100 text-violet-900 h-11 rounded-xl font-black uppercase text-[10px] tracking-wider border border-violet-300/80 hover:border-violet-400 shadow-sm transition-all flex items-center justify-center gap-1.5 active:scale-95"
                                         >
-                                            <UserPlus size={18} strokeWidth={2.5} />
-                                            <span>Adulto</span>
+                                            <Plus size={15} strokeWidth={2.5} className="text-violet-600" />
+                                            Consumo
+                                        </button>
+
+                                        <button
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setVisitaSeleccionada(visita);
+                                            }}
+                                            className="flex-[1.4] h-11 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl shadow-md shadow-emerald-600/15 transition-all flex items-center justify-center gap-1.5 font-black text-[11px] uppercase tracking-widest"
+                                        >
+                                            COBRAR
+                                            <ChevronRight size={17} />
                                         </button>
                                     </div>
-
-                                    <div className="flex bg-gray-50 rounded-2xl overflow-hidden border border-emerald-200 shadow-sm">
-                                        {can('visitas.cancelar') && (
-                                            <button
-                                                onClick={() => handleQuitarPersona(visita.id, 'nino')}
-                                                disabled={actionLoading === visita.id}
-                                                className="w-12 h-12 flex items-center justify-center bg-rose-50 text-rose-500 hover:bg-rose-100 transition-all disabled:opacity-30 border-r border-emerald-200"
-                                                title="Restar Niño"
-                                            >
-                                                <Minus size={18} strokeWidth={3} />
-                                            </button>
-                                        )}
-                                        <button
-                                            onClick={() => handleAgregarPersona(visita.id, 'nino')}
-                                            disabled={actionLoading === visita.id || (Boolean(visita.is_invitado) && !can('visitas.autorizar_cortesia'))}
-                                            className="flex-1 h-12 font-black uppercase text-[10px] tracking-[0.1em] text-emerald-700 hover:bg-emerald-100 transition-all flex items-center justify-center gap-2 disabled:opacity-40"
-                                        >
-                                            <UserPlus size={18} strokeWidth={2.5} />
-                                            <span>Niño</span>
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div className="flex gap-3">
-                                    <button
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            setVisitaParaConsumo(visita);
-                                        }}
-                                        className="flex-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 h-11 rounded-xl font-black uppercase text-[9px] tracking-widest border border-emerald-200 transition-all flex items-center justify-center gap-2"
-                                    >
-                                        <Plus size={16} />
-                                        Consumo
-                                    </button>
-
-                                    <button
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            setVisitaSeleccionada(visita);
-                                        }}
-                                        className="flex-[1.5] h-11 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 font-black text-[10px] uppercase tracking-widest"
-                                    >
-                                        COBRAR
-                                        <ChevronRight size={18} />
-                                    </button>
                                 </div>
                             </div>
                         </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
 
@@ -441,8 +548,30 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
                     titular={visitaSalidaParcial.cliente.nombre}
                     adultosPresentes={visitaSalidaParcial.adultos_presentes ?? visitaSalidaParcial.cantidad_adultos}
                     ninosPresentes={visitaSalidaParcial.ninos_presentes ?? visitaSalidaParcial.cantidad_ninos}
-                    llaves={can('llaves.asignar') ? visitaSalidaParcial.llaves : []}
+                    adultosSalidos={visitaSalidaParcial.adultos_salidos ?? 0}
+                    ninosSalidos={visitaSalidaParcial.ninos_salidos ?? 0}
+                    totalIngresados={visitaSalidaParcial.total_personas ?? (visitaSalidaParcial.cantidad_adultos + visitaSalidaParcial.cantidad_ninos)}
+                    saldoPendiente={Math.max(
+                        0,
+                        parseFloat((visitaSalidaParcial.consumos_sum_subtotal || 0).toString()) -
+                            parseFloat((visitaSalidaParcial.pagos_sum_monto_total || 0).toString())
+                    )}
+                    llaves={visitaSalidaParcial.llaves}
+                    llavesDevueltasPrevias={Array.from(
+                        new Map((visitaSalidaParcial.llaves_devueltas || []).map((l) => [l.id, l])).values()
+                    ).sort((a, b) => a.numero - b.numero)}
+                    puedeAsignarLlaves={can('llaves.asignar')}
+                    puedeReportarPerdida={can('llaves.reportar_perdida')}
                     onCerrar={() => setVisitaSalidaParcial(null)}
+                    onIrACobrar={() => {
+                        const actual = visitaSalidaParcial;
+                        setVisitaSalidaParcial(null);
+                        setVisitaSeleccionada(actual);
+                    }}
+                    onCambioVisita={() => {
+                        void fetchVisitas();
+                        void refrescarEstado();
+                    }}
                     onExito={() => {
                         setVisitaSalidaParcial(null);
                         void refrescarEstado();
@@ -472,7 +601,10 @@ const VisitasActivas = ({ searchTerm = '', columnas = 4, cobroSignal = 0 }: Visi
                     visitaId={visitaParaConsumo.id}
                     clienteNombre={visitaParaConsumo.cliente.nombre}
                     llaves={visitaParaConsumo.llaves.map(ll => ll.numero).sort((a, b) => a - b).join(', ')}
-                    totalPersonas={visitaParaConsumo.cantidad_adultos + visitaParaConsumo.cantidad_ninos}
+                    totalPersonas={
+                        (visitaParaConsumo.adultos_presentes ?? visitaParaConsumo.cantidad_adultos) +
+                        (visitaParaConsumo.ninos_presentes ?? visitaParaConsumo.cantidad_ninos)
+                    }
                     onClose={() => setVisitaParaConsumo(null)}
                     onSuccess={() => {
                         setVisitaParaConsumo(null);
