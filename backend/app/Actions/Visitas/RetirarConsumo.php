@@ -4,6 +4,7 @@ namespace App\Actions\Visitas;
 
 use App\Models\ConsumoVisita;
 use App\Models\User;
+use App\Models\Visita;
 use App\Services\AuditoriaOperativa;
 use App\Services\InventarioCostoService;
 use Illuminate\Support\Facades\DB;
@@ -12,11 +13,13 @@ use Illuminate\Validation\ValidationException;
 
 final class RetirarConsumo
 {
-    public function ejecutar(User $actor, int $id, string $motivo, bool $reposicionFisica): \App\Models\Visita
+    public function ejecutar(User $actor, int $id, string $motivo, bool $reposicionFisica): Visita
     {
-        return DB::transaction(function () use ($actor, $id, $motivo, $reposicionFisica) {
-            $consumo = ConsumoVisita::whereKey($id)->lockForUpdate()->firstOrFail();
-            $visita = \App\Models\Visita::whereKey($consumo->visita_id)->lockForUpdate()->firstOrFail();
+        $visitaId = ConsumoVisita::findOrFail($id, ['visita_id'])->visita_id;
+
+        return DB::transaction(function () use ($actor, $id, $visitaId, $motivo, $reposicionFisica) {
+            $visita = Visita::whereKey($visitaId)->lockForUpdate()->firstOrFail();
+            $consumo = $visita->consumos()->whereKey($id)->lockForUpdate()->firstOrFail();
             Gate::forUser($actor)->authorize($consumo->estado === 'pendiente' ? 'consumos.retirar_pendiente' : 'consumos.anular_entregado');
             if ($visita->estado !== 'activo' || $visita->pagos()->exists()) throw ValidationException::withMessages(['consumo' => 'No se retiran consumos de visitas finalizadas o con pagos registrados. Usa el flujo financiero autorizado.']);
             if ($consumo->servicio && str_contains(mb_strtolower($consumo->servicio->nombre), 'multa')) Gate::forUser($actor)->authorize('multas.condonar');
@@ -32,6 +35,6 @@ final class RetirarConsumo
             app(AuditoriaOperativa::class)->registrar($actor, 'consumo', $id, 'anular', $antes, ['anulado_at' => $consumo->anulado_at, 'reposicion_fisica' => $reposicionFisica], $motivo);
             // Una multa anulada no repone una llave perdida físicamente.
             return $visita;
-        });
+        }, 3);
     }
 }

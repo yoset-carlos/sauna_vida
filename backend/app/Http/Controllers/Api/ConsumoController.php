@@ -9,6 +9,8 @@ use App\Models\Producto;
 use App\Models\Servicio;
 use App\Models\Visita;
 use App\Services\InventarioCostoService;
+use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -48,12 +50,12 @@ class ConsumoController extends Controller
             'cantidad' => 'required|integer|min:1',
         ]);
 
-        $visita = Visita::findOrFail($request->visita_id);
-        if ($visita->estado !== 'activo') {
-            return response()->json(['message' => 'No se pueden agregar consumos a una visita finalizada'], 422);
-        }
+        return DB::transaction(function () use ($request) {
+            $visita = Visita::whereKey($request->visita_id)->lockForUpdate()->firstOrFail();
+            if ($visita->estado !== 'activo') {
+                return response()->json(['message' => 'No se pueden agregar consumos a una visita finalizada'], 422);
+            }
 
-        return DB::transaction(function () use ($request, $visita) {
             $precio = 0;
             $costo = null;
             $producto = null;
@@ -112,7 +114,7 @@ class ConsumoController extends Controller
                 'message' => 'Consumo agregado correctamente',
                 'consumo' => $consumo,
             ], 201);
-        });
+        }, 3);
     }
 
     /**
@@ -136,27 +138,28 @@ class ConsumoController extends Controller
             'descripcion' => 'required|string|max:255',
         ]);
 
-        $visita = Visita::findOrFail($request->visita_id);
+        return DB::transaction(function () use ($request) {
+            $visita = Visita::whereKey($request->visita_id)->lockForUpdate()->firstOrFail();
+            if ($visita->estado !== 'activo') {
+                return response()->json(['message' => 'No se pueden agregar cargos a una visita finalizada'], 422);
+            }
 
-        if ($visita->estado !== 'activo') {
-            return response()->json(['message' => 'No se pueden agregar cargos a una visita finalizada'], 422);
-        }
+            $consumo = ConsumoVisita::create([
+                'visita_id' => $visita->id,
+                'producto_id' => null,
+                'servicio_id' => null,
+                'cantidad' => 1,
+                'precio_unitario' => $request->monto,
+                'subtotal' => $request->monto,
+                'descripcion' => 'MULTA/ROTURA: '.strtoupper($request->descripcion),
+                'estado' => 'entregado',
+            ]);
 
-        $consumo = ConsumoVisita::create([
-            'visita_id' => $visita->id,
-            'producto_id' => null,
-            'servicio_id' => null,
-            'cantidad' => 1,
-            'precio_unitario' => $request->monto,
-            'subtotal' => $request->monto,
-            'descripcion' => 'MULTA/ROTURA: '.strtoupper($request->descripcion),
-            'estado' => 'entregado',
-        ]);
-
-        return response()->json([
-            'message' => 'Cargo por rotura registrado correctamente',
-            'consumo' => $consumo,
-        ], 201);
+            return response()->json([
+                'message' => 'Cargo por rotura registrado correctamente',
+                'consumo' => $consumo,
+            ], 201);
+        }, 3);
     }
 
     /**
@@ -164,21 +167,15 @@ class ConsumoController extends Controller
      */
     public function entregar($id)
     {
-        $consumo = ConsumoVisita::findOrFail($id);
+        return $this->operarConsumoActivo($id, function (ConsumoVisita $consumo) {
+            if ($consumo->estado !== 'pendiente') {
+                return response()->json(['message' => 'Este pedido ya estaba entregado.'], 422);
+            }
 
-        // No se marcaba nada: se podía "entregar" dos veces, o entregar el pedido de una
-        // visita ya cerrada.
-        if ($consumo->estado !== 'pendiente') {
-            return response()->json(['message' => 'Este pedido ya estaba entregado.'], 422);
-        }
+            $consumo->update(['estado' => 'entregado']);
 
-        if ($consumo->visita->estado !== 'activo') {
-            return response()->json(['message' => 'La visita ya no está activa.'], 422);
-        }
-
-        $consumo->update(['estado' => 'entregado']);
-
-        return response()->json(['message' => 'Pedido entregado correctamente']);
+            return response()->json(['message' => 'Pedido entregado correctamente']);
+        });
     }
 
     /**
@@ -186,18 +183,18 @@ class ConsumoController extends Controller
      */
     public function iniciarTimer($id)
     {
-        $consumo = ConsumoVisita::findOrFail($id);
+        return $this->operarConsumoActivo($id, function (ConsumoVisita $consumo) {
+            if ($consumo->inicio_tiempo) {
+                return response()->json(['message' => 'El temporizador ya ha sido iniciado'], 422);
+            }
 
-        if ($consumo->inicio_tiempo) {
-            return response()->json(['message' => 'El temporizador ya ha sido iniciado'], 422);
-        }
+            $consumo->update(['inicio_tiempo' => now()]);
 
-        $consumo->update(['inicio_tiempo' => now()]);
-
-        return response()->json([
-            'message' => 'Temporizador iniciado correctamente',
-            'inicio_tiempo' => $consumo->inicio_tiempo,
-        ]);
+            return response()->json([
+                'message' => 'Temporizador iniciado correctamente',
+                'inicio_tiempo' => $consumo->inicio_tiempo,
+            ]);
+        });
     }
 
     /**
@@ -220,5 +217,22 @@ class ConsumoController extends Controller
             ->get();
 
         return response()->json($pendientes);
+    }
+
+    private function operarConsumoActivo(int $id, Closure $operacion): JsonResponse
+    {
+        $visitaId = ConsumoVisita::findOrFail($id, ['visita_id'])->visita_id;
+
+        return DB::transaction(function () use ($id, $visitaId, $operacion) {
+            // Finalizar, cancelar y retirar consumos usan el bloqueo de la visita.
+            $visita = Visita::whereKey($visitaId)->lockForUpdate()->firstOrFail();
+            if ($visita->estado !== 'activo') {
+                return response()->json(['message' => 'La visita ya no está activa.'], 422);
+            }
+
+            $consumo = $visita->consumos()->whereKey($id)->lockForUpdate()->firstOrFail();
+
+            return $operacion($consumo);
+        }, 3);
     }
 }
