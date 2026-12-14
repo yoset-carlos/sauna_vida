@@ -146,6 +146,33 @@ class CompraYGananciaTest extends SaunaVidaTestCase
 
         $this->assertNotNull($movimiento);
         $this->assertEqualsWithDelta(40.0, (float) $movimiento->monto, 0.01);
+        $resumen = $this->comoAdmin()->getJson('/api/caja/resumen')->assertOk()->json('movimientos_recientes');
+        $movimientoEnCaja = collect($resumen)->firstWhere('id', 'm_'.$movimiento->id);
+        $this->assertNotNull($movimientoEnCaja);
+        $this->assertFalse($movimientoEnCaja['editable']);
+    }
+
+    public function test_una_compra_mixta_descuadrada_no_registra_ni_mercaderia_ni_egreso(): void
+    {
+        $this->asegurarCajaAbierta();
+        $producto = $this->crearProductoDePrueba(costo: null, stock: 0);
+        $datos = [
+            'fecha' => now()->toDateString(),
+            'items' => [[
+                'producto_id' => $producto->id, 'presentacion' => 'unidad',
+                'unidades_por_paquete' => 1, 'cantidad_paquetes' => 1, 'precio_paquete' => '10.00',
+            ]],
+            'pagado_de_caja' => true, 'medio_pago' => 'mixto',
+            'monto_efectivo' => '6.00', 'monto_yape' => '4.01',
+        ];
+        $this->comoAdmin()->postJson('/api/compras', $datos)->assertUnprocessable();
+        $this->assertDatabaseHas('inventario', ['producto_id' => $producto->id, 'stock_actual' => 0]);
+        $this->assertDatabaseMissing('compra_detalles', ['producto_id' => $producto->id]);
+
+        $compraId = $this->registrarCompra(array_replace($datos, ['monto_yape' => '4.00']));
+        $this->assertDatabaseHas('movimientos_caja', [
+            'compra_id' => $compraId, 'monto' => '10.00', 'monto_efectivo' => '6.00', 'monto_yape' => '4.00',
+        ]);
     }
 
     public function test_el_egreso_de_una_compra_no_cuenta_como_gasto_operativo(): void

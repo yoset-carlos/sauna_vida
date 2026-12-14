@@ -12,6 +12,7 @@ use App\Models\Producto;
 use App\Models\Servicio;
 use App\Models\Visita;
 use App\Services\CajaService;
+use App\Support\ImportesCaja;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -147,13 +148,13 @@ class ClienteIngresoController extends Controller
             'telefono' => 'nullable|string|max:20',
             'cantidad_adultos' => 'required|integer|min:0',
             'cantidad_ninos' => 'required|integer|min:0',
-            'monto_pago' => 'nullable|numeric|min:0',
+            'monto_pago' => 'nullable|min:0|'.ImportesCaja::REGLA,
             // Se aceptan las tres formas del resto del sistema y en cualquier
             // capitalización: la interfaz enviaba 'Efectivo'/'Yape' y funcionaba solo por
             // casualidad (la colación _ci del ENUM no distingue mayúsculas).
             'medio_pago' => 'nullable|string|in:efectivo,yape,mixto,Efectivo,Yape,Mixto',
-            'monto_efectivo' => 'nullable|numeric|min:0',
-            'monto_yape' => 'nullable|numeric|min:0',
+            'monto_efectivo' => 'nullable|min:0|'.ImportesCaja::REGLA,
+            'monto_yape' => 'nullable|min:0|'.ImportesCaja::REGLA,
             'is_invitado' => 'nullable|boolean',
             'motivo_cortesia' => 'nullable|string|min:5|max:500',
             'motivo' => 'nullable|string|min:5|max:500',
@@ -420,12 +421,13 @@ class ClienteIngresoController extends Controller
             $efectivo = (float) $request->monto_efectivo;
             $yape = (float) $request->monto_yape;
 
-            if (abs($efectivo + $yape - $montoPago) > 0.01) {
+            if (! ImportesCaja::coincideDesglose($montoPago, $efectivo, $yape)) {
+                $mensaje = 'La suma de efectivo y Yape debe coincidir exactamente con el adelanto.';
                 throw new \Illuminate\Validation\ValidationException(
                     validator([], []),
                     response()->json([
-                        'message' => 'La suma de efectivo y yape debe coincidir con el adelanto.',
-                        'errors' => ['monto_pago' => ['La suma de efectivo y yape debe coincidir con el adelanto.']],
+                        'message' => $mensaje,
+                        'errors' => ['monto_pago' => [$mensaje]],
                     ], 422)
                 );
             }

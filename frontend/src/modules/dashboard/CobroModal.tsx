@@ -7,6 +7,7 @@ import { useConfirmarOperacion } from '../../context/ConfirmacionOperativaContex
 import { CreditCard, Smartphone, Banknote, X, CheckCircle2, Loader2, KeyRound, User, Trash2, Plus, AlertCircle, Package, Zap, Receipt, Coins, ShoppingBag } from 'lucide-react';
 import TicketPago from './TicketPago';
 import DevolucionModal from './DevolucionModal';
+import { coincideDesglose } from './caja/importes';
 
 
 interface Consumo {
@@ -122,7 +123,7 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
             const totalPagado = parseFloat(visitaState.pagos_sum_monto_total?.toString() || "0") || 0;
             const totalFinal = totalConsumos > 0 ? totalConsumos : (parseFloat(visitaState.consumos_sum_subtotal?.toString() || "0") || 0);
             const saldo = Math.max(0, totalFinal - totalPagado);
-            setMontoTotal(saldo);
+            setMontoTotal(Math.round(saldo * 100) / 100);
         } catch (error) {
             console.error('Error al cargar datos:', error);
         } finally {
@@ -253,9 +254,7 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
             return valorRecibido >= montoTotal;
         }
         if (medioPago === 'mixto') {
-            const efectivo = parseFloat(montoEfectivo) || 0;
-            const yape = parseFloat(montoYape) || 0;
-            return Math.abs(efectivo + yape - montoTotal) < 0.01;
+            return coincideDesglose(montoTotal, montoEfectivo || '0', montoYape || '0');
         }
         return false;
     };
@@ -289,8 +288,8 @@ const CobroModal = ({ visita, onClose, onSuccess }: CobroModalProps) => {
                         visita_id: visita.id,
                         monto_total: montoTotal,
                         medio_pago: medioPago,
-                        monto_efectivo: medioPago === 'mixto' ? parseFloat(montoEfectivo) : null,
-                        monto_yape: medioPago === 'mixto' ? parseFloat(montoYape) : null,
+                        monto_efectivo: medioPago === 'mixto' ? Number(montoEfectivo || '0') : null,
+                        monto_yape: medioPago === 'mixto' ? Number(montoYape || '0') : null,
                     };
                     setSolicitudIniciada(true);
                     const pagoRes = await api.post('/pagos', solicitudPago.current);

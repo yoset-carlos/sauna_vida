@@ -75,24 +75,25 @@ pago inicial sin `pago_id`. Ver [C-05](errores/registro-de-errores.md#c-05).
 un faltante igual a lo cobrado por Yape.
 
 **Invariante:** para toda fila con `medio_pago='mixto'`:
-`monto_efectivo + monto_yape = monto` (tolerancia S/0.01).
+`monto_efectivo + monto_yape = monto` exactamente al céntimo. La consulta detecta
+también las diferencias históricas de S/0,01.
 
 ```sql
 SELECT id, monto, monto_efectivo, monto_yape,
        ABS(COALESCE(monto_efectivo,0)+COALESCE(monto_yape,0)-monto) AS desvio
 FROM movimientos_caja
 WHERE medio_pago='mixto'
-  AND ABS(COALESCE(monto_efectivo,0)+COALESCE(monto_yape,0)-monto) > 0.01;
+  AND COALESCE(monto_efectivo,0)+COALESCE(monto_yape,0) <> monto;
 ```
 
-**Estado:** ✅ se cumple. Los cuatro puntos que aceptan mixto (`PagoController`,
-`VentaController`, `MovimientoCajaController` store y update, `CompraController`)
-validan la suma antes de escribir.
+La comparación exacta se aplica al registrar o editar movimientos manuales, cambiar
+el medio de pago, cobrar, registrar adelantos, vender en barra y pagar compras desde
+caja. Las devoluciones de compras históricas conservan el desglose del egreso original
+para compensar exactamente lo que registró ese movimiento.
 
 **Matiz:** `PagoController` no crea *una* fila mixta — crea **dos filas**, una `efectivo`
-y otra `yape`. Es correcto para el cálculo, pero significa que
-`movimientos_caja.medio_pago='mixto'` es raro en la práctica. `cambioMetodoPago` intenta
-lidiar con eso borrando la segunda fila, y ahí está [C-06](errores/registro-de-errores.md#c-06).
+y otra `yape`. El saldo usa ambas filas. Al cambiar el medio, se actualiza el
+movimiento principal y las filas auxiliares quedan a cero para conservar el historial.
 
 ---
 

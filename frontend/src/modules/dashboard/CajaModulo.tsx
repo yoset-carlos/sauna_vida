@@ -417,7 +417,7 @@ const CajaModulo = ({ onAbrirCierre, onNuevoIngreso, onNuevoGasto }: { onAbrirCi
                                                                         onClick={() => setSelectedMovimiento({ ...mov, id: mov.real_id as number })}
                                                                      icono={<Edit2 size={16} />} />
                                                                 </Permitir>
-                                                            ) : (
+                                                            ) : (mov.origen_tipo === 'pago' || mov.origen_tipo === 'venta') && (
                                                                 <>
                                                                     <Permitir permiso={"cobros.corregir"}>
                                                                         <BotonIcono tono="editar" titulo="Corregir lo que se le cobró" onClick={() => setCobroACorregir(cobro)} icono={<Undo2 size={16} />} />

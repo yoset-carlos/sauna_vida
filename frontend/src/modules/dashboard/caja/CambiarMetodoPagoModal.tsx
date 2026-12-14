@@ -3,6 +3,7 @@ import { Check, CreditCard, Info } from 'lucide-react';
 import api from '../../../api/axios';
 import { Boton, Campo, Modal, cx } from '../../../ui';
 import type { CobroACorregir } from './CorregirCobroModal';
+import { coincideDesglose } from './importes';
 
 /**
  * Cambiar el medio de pago de un cobro ya registrado.
@@ -36,7 +37,7 @@ const CambiarMetodoPagoModal = ({ cobro, onCerrar, onExito }: Props) => {
 
     const esMixto = medio === 'mixto';
     const sumaMixto = (Number(efectivo) || 0) + (Number(yape) || 0);
-    const mixtoCuadra = !esMixto || Math.abs(sumaMixto - total) < 0.01;
+    const mixtoCuadra = !esMixto || coincideDesglose(total, efectivo || '0', yape || '0');
 
     const guardar = async () => {
         if (!mixtoCuadra) {
@@ -77,7 +78,7 @@ const CambiarMetodoPagoModal = ({ cobro, onCerrar, onExito }: Props) => {
                         tono="stock"
                         icono={<Check size={16} />}
                         cargando={guardando}
-                        disabled={motivo.trim().length < 5 || (medio === cobro.medio_pago && !esMixto)}
+                        disabled={!mixtoCuadra || motivo.trim().length < 5 || (medio === cobro.medio_pago && !esMixto)}
                         onClick={guardar}
                     >
                         Guardar
@@ -117,7 +118,7 @@ const CambiarMetodoPagoModal = ({ cobro, onCerrar, onExito }: Props) => {
                         <label className="space-y-1.5">
                             <span className="text-[9px] font-black uppercase tracking-widest text-gray-500">Efectivo</span>
                             <input
-                                type="number" step="0.01" value={efectivo} placeholder="0.00"
+                                type="number" min="0" step="0.01" value={efectivo} placeholder="0.00"
                                 onChange={(e) => { setEfectivo(e.target.value); setError(''); }}
                                 className="w-full h-12 px-3 bg-white border border-emerald-200 rounded-xl text-base font-black
                                            text-emerald-950 outline-none focus:border-sky-400 transition-all"
@@ -126,7 +127,7 @@ const CambiarMetodoPagoModal = ({ cobro, onCerrar, onExito }: Props) => {
                         <label className="space-y-1.5">
                             <span className="text-[9px] font-black uppercase tracking-widest text-gray-500">Yape</span>
                             <input
-                                type="number" step="0.01" value={yape} placeholder="0.00"
+                                type="number" min="0" step="0.01" value={yape} placeholder="0.00"
                                 onChange={(e) => { setYape(e.target.value); setError(''); }}
                                 className="w-full h-12 px-3 bg-white border border-emerald-200 rounded-xl text-base font-black
                                            text-emerald-950 outline-none focus:border-sky-400 transition-all"

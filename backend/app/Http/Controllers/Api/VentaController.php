@@ -8,6 +8,7 @@ use App\Models\Venta;
 use App\Models\VentaDetalle;
 use App\Services\CajaService;
 use App\Services\InventarioCostoService;
+use App\Support\ImportesCaja;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -28,14 +29,15 @@ class VentaController extends Controller
      */
     public function ventaDirecta(Request $request)
     {
+        $reglaDesglose = $request->input('medio_pago') === 'mixto' ? ImportesCaja::REGLA : 'numeric';
         $request->validate([
             'items' => 'required|array|min:1',
             'items.*.producto_id' => 'required|exists:productos,id',
             'items.*.cantidad' => 'required|integer|min:1',
             'items.*.precio_unitario' => 'required|numeric|min:0',
             'medio_pago' => 'required|in:efectivo,yape,mixto',
-            'monto_efectivo' => 'nullable|numeric|min:0',
-            'monto_yape' => 'nullable|numeric|min:0',
+            'monto_efectivo' => 'nullable|min:0|'.$reglaDesglose,
+            'monto_yape' => 'nullable|min:0|'.$reglaDesglose,
             'cliente_id' => 'nullable|exists:clientes,id',
         ]);
 
@@ -50,11 +52,9 @@ class VentaController extends Controller
                 $montoTotal += $item['cantidad'] * $item['precio_unitario'];
             }
 
-            if ($request->medio_pago === 'mixto') {
-                $suma = (float) ($request->monto_efectivo ?? 0) + (float) ($request->monto_yape ?? 0);
-                if (abs($suma - $montoTotal) > 0.01) {
-                    throw new \Exception('La suma de efectivo y yape debe coincidir con el total de la venta (S/ '.number_format($montoTotal, 2).')');
-                }
+            if ($request->medio_pago === 'mixto'
+                && ! ImportesCaja::coincideDesglose(round($montoTotal, 2), $request->monto_efectivo ?? 0, $request->monto_yape ?? 0)) {
+                return response()->json(['message' => 'La suma de efectivo y Yape debe coincidir exactamente con el total de la venta.'], 422);
             }
 
             // 1. Crear la Venta

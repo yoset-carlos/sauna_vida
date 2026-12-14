@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\MovimientoCaja;
 use App\Services\CajaService;
+use App\Support\ImportesCaja;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -42,6 +43,9 @@ class MovimientoCajaController extends Controller
         if ($tipo === 'pago') {
             $pago = \App\Models\Pago::with(['visita.consumos.producto', 'visita.consumos.servicio'])->findOrFail($id);
             $visita = $pago->visita;
+            if (! $visita) {
+                return response()->json([]);
+            }
 
             // Los consumos anulados por una corrección anterior no vuelven a listarse:
             // siguen en la tabla para conservar el rastro, pero ya no forman parte de la
@@ -106,12 +110,12 @@ class MovimientoCajaController extends Controller
         // se guardaba como cadena vacía: ninguna de las sumas de CajaService la cuenta,
         // así que ese dinero quedaba invisible.
         $request->validate([
-            'monto' => 'required|numeric|min:0.01',
+            'monto' => 'required|min:0.01|'.ImportesCaja::REGLA,
             'tipo' => 'required|in:ingreso,egreso',
             'descripcion' => 'required|string|max:255',
             'medio_pago' => 'nullable|in:'.self::MEDIOS_DE_PAGO,
-            'monto_efectivo' => 'required_if:medio_pago,mixto|nullable|numeric|min:0',
-            'monto_yape' => 'required_if:medio_pago,mixto|nullable|numeric|min:0',
+            'monto_efectivo' => 'required_if:medio_pago,mixto|nullable|min:0|'.ImportesCaja::REGLA,
+            'monto_yape' => 'required_if:medio_pago,mixto|nullable|min:0|'.ImportesCaja::REGLA,
         ]);
 
         $caja = $this->cajaService->getCajaActiva();
@@ -119,12 +123,9 @@ class MovimientoCajaController extends Controller
             return response()->json(['message' => 'Caja cerrada'], 400);
         }
 
-        // Validar que la suma coincida si es mixto
-        if ($request->medio_pago === 'mixto') {
-            $suma = (float) $request->monto_efectivo + (float) $request->monto_yape;
-            if (abs($suma - (float) $request->monto) > 0.01) {
-                return response()->json(['message' => 'La suma de efectivo y yape debe coincidir con el monto total'], 422);
-            }
+        if ($request->medio_pago === 'mixto'
+            && ! ImportesCaja::coincideDesglose($request->monto, $request->monto_efectivo, $request->monto_yape)) {
+            return response()->json(['message' => 'La suma de efectivo y Yape debe coincidir exactamente con el monto total.'], 422);
         }
 
         return DB::transaction(function () use ($request, $caja) {
@@ -147,12 +148,12 @@ class MovimientoCajaController extends Controller
         // 'transferencia' estaba en esta lista y NO existe en el enum de la base, así que
         // guardarlo devolvía un 500 "Data truncated for column 'medio_pago'".
         $request->validate([
-            'monto' => 'required|numeric|min:0.01',
+            'monto' => 'required|min:0.01|'.ImportesCaja::REGLA,
             'tipo' => 'required|in:ingreso,egreso',
             'descripcion' => 'required|string|max:255',
             'medio_pago' => 'required|in:'.self::MEDIOS_DE_PAGO,
-            'monto_efectivo' => 'required_if:medio_pago,mixto|nullable|numeric|min:0',
-            'monto_yape' => 'required_if:medio_pago,mixto|nullable|numeric|min:0',
+            'monto_efectivo' => 'required_if:medio_pago,mixto|nullable|min:0|'.ImportesCaja::REGLA,
+            'monto_yape' => 'required_if:medio_pago,mixto|nullable|min:0|'.ImportesCaja::REGLA,
             'motivo' => 'required|string|min:5|max:500',
         ]);
 
@@ -175,12 +176,9 @@ class MovimientoCajaController extends Controller
                 $this->authorize($request->tipo === 'ingreso' ? 'caja.ingreso_manual' : 'caja.egreso_manual');
             }
 
-            // Validar que la suma coincida si es mixto
-            if ($request->medio_pago === 'mixto') {
-                $suma = (float) $request->monto_efectivo + (float) $request->monto_yape;
-                if (abs($suma - (float) $request->monto) > 0.01) {
-                    return response()->json(['message' => 'La suma de efectivo y yape debe coincidir con el monto total'], 422);
-                }
+            if ($request->medio_pago === 'mixto'
+                && ! ImportesCaja::coincideDesglose($request->monto, $request->monto_efectivo, $request->monto_yape)) {
+                return response()->json(['message' => 'La suma de efectivo y Yape debe coincidir exactamente con el monto total.'], 422);
             }
 
             $antes = $movimiento->only(['monto', 'tipo', 'descripcion', 'medio_pago', 'monto_efectivo', 'monto_yape']);
@@ -230,51 +228,12 @@ class MovimientoCajaController extends Controller
         $datos = $request->validate([
             'origen_tipo' => 'required|in:pago,venta,manual', 'origen_id' => 'required|integer',
             'medio_pago' => 'required|in:efectivo,yape,mixto',
-            'monto_efectivo' => 'required_if:medio_pago,mixto|nullable|numeric|min:0',
-            'monto_yape' => 'required_if:medio_pago,mixto|nullable|numeric|min:0',
+            'monto_efectivo' => 'required_if:medio_pago,mixto|nullable|min:0|'.ImportesCaja::REGLA,
+            'monto_yape' => 'required_if:medio_pago,mixto|nullable|min:0|'.ImportesCaja::REGLA,
             'motivo' => 'required|string|min:5|max:500',
         ]);
         app(\App\Actions\Caja\CambiarMetodoCobro::class)->ejecutar($request->user(), $datos);
         return response()->json(['message' => 'Medio de pago actualizado sin alterar el importe ni borrar historial.']);
-    }
-
-    /**
-     * Reparte el total entre efectivo y yape segun el medio elegido.
-     * Devuelve [null, null] si un mixto no cuadra.
-     *
-     * @return array{0: float|null, 1: float|null}
-     */
-    private function repartir(Request $request, float $montoTotal): array
-    {
-        if ($request->medio_pago === 'mixto') {
-            $efectivo = (float) $request->monto_efectivo;
-            $yape = (float) $request->monto_yape;
-
-            if (abs($efectivo + $yape - $montoTotal) > 0.01) {
-                return [null, null];
-            }
-
-            return [$efectivo, $yape];
-        }
-
-        return $request->medio_pago === 'efectivo'
-            ? [$montoTotal, 0.0]
-            : [0.0, $montoTotal];
-    }
-
-    private function reescribirMovimiento(
-        MovimientoCaja $movimiento,
-        string $medioPago,
-        float $montoTotal,
-        float $efectivo,
-        float $yape
-    ): void {
-        $movimiento->update([
-            'medio_pago' => $medioPago,
-            'monto' => $montoTotal,
-            'monto_efectivo' => $medioPago === 'yape' ? null : $efectivo,
-            'monto_yape' => $medioPago === 'efectivo' ? null : $yape,
-        ]);
     }
 
     public function destroy(Request $request, $id)

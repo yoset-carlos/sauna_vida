@@ -10,6 +10,7 @@ use App\Models\Producto;
 use App\Models\Proveedor;
 use App\Services\CajaService;
 use App\Services\InventarioCostoService;
+use App\Support\ImportesCaja;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -88,8 +89,8 @@ class CompraController extends Controller
             'items.*.precio_paquete' => 'required|numeric|min:0',
             'pagado_de_caja' => 'nullable|boolean',
             'medio_pago' => 'required_if:pagado_de_caja,true|nullable|in:efectivo,yape,mixto',
-            'monto_efectivo' => 'nullable|numeric|min:0',
-            'monto_yape' => 'nullable|numeric|min:0',
+            'monto_efectivo' => 'nullable|min:0|'.ImportesCaja::REGLA,
+            'monto_yape' => 'nullable|min:0|'.ImportesCaja::REGLA,
         ]);
 
         $pagadoDeCaja = $request->boolean('pagado_de_caja');
@@ -124,11 +125,9 @@ class CompraController extends Controller
 
             $total = round($total, 2);
 
-            if ($pagadoDeCaja && $request->medio_pago === 'mixto') {
-                $suma = (float) ($request->monto_efectivo ?? 0) + (float) ($request->monto_yape ?? 0);
-                if (abs($suma - $total) > 0.01) {
-                    throw new \Exception('La suma de efectivo y yape debe coincidir con el total de la compra (S/ '.number_format($total, 2).')');
-                }
+            if ($pagadoDeCaja && $request->medio_pago === 'mixto'
+                && ! ImportesCaja::coincideDesglose($total, $request->monto_efectivo ?? 0, $request->monto_yape ?? 0)) {
+                return response()->json(['message' => 'La suma de efectivo y Yape debe coincidir exactamente con el total de la compra.'], 422);
             }
 
             $compra = Compra::create([

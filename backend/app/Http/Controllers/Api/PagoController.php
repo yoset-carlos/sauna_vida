@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Pago;
 use App\Models\MovimientoCaja;
 use App\Services\CajaService;
+use App\Support\ImportesCaja;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -48,11 +49,16 @@ class PagoController extends Controller
             }
         }
 
-        if ($request->medio_pago === 'mixto') {
-            $suma = (float)$request->monto_efectivo + (float)$request->monto_yape;
-            if (abs($suma - (float)$request->monto_total) > 0.01) {
-                return response()->json(['message' => 'La suma de efectivo y yape debe coincidir con el total'], 422);
-            }
+        // Una operación ya confirmada se devuelve incluso si quedó en una cola antigua.
+        $request->validate([
+            'monto_total' => ImportesCaja::REGLA,
+            'monto_efectivo' => 'nullable|'.ImportesCaja::REGLA,
+            'monto_yape' => 'nullable|'.ImportesCaja::REGLA,
+        ]);
+
+        if ($request->medio_pago === 'mixto'
+            && ! ImportesCaja::coincideDesglose($request->monto_total, $request->monto_efectivo, $request->monto_yape)) {
+            return response()->json(['message' => 'La suma de efectivo y Yape debe coincidir exactamente con el total.'], 422);
         }
 
         $caja = $this->cajaService->getCajaActiva();

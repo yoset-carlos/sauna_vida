@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom';
 import api from '../../api/axios';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useConfirmarOperacion } from '../../context/ConfirmacionOperativaContext';
+import { coincideDesglose } from './caja/importes';
 import { X, Save, Loader2, AlertCircle, TrendingUp, TrendingDown, Trash2, RefreshCcw, Search, Package, Zap, User, Plus, Info, Edit2 } from 'lucide-react';
 
 interface Movimiento {
@@ -149,6 +150,10 @@ const EditarMovimientoModal = ({ movimiento, onClose, onSuccess }: EditarMovimie
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (form.medio_pago === 'mixto' && !coincideDesglose(form.monto, form.monto_efectivo, form.monto_yape)) {
+            setError('Efectivo y Yape deben sumar exactamente el monto total.');
+            return;
+        }
         const confirmacion = await confirmarOperacion({
             titulo: 'Editar movimiento manual',
             descripcion: 'Se conservará la trazabilidad del cambio con tu usuario, fecha y motivo.',

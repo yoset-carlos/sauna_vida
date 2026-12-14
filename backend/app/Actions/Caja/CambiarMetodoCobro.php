@@ -8,6 +8,7 @@ use App\Models\Pago;
 use App\Models\User;
 use App\Models\Venta;
 use App\Services\AuditoriaOperativa;
+use App\Support\ImportesCaja;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -25,12 +26,17 @@ final class CambiarMetodoCobro
             if ($origen instanceof Pago && $origen->estado === 'anulado') $this->rechazar('El pago está anulado.');
             $manual = $origen instanceof MovimientoCaja;
             if ($manual && ($origen->pago_id || $origen->venta_id || $origen->compra_id || $origen->descripcion === 'Apertura de caja')) $this->rechazar('El movimiento está vinculado a un documento o apertura. Usa su flujo correspondiente.');
+            if ($manual && str_starts_with((string) $origen->descripcion, '[ANULADO]')) {
+                $this->rechazar('No se puede cambiar el medio de pago de un movimiento anulado.');
+            }
             $total = (float) ($manual ? $origen->monto : $origen->monto_total);
             $efectivo = $datos['medio_pago'] === 'efectivo' ? $total : 0.0;
             $yape = $datos['medio_pago'] === 'yape' ? $total : 0.0;
             if ($datos['medio_pago'] === 'mixto') {
                 $efectivo = (float) $datos['monto_efectivo']; $yape = (float) $datos['monto_yape'];
-                if (abs($efectivo + $yape - $total) > 0.01) $this->rechazar('La suma de efectivo y yape debe coincidir con el total.');
+                if (! ImportesCaja::coincideDesglose($total, $efectivo, $yape)) {
+                    $this->rechazar('La suma de efectivo y Yape debe coincidir exactamente con el monto total.');
+                }
             }
             $movimientos = $manual ? collect([$origen]) : MovimientoCaja::where($datos['origen_tipo'] === 'pago' ? 'pago_id' : 'venta_id', $origen->id)->orderBy('id')->lockForUpdate()->get();
             // Validar ANTES de modificar el documento. Una excepción revierte todo.
