@@ -2,12 +2,12 @@
 
 namespace App\Actions\Caja;
 
-use App\Models\Caja;
 use App\Models\MovimientoCaja;
 use App\Models\Pago;
 use App\Models\User;
 use App\Models\Venta;
 use App\Services\AuditoriaOperativa;
+use App\Services\CajaService;
 use App\Support\ImportesCaja;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -15,14 +15,18 @@ use Illuminate\Validation\ValidationException;
 
 final class CambiarMetodoCobro
 {
+    public function __construct(private CajaService $cajaService) {}
+
     public function ejecutar(User $actor, array $datos): void
     {
         Gate::forUser($actor)->authorize('cobros.cambiar_metodo');
-        DB::transaction(function () use ($actor, $datos) {
-            $clase = match ($datos['origen_tipo']) { 'pago' => Pago::class, 'venta' => Venta::class, 'manual' => MovimientoCaja::class };
-            $origen = $clase::whereKey($datos['origen_id'])->lockForUpdate()->firstOrFail();
-            $caja = Caja::whereKey($origen->caja_id)->lockForUpdate()->firstOrFail();
-            if ($caja->estado !== 'abierta') $this->rechazar('No se cambia el medio de pago de una caja cerrada.');
+        $clase = match ($datos['origen_tipo']) { 'pago' => Pago::class, 'venta' => Venta::class, 'manual' => MovimientoCaja::class };
+        $cajaId = $clase::findOrFail($datos['origen_id'], ['caja_id'])->caja_id;
+
+        DB::transaction(function () use ($actor, $datos, $clase, $cajaId) {
+            $caja = $this->cajaService->bloquearCajaAbierta($cajaId);
+            if (! $caja) $this->rechazar('No se cambia el medio de pago de una caja cerrada.');
+            $origen = $clase::whereKey($datos['origen_id'])->where('caja_id', $cajaId)->lockForUpdate()->firstOrFail();
             if ($origen instanceof Pago && $origen->estado === 'anulado') $this->rechazar('El pago está anulado.');
             $manual = $origen instanceof MovimientoCaja;
             if ($manual && ($origen->pago_id || $origen->venta_id || $origen->compra_id || $origen->descripcion === 'Apertura de caja')) $this->rechazar('El movimiento está vinculado a un documento o apertura. Usa su flujo correspondiente.');

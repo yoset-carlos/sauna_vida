@@ -191,6 +191,10 @@ class ClienteIngresoController extends Controller
         }
 
         return DB::transaction(function () use ($request, $cajaActiva, $esInvitado, $motivoCortesia) {
+            if (! $this->cajaService->bloquearCajaAbierta($cajaActiva->id)) {
+                return response()->json(['message' => 'La caja se cerró. El ingreso no se registró.'], 422);
+            }
+
             // 1. Buscar o Crear Cliente (sin editar indirectamente fichas existentes sin permiso)
             if (! empty($request->dni)) {
                 $cliente = Cliente::where('dni', $request->dni)->lockForUpdate()->first();

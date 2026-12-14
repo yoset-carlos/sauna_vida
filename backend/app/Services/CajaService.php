@@ -6,6 +6,7 @@ use App\Models\Caja;
 use App\Models\MovimientoCaja;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use LogicException;
 
 class CajaService
 {
@@ -61,6 +62,19 @@ class CajaService
     public function getCajaActiva()
     {
         return Caja::where('estado', 'abierta')->latest()->first();
+    }
+
+    /**
+     * Reserva el turno elegido hasta confirmar el cierre o la escritura que lo afecta.
+     * Si el turno cerró mientras se esperaba, no se cambia a una caja distinta.
+     */
+    public function bloquearCajaAbierta(int $cajaId): ?Caja
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('El turno debe bloquearse dentro de una transacción.');
+        }
+
+        return Caja::whereKey($cajaId)->where('estado', 'abierta')->lockForUpdate()->first();
     }
 
     /**

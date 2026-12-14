@@ -107,6 +107,10 @@ class CompraController extends Controller
         }
 
         return DB::transaction(function () use ($request, $pagadoDeCaja, $caja) {
+            if ($caja && ! $this->cajaService->bloquearCajaAbierta($caja->id)) {
+                return response()->json(['message' => 'La caja se cerró. La compra no se registró.'], 422);
+            }
+
             $total = 0;
             $lineas = [];
 
@@ -222,16 +226,30 @@ class CompraController extends Controller
         // transacción como `if ($movimiento && $cajaActiva)`: sin caja abierta no entraba,
         // la devolución no se registraba, la compra se anulaba igual y la respuesta era un
         // 200. El dinero salía del arqueo y no volvía nunca.
-        if ($compra->pagado_de_caja
-            && MovimientoCaja::where('compra_id', $compra->id)->where('tipo', 'egreso')->exists()
-            && ! $this->cajaService->getCajaActiva()) {
+        $egreso = $compra->pagado_de_caja
+            ? MovimientoCaja::where('compra_id', $compra->id)->where('tipo', 'egreso')->first()
+            : null;
+        $caja = $egreso ? $this->cajaService->getCajaActiva() : null;
+        if ($egreso && ! $caja) {
             return response()->json([
                 'message' => 'Esta compra se pagó con dinero de caja. Abre caja antes de anularla, '
                     .'para que la devolución quede registrada en un turno.',
             ], 422);
         }
 
-        return DB::transaction(function () use ($compra) {
+        return DB::transaction(function () use ($compra, $egreso, $caja) {
+            $turno = $caja ? $this->cajaService->bloquearCajaAbierta($caja->id) : null;
+            if ($egreso && ! $turno) {
+                return response()->json([
+                    'message' => 'La caja se cerró. La compra no se anuló y la devolución no se registró.',
+                ], 422);
+            }
+
+            $compra = Compra::with('detalles')->whereKey($compra->id)->lockForUpdate()->firstOrFail();
+            if ($compra->estaAnulada()) {
+                return response()->json(['message' => 'Esta compra ya estaba anulada.'], 422);
+            }
+
             foreach ($compra->detalles as $detalle) {
                 $producto = Producto::findOrFail($detalle->producto_id);
 
@@ -255,23 +273,18 @@ class CompraController extends Controller
             // El egreso de caja se revierte con un ingreso, no borrando el movimiento: el
             // saldo de caja se calcula sumando movimientos_caja y borrar filas dejaría el
             // arqueo del turno sin explicación.
-            if ($compra->pagado_de_caja) {
-                $movimiento = MovimientoCaja::where('compra_id', $compra->id)->where('tipo', 'egreso')->first();
-                $cajaActiva = $this->cajaService->getCajaActiva();
-
-                if ($movimiento && $cajaActiva) {
-                    MovimientoCaja::create([
-                        'caja_id' => $cajaActiva->id,
-                        'usuario_id' => auth('web')->id() ?? auth()->id(),
-                        'compra_id' => $compra->id,
-                        'monto' => $movimiento->monto,
-                        'tipo' => 'ingreso',
-                        'descripcion' => "DEVOLUCION POR ANULACION DE COMPRA #{$compra->id}",
-                        'medio_pago' => $movimiento->medio_pago,
-                        'monto_efectivo' => $movimiento->monto_efectivo,
-                        'monto_yape' => $movimiento->monto_yape,
-                    ]);
-                }
+            if ($egreso && $turno) {
+                MovimientoCaja::create([
+                    'caja_id' => $turno->id,
+                    'usuario_id' => auth('web')->id() ?? auth()->id(),
+                    'compra_id' => $compra->id,
+                    'monto' => $egreso->monto,
+                    'tipo' => 'ingreso',
+                    'descripcion' => "DEVOLUCION POR ANULACION DE COMPRA #{$compra->id}",
+                    'medio_pago' => $egreso->medio_pago,
+                    'monto_efectivo' => $egreso->monto_efectivo,
+                    'monto_yape' => $egreso->monto_yape,
+                ]);
             }
 
             $compra->update(['anulada_en' => now()]);

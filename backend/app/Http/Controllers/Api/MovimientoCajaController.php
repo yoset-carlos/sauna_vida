@@ -129,7 +129,11 @@ class MovimientoCajaController extends Controller
         }
 
         return DB::transaction(function () use ($request, $caja) {
-            $movimiento = $caja->movimientos()->create([
+            $turno = $this->cajaService->bloquearCajaAbierta($caja->id);
+            if (! $turno) {
+                return response()->json(['message' => 'Caja cerrada. El movimiento no se registró.'], 400);
+            }
+            $movimiento = $turno->movimientos()->create([
                 'usuario_id' => $request->user()?->id,
                 'monto' => $request->monto,
                 'tipo' => $request->tipo,
@@ -157,12 +161,13 @@ class MovimientoCajaController extends Controller
             'motivo' => 'required|string|min:5|max:500',
         ]);
 
-        return DB::transaction(function () use ($request, $id) {
-            $movimiento = MovimientoCaja::whereKey($id)->lockForUpdate()->firstOrFail();
-
-            if ($movimiento->caja->estado !== 'abierta') {
+        $cajaId = MovimientoCaja::findOrFail($id, ['caja_id'])->caja_id;
+        return DB::transaction(function () use ($request, $id, $cajaId) {
+            $turno = $this->cajaService->bloquearCajaAbierta($cajaId);
+            if (! $turno) {
                 return response()->json(['message' => 'No se puede editar movimientos de una caja cerrada'], 400);
             }
+            $movimiento = $turno->movimientos()->whereKey($id)->lockForUpdate()->firstOrFail();
 
             if ($error = $this->movimientoProtegido($movimiento, 'editar')) {
                 return $error;
@@ -238,12 +243,13 @@ class MovimientoCajaController extends Controller
 
     public function destroy(Request $request, $id)
     {
-        return DB::transaction(function () use ($request, $id) {
-            $movimiento = MovimientoCaja::whereKey($id)->lockForUpdate()->firstOrFail();
-
-            if ($movimiento->caja->estado !== 'abierta') {
+        $cajaId = MovimientoCaja::findOrFail($id, ['caja_id'])->caja_id;
+        return DB::transaction(function () use ($request, $id, $cajaId) {
+            $turno = $this->cajaService->bloquearCajaAbierta($cajaId);
+            if (! $turno) {
                 return response()->json(['message' => 'No se puede anular movimientos de una caja cerrada'], 400);
             }
+            $movimiento = $turno->movimientos()->whereKey($id)->lockForUpdate()->firstOrFail();
 
             if ($error = $this->movimientoProtegido($movimiento, 'eliminar')) {
                 return $error;

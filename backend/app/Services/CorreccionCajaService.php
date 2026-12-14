@@ -72,6 +72,9 @@ class CorreccionCajaService
         }
 
         return DB::transaction(function () use ($datos, $usuarioId, $caja) {
+            if (! $this->cajaService->bloquearCajaAbierta($caja->id)) {
+                throw new RuntimeException('La caja se cerró: no se puede corregir el cobro.');
+            }
             $origen = $this->origenBloqueado($datos['origen_tipo'], (int) $datos['origen_id'], $caja);
 
             $montoAntes = (float) $origen->monto_total;

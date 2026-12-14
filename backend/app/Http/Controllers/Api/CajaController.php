@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Visita;
 use App\Services\CajaService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Exception;
 
 class CajaController extends Controller
@@ -100,45 +101,39 @@ class CajaController extends Controller
             return response()->json(['message' => 'No hay una caja activa para cerrar'], 400);
         }
 
-        /*
-         * No se cierra el turno con gente todavía en sala.
-         *
-         * Una visita activa es una cuenta abierta: puede seguir acumulando consumos y
-         * su cobro caería en la caja del turno siguiente, aunque el servicio se prestó
-         * en este. El arqueo del turno queda descuadrado y el del siguiente hereda un
-         * ingreso que no le corresponde. Además las llaves de casillero quedan
-         * entregadas sin ningún turno responsable de ellas.
-         *
-         * Por eso no hay forma de forzarlo desde la UI: primero se cobra y finaliza
-         * cada visita (`POST /visitas/{id}/finalizar`) y después se cierra la caja.
-         */
-        $visitasActivas = Visita::with('cliente')
-            ->where('estado', 'activo')
-            ->get();
-
-        if ($visitasActivas->isNotEmpty()) {
-            return response()->json([
-                'message' => 'No se puede cerrar la caja: hay '.$visitasActivas->count()
-                    .' cuenta(s) abierta(s) en sala. Cobra y finaliza cada visita antes de cerrar el turno.',
-                'visitas_activas' => $visitasActivas->map(fn ($visita) => [
-                    'id' => $visita->id,
-                    'cliente' => $visita->cliente->nombre ?? 'Cliente sin registrar',
-                ])->values(),
-            ], 422);
-        }
-
         try {
-            $cajaCerrada = $this->cajaService->cerrarCaja(
-                $caja,
-                $request->saldo_fisico,
-                $request->observaciones,
-                $request->input('desglose_efectivo')
-            );
-            $cajaCerrada->forceFill(['cerrado_por_user_id' => $request->user()->id])->save();
-            return response()->json([
-                'message' => 'Caja cerrada correctamente',
-                'caja' => $cajaCerrada
-            ]);
+            return DB::transaction(function () use ($request, $caja) {
+                $turno = $this->cajaService->bloquearCajaAbierta($caja->id);
+                if (! $turno) {
+                    return response()->json(['message' => 'La caja ya fue cerrada'], 400);
+                }
+
+                // Consultar sala y calcular el arqueo después de bloquear el turno.
+                $visitasActivas = Visita::with('cliente')->where('estado', 'activo')->get();
+                if ($visitasActivas->isNotEmpty()) {
+                    return response()->json([
+                        'message' => 'No se puede cerrar la caja: hay '.$visitasActivas->count()
+                            .' cuenta(s) abierta(s) en sala. Cobra y finaliza cada visita antes de cerrar el turno.',
+                        'visitas_activas' => $visitasActivas->map(fn ($visita) => [
+                            'id' => $visita->id,
+                            'cliente' => $visita->cliente->nombre ?? 'Cliente sin registrar',
+                        ])->values(),
+                    ], 422);
+                }
+
+                $cajaCerrada = $this->cajaService->cerrarCaja(
+                    $turno,
+                    $request->saldo_fisico,
+                    $request->observaciones,
+                    $request->input('desglose_efectivo')
+                );
+                $cajaCerrada->forceFill(['cerrado_por_user_id' => $request->user()->id])->save();
+
+                return response()->json([
+                    'message' => 'Caja cerrada correctamente',
+                    'caja' => $cajaCerrada,
+                ]);
+            }, 3);
         } catch (Exception $e) {
             return response()->json(['message' => $e->getMessage()], 400);
         }

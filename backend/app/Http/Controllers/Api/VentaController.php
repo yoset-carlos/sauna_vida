@@ -47,6 +47,10 @@ class VentaController extends Controller
         }
 
         return DB::transaction(function () use ($request, $caja) {
+            if (! $this->cajaService->bloquearCajaAbierta($caja->id)) {
+                return response()->json(['message' => 'La caja se cerró. La venta no se registró.'], 422);
+            }
+
             $montoTotal = 0;
             foreach ($request->items as $item) {
                 $montoTotal += $item['cantidad'] * $item['precio_unitario'];

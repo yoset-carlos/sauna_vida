@@ -94,6 +94,10 @@ class PagoController extends Controller
     private function registrarPago(Request $request, $caja)
     {
         return DB::transaction(function () use ($request, $caja) {
+            if (! $this->cajaService->bloquearCajaAbierta($caja->id)) {
+                return response()->json(['message' => 'La caja se cerró. El pago no se registró.'], 400);
+            }
+
             $pago = Pago::create([
                 'uuid' => $request->uuid,
                 'cliente_id' => $request->cliente_id,
