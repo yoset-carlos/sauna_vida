@@ -51,6 +51,10 @@ abstract class SaunaVidaTestCase extends TestCase
     {
         parent::setUp();
 
+        $this->nivelPrevioPrueba = DB::transactionLevel();
+        DB::beginTransaction();
+        $this->conteoInicial = $this->conteos();
+
         $this->admin = User::withTrashed()->updateOrCreate(
             ['username' => 'qa_admin'],
             ['name' => 'QA Administrador', 'password' => 'QaPrueba2026!', 'rol' => 'Administrador', 'deleted_at' => null]
@@ -60,10 +64,6 @@ abstract class SaunaVidaTestCase extends TestCase
             ['username' => 'qa_recep'],
             ['name' => 'QA Recepcionista', 'password' => 'QaPrueba2026!', 'rol' => 'Recepcionista', 'deleted_at' => null]
         );
-
-        $this->nivelPrevioPrueba = DB::transactionLevel();
-        DB::beginTransaction();
-        $this->conteoInicial = $this->conteos();
     }
 
     protected function tearDown(): void

@@ -241,15 +241,9 @@ En `backend/app/Providers/RouteServiceProvider.php` existía una regla que remov
 ```
 Al remover el prefijo, Laravel registraba la ruta del login como `/login` en lugar de `/api/login`, lo que generaba un 404 al intentar consumir `/api/login` desde el frontend compilado.
 
-**Solución:**
-Asegurar que el archivo [RouteServiceProvider.php](file:///c:/xampp/htdocs/saunavida/backend/app/Providers/RouteServiceProvider.php) en el hosting tenga configurado el prefijo `'api'` de forma fija para todos los hosts:
-```php
-Route::middleware('api')
-    ->prefix('api')
-    ->group(base_path('routes/api.php'));
-```
-Una vez modificado el archivo en tu hosting (o habiendo subido la versión corregida), recuerda limpiar la caché del backend ingresando a:
-👉 `https://bazareducando.com/api/limpiar_cache.php` (o `saunavidasalud.com/api/limpiar_cache.php`).
+**Configuración vigente desde S06 F07**
+
+El archivo [backend/bootstrap/app.php](backend/bootstrap/app.php) registra `routes/api.php` con el grupo de middleware y el prefijo fijo `api` para todos los hosts. Si una versión anterior tiene caché de configuración o rutas, ejecuta `php artisan config:clear` y `php artisan route:clear` por SSH desde el backend antes de cambiar de versión. Así el arranque nuevo carga sus propios proveedores y rutas.
 
 ### Acceso Sin Conexión Automático al Modo de Emergencia (Service Worker)
 Para evitar que el cajero deba realizar pasos técnicos complejos (como presionar F12 y copiar/pegar el JSON de Local Storage) cuando se abre el archivo `emergencia.html` de forma local (`file://`), hemos integrado un **Service Worker** en el frontend.

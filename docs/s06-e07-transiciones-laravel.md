@@ -128,3 +128,10 @@
 - `php vendor/bin/phpunit --display-warnings --display-deprecations --display-phpunit-deprecations` (PHPUnit `12.5.48`, sobre `saunavida_ci` aislada): **199 pruebas, 1126 aserciones, 0 errores, 0 fallos, 0 warnings, 0 deprecaciones, 11 omitidas** (`25.96 s`, `28 MB`).
 - Controles S01–S05 (`probar-archivos-publicos.mjs`, `probar-almacenamiento.mjs`, `validate-session-storage.mjs`, `generar-permisos.php --check` con 95 códigos) y `npm run lint --prefix frontend`: en verde (`0`).
 - **Pendiente de F09:** Playwright HTTPS (`e2e/05-sesiones.spec.ts`) con el servidor real de Laravel 13 para confirmar CSRF real en navegador.
+
+### 4. Verificación en la base local existente
+
+- En Windows, la terminal seguía resolviendo `php` a PHP 8.3.30. Se seleccionó para la sesión de PowerShell el PHP 8.5.12 ya instalado en Laragon, con su `php.ini`. `php artisan --version` devolvió Laravel 13.46.0 y Composer validó el manifiesto y los requisitos del lock.
+- En el entorno aislado de ejecución, PHP abría `vendor/autoload.php` pero `is_readable()` devolvía `false`. PHPUnit arrancó normalmente al ejecutar el mismo PHP fuera de ese entorno.
+- Se comprobó que la conexión efectiva era MySQL local con la base `saunavida` y tablas InnoDB. La preparación de los usuarios QA en `SaunaVidaTestCase` quedó dentro de la transacción que se revierte en cada prueba.
+- Con `SAUNAVIDA_PRUEBAS_LOCALES_AUTORIZADAS=true`, `php vendor/bin/phpunit --testsuite Feature` dio **198 pruebas aprobadas, 1094 aserciones, 0 fallos, 0 errores, 0 omitidas** con PHP 8.5.12 y PHPUnit 12.5.48. El resultado corresponde a la base local existente.

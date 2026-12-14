@@ -9,7 +9,7 @@ use Tests\SaunaVidaTestCase;
  *
  * El .env de producción no está versionado, asi que desde el repositorio no hay forma de
  * garantizar que APP_DEBUG este en false — y el 16/08/2026 se comprobo que estaba en
- * true. Handler::render() lo cierra por codigo cuando APP_ENV es 'production'.
+ * true. La configuración de excepciones en bootstrap/app.php lo protege en producción.
  */
 class SeguridadProduccionTest extends SaunaVidaTestCase
 {

@@ -1,55 +1,88 @@
 <?php
 
-/*
-|--------------------------------------------------------------------------
-| Create The Application
-|--------------------------------------------------------------------------
-|
-| The first thing we will do is create a new Laravel application instance
-| which serves as the "glue" for all the components of Laravel, and is
-| the IoC container for the system binding all of the various parts.
-|
-*/
+use App\Http\Middleware\Authenticate;
+use App\Http\Middleware\CabecerasSeguras;
+use App\Http\Middleware\EncryptCookies;
+use App\Http\Middleware\IniciarSesionSpa;
+use App\Http\Middleware\PreventRequestsDuringMaintenance;
+use App\Http\Middleware\RedirectIfAuthenticated;
+use App\Http\Middleware\TrimStrings;
+use App\Http\Middleware\TrustProxies;
+use App\Http\Middleware\ValidateSignature;
+use App\Http\Middleware\VerificarRol;
+use App\Http\Middleware\VerificarSesionActiva;
+use App\Http\Middleware\VerifyCsrfToken;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Foundation\Http\Middleware\ValidatePostSize;
+use Illuminate\Http\Middleware\HandleCors;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Symfony\Component\HttpFoundation\Response;
 
-$app = new Illuminate\Foundation\Application(
-    $_ENV['APP_BASE_PATH'] ?? dirname(__DIR__)
-);
+return Application::configure(basePath: $_ENV['APP_BASE_PATH'] ?? dirname(__DIR__))
+    ->withEvents(discover: false)
+    ->withRouting(
+        web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
+        commands: __DIR__.'/../routes/console.php',
+        apiPrefix: 'api',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->use([
+            CabecerasSeguras::class,
+            TrustProxies::class,
+            HandleCors::class,
+            PreventRequestsDuringMaintenance::class,
+            ValidatePostSize::class,
+            TrimStrings::class,
+            ConvertEmptyStringsToNull::class,
+        ]);
 
-/*
-|--------------------------------------------------------------------------
-| Bind Important Interfaces
-|--------------------------------------------------------------------------
-|
-| Next, we need to bind some important interfaces into the container so
-| we will be able to resolve them when needed. The kernels serve the
-| incoming requests to this application from both the web and CLI.
-|
-*/
+        $middleware->web(replace: [
+            \Illuminate\Cookie\Middleware\EncryptCookies::class => EncryptCookies::class,
+            PreventRequestForgery::class => VerifyCsrfToken::class,
+        ]);
 
-$app->singleton(
-    Illuminate\Contracts\Http\Kernel::class,
-    App\Http\Kernel::class
-);
+        // La sesión SPA y la verificación CSRF estricta preceden al límite y a los bindings.
+        $middleware->group('api', [
+            EncryptCookies::class,
+            AddQueuedCookiesToResponse::class,
+            IniciarSesionSpa::class,
+            VerifyCsrfToken::class,
+            ThrottleRequests::class.':api',
+            SubstituteBindings::class,
+        ]);
 
-$app->singleton(
-    Illuminate\Contracts\Console\Kernel::class,
-    App\Console\Kernel::class
-);
+        $middleware->alias([
+            'auth' => Authenticate::class,
+            'guest' => RedirectIfAuthenticated::class,
+            'rol' => VerificarRol::class,
+            'sesion.activa' => VerificarSesionActiva::class,
+            'signed' => ValidateSignature::class,
+        ]);
+    })
+    ->withExceptions(function (Exceptions $excepciones): void {
+        $excepciones->dontFlash(['confirmacion_password']);
+        $excepciones->shouldRenderJsonWhen(fn () => true);
+        $excepciones->respond(function (Response $respuesta): Response {
+            $codigo = $respuesta->getStatusCode();
 
-$app->singleton(
-    Illuminate\Contracts\Debug\ExceptionHandler::class,
-    App\Exceptions\Handler::class
-);
+            if (app()->environment('production') && $codigo >= 500) {
+                return response()->json([
+                    'message' => 'Ocurrió un error en el servidor. Si se repite, avisa al administrador.',
+                ], $codigo);
+            }
 
-/*
-|--------------------------------------------------------------------------
-| Return The Application
-|--------------------------------------------------------------------------
-|
-| This script returns the application instance. The instance is given to
-| the calling script so we can separate the building of the instances
-| from the actual running of the application and sending responses.
-|
-*/
-
-return $app;
+            return $respuesta;
+        });
+    })
+    ->withSchedule(function (Schedule $horario): void {
+        $horario->command('sesiones:limpiar')->hourly()->withoutOverlapping();
+    })
+    ->create();
