@@ -13,6 +13,8 @@ use App\Models\Servicio;
 use App\Models\Visita;
 use App\Services\CajaService;
 use App\Support\ImportesCaja;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -195,41 +197,7 @@ class ClienteIngresoController extends Controller
                 return response()->json(['message' => 'La caja se cerró. El ingreso no se registró.'], 422);
             }
 
-            // 1. Buscar o Crear Cliente (sin editar indirectamente fichas existentes sin permiso)
-            if (! empty($request->dni)) {
-                $cliente = Cliente::where('dni', $request->dni)->lockForUpdate()->first();
-                if ($cliente) {
-                    if ($cliente->estado === 'inactivo') {
-                        $this->authorize('reactivar', $cliente);
-                        $cliente->update(['estado' => 'activo']);
-                    }
-                    $cambiaNombre = trim((string) $request->nombre) !== trim((string) $cliente->nombre);
-                    $cambiaTelefono = $request->filled('telefono') && trim((string) $request->telefono) !== trim((string) $cliente->telefono);
-                    if ($cambiaNombre || $cambiaTelefono) {
-                        $this->authorize('actualizar', $cliente);
-                        $cliente->update([
-                            'nombre' => $request->nombre,
-                            'telefono' => $request->filled('telefono') ? $request->telefono : $cliente->telefono,
-                        ]);
-                    }
-                } else {
-                    $this->authorize('clientes.registrar');
-                    $cliente = Cliente::create([
-                        'dni' => $request->dni,
-                        'nombre' => $request->nombre,
-                        'telefono' => $request->telefono,
-                        'estado' => 'activo',
-                    ]);
-                }
-            } else {
-                $this->authorize('clientes.registrar');
-                // Si no hay DNI, creamos un nuevo cliente siempre
-                $cliente = Cliente::create([
-                    'nombre' => $request->nombre,
-                    'telefono' => $request->telefono,
-                    'estado' => 'activo',
-                ]);
-            }
+            $cliente = $this->resolverTitularDelIngreso($request);
 
             // 2. Validar que las llaves sigan disponibles (si se enviaron)
             $llavesIds = $request->llaves_ids ?? [];
@@ -409,7 +377,66 @@ class ClienteIngresoController extends Controller
                 'cliente' => $cliente,
                 'visita' => $visita->load(['llaves', 'consumos']),
             ], 201);
-        });
+        }, 3);
+    }
+
+    private function resolverTitularDelIngreso(Request $request): Cliente
+    {
+        if (empty($request->dni)) {
+            $this->authorize('clientes.registrar');
+
+            return Cliente::create([
+                'nombre' => $request->nombre,
+                'telefono' => $request->telefono,
+                'estado' => 'activo',
+            ]);
+        }
+
+        // El bloqueo del titular se conserva hasta registrar la visita y sus cargos.
+        $titulares = Cliente::where('dni', $request->dni);
+        $cliente = (clone $titulares)->lockForUpdate()->first();
+        if (! $cliente) {
+            $this->authorize('clientes.registrar');
+            try {
+                return Cliente::create([
+                    'dni' => $request->dni,
+                    'nombre' => $request->nombre,
+                    'telefono' => $request->telefono,
+                    'estado' => 'activo',
+                ]);
+            } catch (UniqueConstraintViolationException $exception) {
+                // Otro terminal pudo crear el DNI antes del INSERT en esta transacción.
+                $cliente = (clone $titulares)->lockForUpdate()->first();
+                if (! $cliente) {
+                    throw $exception;
+                }
+            }
+        }
+
+        $visitaActiva = $cliente->visitas()->where('estado', 'activo')
+            ->orderByDesc('id')->lockForUpdate()->first(['id']);
+        if ($visitaActiva) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'El titular ya tiene una visita activa. Agrega a los nuevos integrantes a esa cuenta.',
+                'visita_id' => $visitaActiva->id,
+            ], 409));
+        }
+
+        if ($cliente->estado === 'inactivo') {
+            $this->authorize('reactivar', $cliente);
+            $cliente->update(['estado' => 'activo']);
+        }
+        $cambiaNombre = trim((string) $request->nombre) !== trim((string) $cliente->nombre);
+        $cambiaTelefono = $request->filled('telefono') && trim((string) $request->telefono) !== trim((string) $cliente->telefono);
+        if ($cambiaNombre || $cambiaTelefono) {
+            $this->authorize('actualizar', $cliente);
+            $cliente->update([
+                'nombre' => $request->nombre,
+                'telefono' => $request->filled('telefono') ? $request->telefono : $cliente->telefono,
+            ]);
+        }
+
+        return $cliente;
     }
 
     /**

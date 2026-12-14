@@ -149,15 +149,15 @@ class ServicioClienteController extends Controller
             'motivo' => 'nullable|string|min:5|max:500',
         ]);
 
-        $visita = Visita::findOrFail($id);
-        if ($visita->estado !== 'activo') {
-            return response()->json(['message' => 'La visita no está activa'], 422);
-        }
-        if ($visita->is_invitado) {
-            $this->authorize('visitas.autorizar_cortesia');
-        }
-
-        return DB::transaction(function () use ($request, $visita) {
+        return DB::transaction(function () use ($request, $id) {
+            // Finalizar y cancelar la visita toman el mismo bloqueo.
+            $visita = Visita::whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($visita->estado !== 'activo') {
+                return response()->json(['message' => 'La visita no está activa'], 422);
+            }
+            if ($visita->is_invitado) {
+                $this->authorize('visitas.autorizar_cortesia');
+            }
             $esAdulto = $request->tipo === 'adulto';
             $campo = $esAdulto ? 'cantidad_adultos' : 'cantidad_ninos';
             $nombreServicio = $esAdulto ? 'Entrada Adulto' : 'Entrada Niño';
@@ -202,7 +202,7 @@ class ServicioClienteController extends Controller
                 'message' => 'Persona añadida correctamente a la cuenta',
                 'visita' => $visita->refresh()->load(['llaves', 'cliente'])
             ]);
-        });
+        }, 3);
     }
 
     /**
@@ -215,15 +215,14 @@ class ServicioClienteController extends Controller
             'motivo' => 'nullable|string|min:5|max:500',
         ]);
 
-        $visita = Visita::findOrFail($id);
-        if ($visita->estado !== 'activo') {
-            return response()->json(['message' => 'La visita no está activa'], 422);
-        }
-        if ($visita->is_invitado) {
-            $this->authorize('visitas.autorizar_cortesia');
-        }
-
-        return DB::transaction(function () use ($request, $visita) {
+        return DB::transaction(function () use ($request, $id) {
+            $visita = Visita::whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($visita->estado !== 'activo') {
+                return response()->json(['message' => 'La visita no está activa'], 422);
+            }
+            if ($visita->is_invitado) {
+                $this->authorize('visitas.autorizar_cortesia');
+            }
             $esAdulto = $request->tipo === 'adulto';
             $campo = $esAdulto ? 'cantidad_adultos' : 'cantidad_ninos';
             $nombreServicio = $esAdulto ? 'Entrada Adulto' : 'Entrada Niño';
@@ -242,7 +241,10 @@ class ServicioClienteController extends Controller
 
             $ultimoConsumo = \App\Models\ConsumoVisita::where('visita_id', $visita->id)
                 ->where('servicio_id', $servicio->id)
-                ->orderBy('created_at', 'desc')
+                ->where('estado', '!=', 'anulado')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->lockForUpdate()
                 ->first();
 
             if (!$ultimoConsumo) {
@@ -265,7 +267,7 @@ class ServicioClienteController extends Controller
                 'message' => 'Persona retirada y cobro revertido correctamente',
                 'visita' => $visita->refresh()->load(['llaves', 'cliente'])
             ]);
-        });
+        }, 3);
     }
 
     /**
